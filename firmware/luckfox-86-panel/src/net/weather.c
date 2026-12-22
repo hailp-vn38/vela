@@ -1,6 +1,7 @@
 #include "weather.h"
 #include "cJSON.h"
 #include "http.h"
+#include "log.h"
 #include "storage.h"
 #include <math.h>
 #include <pthread.h>
@@ -167,6 +168,7 @@ static void get_weather(char *reply)
              "&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,precipitation_probability,weather_code"
              "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset", p.lat, p.lon, WX_DAYS);
     bool ok = !fetch("api.open-meteo.com", path, reply) && !weather_parse(reply, &next);
+    if (!ok) log_line("thời tiết: chưa lấy được dự báo");
     pthread_mutex_lock(&lock);
     if (!stale) {                             /* nơi đổi trong lúc đang lấy: bỏ kết quả này */
         state = ok ? WX_READY : WX_FAILED;

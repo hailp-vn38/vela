@@ -33,3 +33,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.98.1
       - name: Built-in Speaker identification
         run: cargo test -p vela-server --test speaker_identification_builtin
+  firmware-luckfox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Luckfox panel firmware tests
+        run: firmware/luckfox-86-panel/tests/run.sh

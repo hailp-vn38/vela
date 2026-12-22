@@ -30,9 +30,10 @@ static void submit(lv_event_t *e)
 {
     (void)e;
     snprintf(addr, sizeof(addr), "%s", lv_textarea_get_text(ta));
-    sailing = server_set_address(addr) == 0;
+    int r = server_set_address(addr);
+    sailing = r == 0;
     if (sailing) voice_check(true);
-    else snprintf(error, sizeof(error), "Địa chỉ chưa đúng, ví dụ 192.168.1.10");
+    else snprintf(error, sizeof(error), r == -1 ? "Địa chỉ chưa đúng, ví dụ 192.168.1.10" : "Panel không lưu được địa chỉ này");
     lv_async_call(build, NULL);
 }
 
@@ -131,9 +132,9 @@ static void tick(lv_timer_t *t)
     if (!sailing) return;
     voice_link_t l = voice_link(error, sizeof(error));
     if (l == LINK_OK) { sailing = false; error[0] = 0; screen_open(setup_running() ? &screen_done : &screen_settings); return; }
-    if (l != LINK_FAIL) return;
+    if (l != LINK_FAIL && l != LINK_UNREACHABLE) return;
     sailing = false;
-    if (!strncmp(error, "Không kết nối được", strlen("Không kết nối được"))) snprintf(error, sizeof(error), "Không tìm thấy server ở địa chỉ này");
+    if (l == LINK_UNREACHABLE) snprintf(error, sizeof(error), "Không tìm thấy server ở địa chỉ này");
     store_set_str("voice_server", old);
     build(NULL);
 }

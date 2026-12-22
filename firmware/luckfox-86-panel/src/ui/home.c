@@ -8,27 +8,15 @@
 #include "pano.h"
 #include "pins.h"
 #include "screens.h"
-#include "sysinfo.h"
 #include "tiles.h"
 #include "voice.h"
 #include "widgets.h"
+#include "wifi.h"
 
 static lv_obj_t *wifi_icon, *wifi_name, *temp_lbl, *sky_lbl, *mic_btn, *time_lbl, *date_lbl, *lunar_lbl;
 static lv_obj_t *track, *dot[3];
 static lv_timer_t *timer;
 static int page = PAGE_HOME;                  /* nhớ lại khi mở màn khác rồi quay về */
-
-static void set_text(lv_obj_t *l, const char *t)
-{
-    if (lv_strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
-}
-
-static void show(lv_obj_t *o, bool on)
-{
-    if (on == !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
-    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-}
 
 static void update_clock(lv_obj_t *root)
 {
@@ -59,7 +47,7 @@ static void update_clock(lv_obj_t *root)
 static void update_header(void)
 {
     char text[64];
-    bool wifi = sysinfo_wifi_link(text, sizeof(text), NULL, NULL);
+    bool wifi = wifi_link(text, sizeof(text), NULL);
     set_text(wifi_icon, icon_utf8(wifi ? "wifi" : "wifi-off"));
     set_text(wifi_name, wifi ? text : "Chưa có mạng");
 

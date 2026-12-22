@@ -3,10 +3,10 @@
 #include "forecast.h"
 #include "gauge.h"
 #include "screens.h"
-#include "sysinfo.h"
 #include "voice.h"
 #include "wake_word.h"
 #include "widgets.h"
+#include "wifi.h"
 #include <string.h>
 
 #define DARK 0x1a1530
@@ -49,7 +49,7 @@ static void tick(lv_timer_t *t)
     char text[SERVER_MAX];
     gauge_update(&gauge_volume);                  /* mức có thể đổi bằng giọng nói */
     gauge_update(&gauge_bright);
-    bool wifi = sysinfo_wifi_link(text, sizeof(text), NULL, NULL);
+    bool wifi = wifi_link(text, sizeof(text), NULL);
     tile_update(wifi_tile, wifi, wifi ? text : "Chưa kết nối");
     tile_update(wake_tile, voice_wake_enabled(), "\"" WAKE_WORD "\"");
     server_address(text, sizeof(text));

@@ -52,6 +52,31 @@ lv_obj_t *box(lv_obj_t *p, int w, int h, lv_color_t bg)
     return o;
 }
 
+void set_text(lv_obj_t *l, const char *t)
+{
+    if (l && lv_strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
+}
+
+void show(lv_obj_t *o, bool on)
+{
+    if (on == !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
+    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+}
+
+lv_anim_t *animate(lv_obj_t *o, lv_anim_exec_xcb_t cb, int32_t from, int32_t to, uint32_t ms)
+{
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, o);
+    lv_anim_set_exec_cb(&a, cb);
+    lv_anim_set_values(&a, from, to);
+    lv_anim_set_duration(&a, ms);
+    return lv_anim_start(&a);
+}
+
+void set_opa(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)v, 0); }
+
 lv_obj_t *ink(lv_obj_t *l)
 {
     lv_obj_remove_local_style_prop(l, LV_STYLE_TEXT_COLOR, 0);

@@ -11,6 +11,7 @@
 
 int  pcm_level(const int16_t *s, int n);     /* độ to 0..100, cho Orb (mic.c) */
 
+/* Thiết bị treo cũng không được chặn mãi: quá khoảng 2 giây không nhúc nhích thì coi là hỏng */
 bool pcm_out_open(void);
 bool pcm_out_write(const int16_t *s, int n);  /* chặn theo nhịp phát; false = thiết bị hỏng hoặc bị ngắt */
 void pcm_out_close(void);                     /* chờ phát hết rồi đóng */

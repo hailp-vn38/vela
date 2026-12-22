@@ -1,4 +1,5 @@
 #include "model.h"
+#include "log.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>
@@ -60,6 +61,7 @@ void model_state(voice_state_t s)
 
 void model_fault(voice_fault_t f, const char *text)
 {
+    if (f) log_line("thoại: lỗi %d, %s", f, text);
     pthread_mutex_lock(&mu);
     fault = f;
     if (f) fault_id++;

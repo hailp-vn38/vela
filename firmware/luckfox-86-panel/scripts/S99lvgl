@@ -6,6 +6,7 @@
 #   restart  stop rồi start (scripts/install.sh gọi sau khi thay binary)
 # App chạy: /usr/bin/t_s nếu có, không thì /usr/bin/86UI_demo (giao diện xuất xưởng).
 # Mỗi lần app thoát: ghi một dòng vào /tmp/t_s.crash (giờ, mã thoát, đã chạy bao lâu).
+# Log của app (stderr) nối vào /tmp/t_s.log, app tự giữ dưới 256 KB.
 #   Mã thoát >= 128 = chết vì tín hiệu (128 + số tín hiệu: 134 = SIGABRT, 139 = SIGSEGV).
 # Chạy lại sau 1 s; nếu chết sớm (< 30 s) liên tiếp từ 3 lần thì chờ 10 s, từ 6 lần thì chờ 60 s.
 [ -f /etc/profile.d/RkEnv.sh ] && . /etc/profile.d/RkEnv.sh
@@ -18,7 +19,7 @@ supervise() {
 	while true; do
 		if [ -x /usr/bin/t_s ]; then bin=/usr/bin/t_s; else bin=/usr/bin/86UI_demo; fi
 		t0=$(cut -d. -f1 /proc/uptime)
-		$bin >/dev/null 2>&1
+		$bin >/dev/null 2>>/tmp/t_s.log
 		rc=$?
 		[ -f $STOPF ] && exit 0                       # bị dừng chủ động: không chạy lại
 		dur=$(( $(cut -d. -f1 /proc/uptime) - t0 ))

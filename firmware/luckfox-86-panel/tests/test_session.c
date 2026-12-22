@@ -166,6 +166,7 @@ int main(void)
     setenv("VELA_SERVER", "127.0.0.1:1", 1);
     int before = chimes;
     voice_tap(); expect_notice(FAULT_NO_SERVER, "Không kết nối được");
+    voice_check(true); expect_link(LINK_UNREACHABLE, "Không kết nối được");
     check(chimes == before, "nối hỏng thì không kêu");
     puts("session: ok");
     return 0;

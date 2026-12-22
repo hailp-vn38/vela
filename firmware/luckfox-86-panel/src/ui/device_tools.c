@@ -6,9 +6,10 @@
 #include "countdown.h"
 #include "lunar.h"
 #include "protocol.h"
+#include "reminder.h"
 #include "speaker.h"
-#include "sysinfo.h"
 #include "voice.h"
+#include "wifi.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -101,18 +102,31 @@ static char *set_brightness(const cJSON *args)
     return say("Độ sáng %d%%.", to);
 }
 
+/* Các màn trợ lý được mở; id có trong bảng của device_panel.c */
+static const struct { const char *id, *name; } SCREEN[] = {
+    { "home", "màn chính" }, { "apps", "màn ứng dụng" }, { "pins", "màn ghim" }, { "weather", "màn thời tiết" }, { "timer", "màn hẹn giờ" },
+    { "calendar", "màn lịch" }, { "reminder", "màn lời nhắc" }, { "settings", "màn cài đặt" } };
+#define SCREENS (sizeof(SCREEN) / sizeof(*SCREEN))
+
+static void add_screens(cJSON *schema)
+{
+    cJSON *list = cJSON_AddArrayToObject(schema, "enum");
+    for (size_t i = 0; i < SCREENS; i++) cJSON_AddItemToArray(list, cJSON_CreateString(SCREEN[i].id));
+}
+
 static char *open_screen(const cJSON *args)
 {
-    static const struct { const char *id, *name; } SCREEN[] = {
-        { "home", "màn chính" }, { "apps", "màn ứng dụng" }, { "pins", "màn ghim" }, { "weather", "màn thời tiết" },
-        { "timer", "màn hẹn giờ" }, { "calendar", "màn lịch" }, { "settings", "màn cài đặt" } };
     const char *id = str_arg(args, "screen");
-    for (size_t i = 0; id && i < sizeof(SCREEN) / sizeof(*SCREEN); i++) {
-        if (strcmp(id, SCREEN[i].id)) continue;
+    char list[128] = "";
+    for (size_t i = 0; i < SCREENS; i++) {
+        utf8_append(list, sizeof(list), i ? ", " : "");
+        utf8_append(list, sizeof(list), SCREEN[i].id);
+        if (!id || strcmp(id, SCREEN[i].id)) continue;
+        if (!strcmp(id, "reminder") && !reminder_next()) return FAIL("Panel chưa có lời nhắc nào.");      /* như màn ứng dụng: chưa có thì không mời mở */
         panel_open(id);
         return say("Đã mở %s.", SCREEN[i].name);
     }
-    return FAIL("screen phải là home, apps, pins, weather, timer, calendar hoặc settings.");
+    return FAIL("screen phải là một trong: %s.", list);
 }
 
 static char *sleep_screen(const cJSON *args)
@@ -244,14 +258,13 @@ static char *dismiss_alert(const cJSON *args)
 static char *get_status(const cJSON *args)
 {
     (void)args;
-    char ssid[64];
     int dbm = 0;
     cJSON *o = cJSON_CreateObject();
     cJSON_AddNumberToObject(o, "volume", speaker_volume());
     cJSON_AddNumberToObject(o, "brightness", backlight_get());
     cJSON_AddBoolToObject(o, "wake_word", voice_wake_enabled());
     cJSON *wifi = cJSON_AddObjectToObject(o, "wifi");         /* không trả tên mạng: kết quả tool được gửi tới nhà cung cấp LLM */
-    bool on = sysinfo_wifi_link(ssid, sizeof(ssid), &dbm, NULL);
+    bool on = wifi_link(NULL, 0, &dbm);
     cJSON_AddBoolToObject(wifi, "connected", on);
     if (on) cJSON_AddStringToObject(wifi, "signal", dbm >= -60 ? "strong" : dbm >= -70 ? "medium" : "weak");
     cJSON_AddStringToObject(o, "screen", panel_screen());
@@ -414,7 +427,7 @@ static const struct { const char *name, *description, *schema; char *(*run)(cons
       "Pass exactly one.",
       OBJECT(INT("brightness", 5, 100) "," INT("delta", -100, 100)), set_brightness },
     { "self.screen.open", "Show a screen on the panel. Only when the user asks to see or open it.",
-      NEEDS("screen", "\"screen\":{\"type\":\"string\",\"enum\":[\"home\",\"apps\",\"pins\",\"weather\",\"timer\",\"calendar\",\"settings\"]}"), open_screen },
+      NEEDS("screen", "\"screen\":{\"type\":\"string\"}"), open_screen },
     { "self.screen.sleep", "Dim the panel to its clock screen once this conversation ends. Also call `handle_exit_intent` in the same turn.",
       OBJECT(""), sleep_screen },
     { "self.timer.start",
@@ -446,7 +459,9 @@ char *device_tools_list(void)
         cJSON *t = cJSON_CreateObject();
         cJSON_AddStringToObject(t, "name", TOOL[i].name);
         cJSON_AddStringToObject(t, "description", TOOL[i].description);
-        cJSON_AddRawToObject(t, "inputSchema", TOOL[i].schema);
+        cJSON *schema = cJSON_Parse(TOOL[i].schema);
+        if (TOOL[i].run == open_screen) add_screens(cJSON_GetObjectItem(cJSON_GetObjectItem(schema, "properties"), "screen"));
+        cJSON_AddItemToObject(t, "inputSchema", schema);
         cJSON_AddItemToArray(list, t);
     }
     return print(list);

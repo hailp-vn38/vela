@@ -15,7 +15,7 @@ Bản cho bo build bằng GCC ARM của Debian với `-static`, nên không cầ
 
 ## Vòng lặp làm việc
 
-1. Test lõi thoại với server giả:
+1. Test lõi thoại với server giả. Trên Linux (và CI) có thêm test `pcm_board.c` và `wifi.c` với `aplay`, `arecord`, `wpa_cli` giả:
 
    ```bash
    tests/run.sh
@@ -33,7 +33,7 @@ Bản cho bo build bằng GCC ARM của Debian với `-static`, nên không cầ
    scripts/build-board.sh
    ```
 
-4. Chạy thử trên bo mà không đổi bản đã cài. Cách này in được log, còn bản chạy qua `S99lvgl` bỏ hết đầu ra:
+4. Chạy thử trên bo mà không đổi bản đã cài. Cách này in log ra ngay, còn bản chạy qua `S99lvgl` ghi vào `/tmp/t_s.log`:
 
    ```bash
    adb push build-board/vela-panel /tmp/vela-panel
@@ -122,7 +122,8 @@ Kịch bản nằm ở `src/ui/demo.c`. Không đặt `VELA_DEMO` thì không ph
 
 1. Tạo `src/ui/<ten>.c`, cuối file khai báo `const screen_t screen_<ten> = { .create = create, .destroy = destroy };`.
 2. Thêm tên vào dòng `extern` trong `src/ui/screens.h`.
-3. Mở bằng `screen_open(&screen_<ten>)`. CMake gom file theo mẫu, nên chạy lại script build là đủ.
+3. Thêm một dòng vào bảng `SCREEN` của `device_panel.c` để mở được bằng `VELA_OPEN`. Muốn trợ lý mở được thì thêm cả vào bảng `SCREEN` của `device_tools.c`.
+4. Mở bằng `screen_open(&screen_<ten>)`. CMake gom file theo mẫu, nên chạy lại script build là đủ.
 
 Quy tắc:
 

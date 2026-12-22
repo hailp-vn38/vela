@@ -10,6 +10,11 @@ lv_obj_t *lbl(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int y, const
 lv_obj_t *text_at(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int baseline, const char *t);
 /* chữ tự xuống dòng, chọn cỡ lớn nhất không quá px mà vẫn vừa khung w x h; dài quá thì cắt bằng dấu ba chấm */
 lv_obj_t *fit_text(lv_obj_t *p, int px, lv_color_t c, int x, int y, int w, int h, const char *t);
+void set_text(lv_obj_t *l, const char *t);     /* chỉ vẽ lại khi chữ đổi; l có thể NULL */
+void show(lv_obj_t *o, bool on);
+/* Chạy cb(o, from → to); trả về để đặt thêm đường cong hoặc việc làm khi xong */
+lv_anim_t *animate(lv_obj_t *o, lv_anim_exec_xcb_t cb, int32_t from, int32_t to, uint32_t ms);
+void set_opa(void *o, int32_t v);              /* cb cho animate: độ đậm nền */
 lv_obj_t *box(lv_obj_t *p, int w, int h, lv_color_t bg);
 /* bỏ màu riêng của nhãn: lấy theo màu chữ của khung chứa */
 lv_obj_t *ink(lv_obj_t *l);

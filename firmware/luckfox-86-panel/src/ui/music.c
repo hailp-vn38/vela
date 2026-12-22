@@ -21,11 +21,6 @@ static uint32_t *px;
 static lv_image_dsc_t dsc;
 static uint32_t color;
 
-static void set_text(lv_obj_t *l, const char *t)
-{
-    if (strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
-}
-
 static void show_progress(void)
 {
     char text[32];

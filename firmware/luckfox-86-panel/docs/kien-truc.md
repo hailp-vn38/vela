@@ -10,7 +10,7 @@ Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên 
 | Phiên | `src/voice/session.c` | mạng và trình tự hội thoại |
 | Thu | `src/audio/mic.c` | đọc `arecord`, chờ từ đánh thức hoặc nén Opus |
 | Phát | `src/audio/speaker.c` | giải nén Opus, ghi vào `aplay` |
-| Wi-Fi (hai luồng) | `src/platform/wifi.c` | một luồng quét và kết nối, một luồng ghi sự kiện của `wpa_supplicant` |
+| Wi-Fi (hai luồng) | `src/platform/wifi.c` | một luồng quét, kết nối và đọc trạng thái mỗi 3 giây (giao diện hỏi bằng `wifi_link()`), một luồng ghi sự kiện của `wpa_supplicant` |
 | Thời tiết | `src/net/weather.c` | lấy dự báo từ Open-Meteo mỗi 30 phút, tìm nơi theo tên |
 
 Giao diện và phần thoại chỉ gặp nhau ở `src/voice/voice.h`:
@@ -60,6 +60,7 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 - `pcm_board.c` chạy `arecord` và `aplay` làm tiến trình con, vì binary tĩnh không nạp được plugin ALSA của hệ thống. `pcm_sim.c` dùng SDL. Cả hai cùng cài đặt `pcm.h`.
 - "Loa đã phát hết" nghĩa là đóng stdin của `aplay` rồi chờ nó thoát. Micro chỉ mở lại sau mốc này để không thu tiếng của chính panel.
 - Loa chỉ mở sau khi `arecord` đã đóng (`mic_wait_closed()`), do phần cứng dùng chung xung nhịp. Xem [phan-cung.md](phan-cung.md#alsa).
+- `aplay` hoặc `arecord` không phản hồi trong 2 giây (`STALL_MS`) thì bị coi là hỏng và bị dừng, để phiên thoại không kẹt theo.
 - Gom 3 gói (180 ms) trước khi phát để chịu mạng rung.
 - Pipe tới `aplay` thu nhỏ còn 4 KB. Pipe mặc định 64 KB làm trễ thêm khoảng 1,3 giây.
 
@@ -105,7 +106,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/idle_seconds` | số giây chờ trước màn chờ | 60 |
 | `/data/wpa_supplicant.conf` | mạng Wi-Fi đã lưu, **có mật khẩu** | – |
 
-Bản sim ghi vào `~/.vela_<tên>`. Ghi cấu hình qua `store_set_*` để có `fsync`, vì panel có thể bị cắt điện bất kỳ lúc nào.
+Bản sim ghi vào `~/.vela_<tên>`. Ghi cấu hình qua `store_set_*`: ghi file tạm, `fsync` rồi đổi tên, vì panel có thể bị cắt điện bất kỳ lúc nào.
 
 Device ID gửi lên server là MAC của `wlan0`. Không đọc được MAC thì dùng UUID ở trên.
 
@@ -114,5 +115,6 @@ Device ID gửi lên server là MAC của `wlan0`. Không đọc được MAC th
 `scripts/S99lvgl` thay bản cùng tên trong `/etc/init.d/`:
 
 - Chạy `/usr/bin/t_s`, không có thì chạy `86UI_demo` của nhà sản xuất.
+- Log của ứng dụng (`log_line()`, ra stderr) nối vào `/tmp/t_s.log`, tối đa 256 KB.
 - Ứng dụng thoát thì ghi một dòng vào `/tmp/t_s.crash` rồi chạy lại sau 1 giây. Chết trong vòng 30 giây ba lần liên tiếp thì chờ 10 giây, từ sáu lần thì chờ 60 giây.
 - Bản init trước lần cài đầu được giữ ở `/etc/S99lvgl.v1.bak`.

@@ -5,6 +5,8 @@
 #include "wifi.h"
 #include <pthread.h>
 #include <signal.h>
+#include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,16 +22,45 @@ static int n_nets;
 static wifi_status_t st;
 static wifi_op_t op = WIFI_IDLE;
 static char msg[128];
-static volatile uint32_t ver;
-static volatile int active;            /* màn Wi-Fi đang mở: cập nhật trạng thái mỗi 3 s */
+static atomic_uint ver;
 
-/* yêu cầu từ UI */
+/* yêu cầu từ UI, làm lần lượt */
 enum { REQ_NONE, REQ_SCAN, REQ_CONNECT, REQ_FORGET };
-static int req;
-static char req_ssid[WIFI_SSID_MAX], req_psk[72];
-static bool req_has_psk;
+#define REQS 4
+typedef struct { int kind; char ssid[WIFI_SSID_MAX], psk[72]; bool has_psk; } req_t;
+static req_t queue[REQS];
+static int queued;
 
 static void bump(void) { ver++; }
+
+static void set_op(wifi_op_t o)
+{
+    pthread_mutex_lock(&mu);
+    op = o;
+    pthread_mutex_unlock(&mu);
+    bump();
+}
+
+static void report(wifi_op_t o, const char *fmt, ...)
+{
+    va_list a;
+    va_start(a, fmt);
+    pthread_mutex_lock(&mu);
+    vsnprintf(msg, sizeof(msg), fmt, a);
+    op = o;
+    pthread_mutex_unlock(&mu);
+    va_end(a);
+    bump();
+}
+
+static void set_status(const wifi_status_t *s)
+{
+    pthread_mutex_lock(&mu);
+    bool changed = strcmp(s->state, st.state) || strcmp(s->ssid, st.ssid) || strcmp(s->ip, st.ip) || abs(s->signal - st.signal) > 3;
+    st = *s;
+    pthread_mutex_unlock(&mu);
+    if (changed) bump();
+}
 
 /* ---------- chạy lệnh ---------- */
 #ifdef APP_BOARD
@@ -37,13 +68,12 @@ static void bump(void) { ver++; }
 static int run(char *const argv[], char *out, size_t cap)
 {
     int fd[2];
-    if (pipe(fd)) return -1;
+    if (pipe2(fd, O_CLOEXEC)) return -1;                 /* arecord/aplay tạo cùng lúc không được giữ đầu ghi */
     pid_t p = fork();
     if (p < 0) { close(fd[0]); close(fd[1]); return -1; }
     if (p == 0) {
         dup2(fd[1], 1);
         int dn = open("/dev/null", 1); if (dn >= 0) dup2(dn, 2);
-        close(fd[0]); close(fd[1]);
         execvp(argv[0], argv);
         _exit(127);
     }
@@ -285,7 +315,7 @@ static void do_connect(const char *ssid, const char *psk, bool has_psk)
     bool added = false;
     if (has_psk || id < 0) {                             /* mạng mới / đổi mật khẩu: tạo mục mới */
         if (id >= 0) { snprintf(id_s, sizeof(id_s), "%d", id); wpa(NULL, 0, "remove_network", id_s, NULL, NULL); }
-        if (wpa(out, sizeof(out), "add_network", NULL, NULL, NULL)) { snprintf(msg, sizeof(msg), "Không tạo được cấu hình mạng"); op = WIFI_FAIL; return; }
+        if (wpa(out, sizeof(out), "add_network", NULL, NULL, NULL)) { report(WIFI_FAIL, "Không tạo được cấu hình mạng"); return; }
         id = atoi(out); added = true;
         snprintf(id_s, sizeof(id_s), "%d", id);
         hex_of(ssid, hex, sizeof(hex));
@@ -295,7 +325,7 @@ static void do_connect(const char *ssid, const char *psk, bool has_psk)
             char q[80]; snprintf(q, sizeof(q), "\"%s\"", psk);
             if (wpa(out, sizeof(out), "set_network", id_s, "psk", q) || strstr(out, "FAIL")) {
                 wpa(NULL, 0, "remove_network", id_s, NULL, NULL);
-                snprintf(msg, sizeof(msg), "Mật khẩu phải dài 8-63 ký tự"); op = WIFI_FAIL; return;
+                report(WIFI_FAIL, "Mật khẩu phải dài 8-63 ký tự"); return;
             }
         } else wpa(NULL, 0, "set_network", id_s, "key_mgmt", "NONE");   /* mạng mở */
     } else snprintf(id_s, sizeof(id_s), "%d", id);
@@ -304,7 +334,7 @@ static void do_connect(const char *ssid, const char *psk, bool has_psk)
     bool handshake = false, ok = false;
     for (int i = 0; i < 40; i++) {                       /* chờ tối đa 20 s */
         usleep(500000);
-        wifi_status_t s; read_status(&s);
+        wifi_status_t s; read_status(&s); set_status(&s);
         if (strstr(s.state, "HANDSHAKE")) handshake = true;
         if (s.connected && !strcmp(s.ssid, ssid)) { ok = true; break; }
     }
@@ -315,13 +345,12 @@ static void do_connect(const char *ssid, const char *psk, bool has_psk)
         run(cp, NULL, 0);
         dhcp_now();
         wifi_status_t s; read_status(&s);
-        snprintf(msg, sizeof(msg), s.ip[0] ? "Đã kết nối %s · IP %s" : "Đã kết nối %s, đang chờ IP", ssid, s.ip);
-        op = WIFI_OK;
+        report(WIFI_OK, s.ip[0] ? "Đã kết nối %s · IP %s" : "Đã kết nối %s, đang chờ IP", ssid, s.ip);
     } else {
         if (added) wpa(NULL, 0, "remove_network", id_s, NULL, NULL);
         wpa(NULL, 0, "reconnect", NULL, NULL, NULL);     /* quay về mạng đã lưu trước đó */
-        snprintf(msg, sizeof(msg), handshake ? "Sai mật khẩu" : "Không kết nối được tới %s", ssid);
-        op = WIFI_FAIL;
+        if (handshake) report(WIFI_BAD_PASS, "Sai mật khẩu");
+        else report(WIFI_FAIL, "Không kết nối được tới %s", ssid);
     }
 }
 
@@ -334,7 +363,7 @@ static void do_forget(const char *ssid)
     wpa(NULL, 0, "save_config", NULL, NULL, NULL);
     char *cp[] = { "cp", "/data/wpa_supplicant.conf", "/etc/wpa_supplicant.conf", NULL };
     run(cp, NULL, 0);
-    snprintf(msg, sizeof(msg), "Đã quên mạng %s", ssid);
+    report(WIFI_IDLE, "Đã quên mạng %s", ssid);
 }
 #else
 /* ---------- Mac: dữ liệu giả ---------- */
@@ -368,63 +397,67 @@ static void do_scan(void)
 static void do_connect(const char *ssid, const char *psk, bool has_psk)
 {
     sleep(2);
-    if (has_psk && strcmp(psk, "12345678")) { snprintf(msg, sizeof(msg), "Sai mật khẩu"); op = WIFI_FAIL; return; }
+    if (has_psk && strcmp(psk, "12345678")) { report(WIFI_BAD_PASS, "Sai mật khẩu"); return; }
     snprintf(mock_cur, sizeof(mock_cur), "%s", ssid);
     for (int i = 0; i < 4; i++) if (!mock_saved[i][0] || !strcmp(mock_saved[i], ssid)) { snprintf(mock_saved[i], WIFI_SSID_MAX, "%s", ssid); break; }
-    snprintf(msg, sizeof(msg), "Đã kết nối %s · IP 192.168.1.88", ssid);
-    op = WIFI_OK;
+    report(WIFI_OK, "Đã kết nối %s · IP 192.168.1.88", ssid);
 }
 static void do_forget(const char *ssid)
 {
     for (int i = 0; i < 4; i++) if (!strcmp(mock_saved[i], ssid)) mock_saved[i][0] = 0;
     if (!strcmp(mock_cur, ssid)) mock_cur[0] = 0;
-    snprintf(msg, sizeof(msg), "Đã quên mạng %s", ssid);
+    report(WIFI_IDLE, "Đã quên mạng %s", ssid);
 }
 #endif
+
+/* Lấy yêu cầu kế tiếp, chờ tối đa 3 giây. kind = REQ_NONE: chưa có gì */
+static req_t next_req(void)
+{
+    req_t r = { 0 };
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_sec += 3;
+    pthread_mutex_lock(&mu);
+    if (!queued) pthread_cond_timedwait(&cv, &mu, &ts);
+    if (queued) {
+        r = queue[0];
+        memmove(queue, queue + 1, sizeof(queue[0]) * (size_t)--queued);
+        memset(&queue[queued], 0, sizeof(queue[0]));      /* không để mật khẩu nằm lại */
+    }
+    pthread_mutex_unlock(&mu);
+    return r;
+}
 
 static void *worker(void *arg)
 {
     (void)arg;
     for (;;) {
-        pthread_mutex_lock(&mu);
-        if (req == REQ_NONE) {
-            struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts); ts.tv_sec += 3;
-            pthread_cond_timedwait(&cv, &mu, &ts);
-        }
-        int r = req; req = REQ_NONE;
-        char ssid[WIFI_SSID_MAX], psk[72]; bool has = req_has_psk;
-        snprintf(ssid, sizeof(ssid), "%s", req_ssid); snprintf(psk, sizeof(psk), "%s", req_psk);
-        memset(req_psk, 0, sizeof(req_psk));
-        pthread_mutex_unlock(&mu);
-
-        if (r == REQ_SCAN) { op = WIFI_SCANNING; bump(); do_scan(); op = WIFI_IDLE; bump(); }
-        else if (r == REQ_CONNECT) {
-            op = WIFI_CONNECTING; snprintf(msg, sizeof(msg), "Đang kết nối %s…", ssid); bump();
-            do_connect(ssid, psk, has);
-            memset(psk, 0, sizeof(psk));
-            bump();
+        wifi_status_t s;
+        read_status(&s);
+        set_status(&s);
+        req_t r = next_req();
+        if (r.kind == REQ_SCAN) { set_op(WIFI_SCANNING); do_scan(); set_op(WIFI_IDLE); }
+        else if (r.kind == REQ_CONNECT) {
+            report(WIFI_CONNECTING, "Đang kết nối %s…", r.ssid);
+            do_connect(r.ssid, r.psk, r.has_psk);
+            memset(r.psk, 0, sizeof(r.psk));
             do_scan(); bump();                            /* cập nhật danh sách + trạng thái */
-        } else if (r == REQ_FORGET) { do_forget(ssid); do_scan(); bump(); }
-        else if (active) {                                /* định kỳ: trạng thái hiện tại */
-            wifi_status_t s; read_status(&s);
-            pthread_mutex_lock(&mu);
-            bool ch = strcmp(s.state, st.state) || strcmp(s.ip, st.ip) || abs(s.signal - st.signal) > 3;
-            st = s;
-            pthread_mutex_unlock(&mu);
-            if (ch) bump();
-        }
+        } else if (r.kind == REQ_FORGET) { do_forget(r.ssid); do_scan(); bump(); }
     }
     return NULL;
 }
 
-static void post(int r, const char *ssid, const char *psk)
+static void post(int kind, const char *ssid, const char *psk)
 {
     pthread_mutex_lock(&mu);
-    req = r;
-    snprintf(req_ssid, sizeof(req_ssid), "%s", ssid ? ssid : "");
-    req_has_psk = psk != NULL;
-    snprintf(req_psk, sizeof(req_psk), "%s", psk ? psk : "");
-    pthread_cond_signal(&cv);
+    if (kind != REQ_SCAN || !queued) {                    /* việc nào xong cũng quét lại: đang có việc chờ thì khỏi xếp thêm lần quét */
+        if (queued == REQS) queued--;                     /* đầy: việc mới bấm thay việc cuối */
+        req_t *r = &queue[queued++];
+        *r = (req_t){ .kind = kind, .has_psk = psk != NULL };
+        snprintf(r->ssid, sizeof(r->ssid), "%s", ssid ? ssid : "");
+        snprintf(r->psk, sizeof(r->psk), "%s", psk ? psk : "");
+        pthread_cond_signal(&cv);
+    }
     pthread_mutex_unlock(&mu);
 }
 
@@ -442,7 +475,6 @@ void wifi_start(void)
 #endif
 }
 
-void wifi_set_active(bool on) { active = on; if (on) post(REQ_SCAN, NULL, NULL); }
 void wifi_scan(void) { post(REQ_SCAN, NULL, NULL); }
 void wifi_connect(const char *ssid, const char *psk) { post(REQ_CONNECT, ssid, psk); }
 void wifi_forget(const char *ssid) { post(REQ_FORGET, ssid, NULL); }
@@ -460,4 +492,19 @@ int wifi_get(wifi_net_t *out, int max, wifi_status_t *s, wifi_op_t *o, char *m, 
     return n;
 }
 
-void wifi_clear_result(void) { if (op == WIFI_OK || op == WIFI_FAIL) { op = WIFI_IDLE; bump(); } }
+bool wifi_link(char *ssid, size_t cap, int *dbm)
+{
+    pthread_mutex_lock(&mu);
+    bool on = st.connected;
+    if (ssid) snprintf(ssid, cap, "%s", on ? st.ssid : "");
+    if (dbm) *dbm = on ? st.signal : 0;
+    pthread_mutex_unlock(&mu);
+    return on;
+}
+
+void wifi_clear_result(void)
+{
+    pthread_mutex_lock(&mu);
+    if (op == WIFI_OK || op == WIFI_FAIL || op == WIFI_BAD_PASS) { op = WIFI_IDLE; bump(); }
+    pthread_mutex_unlock(&mu);
+}

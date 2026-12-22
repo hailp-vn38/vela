@@ -33,7 +33,7 @@ typedef enum {
 voice_fault_t voice_fault(uint32_t *id);      /* id tăng mỗi lần có lỗi mới, kể cả khi trùng loại */
 /* Kiểm tra server đã lưu: có nối được không, thiết bị đã được nhận chưa. Còn chờ nhập mã thì tự hỏi lại tới khi
  * được nhận (LINK_OK) hoặc gọi voice_check(false). Phiên thoại gặp mã đăng ký cũng tự chuyển sang trạng thái này. */
-typedef enum { LINK_NONE, LINK_CHECKING, LINK_CODE, LINK_OK, LINK_FAIL } voice_link_t;
+typedef enum { LINK_NONE, LINK_CHECKING, LINK_CODE, LINK_OK, LINK_FAIL, LINK_UNREACHABLE } voice_link_t;   /* UNREACHABLE: không nối được tới địa chỉ đã lưu */
 void voice_check(bool on);
 voice_link_t voice_link(char *text, size_t cap);   /* text: mã đăng ký, hoặc câu báo lỗi */
 /* Tool cho trợ lý (Device MCP). Luồng giao diện lấy từng lệnh, chạy, rồi trả kết quả.

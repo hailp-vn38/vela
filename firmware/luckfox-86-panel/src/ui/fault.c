@@ -7,6 +7,7 @@
 #include "sysinfo.h"
 #include "voice.h"
 #include "widgets.h"
+#include "wifi.h"
 
 #define HIGH 322                              /* đỉnh quầng Orb khi sóng cao, sóng thấp */
 #define LOW 442
@@ -37,7 +38,6 @@ static lv_obj_t *cover, *wave;
 static const look_t *look;                    /* NULL: không báo gì, hoặc sóng đang rút */
 static uint32_t shown_at;
 
-static void set_opa(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)v, 0); }
 static void set_y(void *o, int32_t y) { lv_obj_set_y(o, y); }
 
 static void gone(lv_anim_t *a)
@@ -47,17 +47,11 @@ static void gone(lv_anim_t *a)
     lv_obj_add_flag(cover, LV_OBJ_FLAG_HIDDEN);
 }
 
-static void animate(lv_obj_t *o, lv_anim_exec_xcb_t cb, int32_t from, int32_t to, lv_anim_completed_cb_t done)
+static lv_anim_t *ease(lv_obj_t *o, lv_anim_exec_xcb_t cb, int32_t from, int32_t to)
 {
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, o);
-    lv_anim_set_exec_cb(&a, cb);
-    lv_anim_set_values(&a, from, to);
-    lv_anim_set_duration(&a, RISE_MS);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-    if (done) lv_anim_set_completed_cb(&a, done);
-    lv_anim_start(&a);
+    lv_anim_t *a = animate(o, cb, from, to, RISE_MS);
+    lv_anim_set_path_cb(a, lv_anim_path_ease_out);
+    return a;
 }
 
 static void detail(voice_fault_t f, char *out, size_t cap)
@@ -73,8 +67,8 @@ static void close_wave(void)
 {
     if (!look) return;
     look = NULL;
-    animate(cover, set_opa, lv_obj_get_style_bg_opa(cover, 0), 0, NULL);
-    animate(wave, set_y, lv_obj_get_y(wave), 720, gone);
+    ease(cover, set_opa, lv_obj_get_style_bg_opa(cover, 0), 0);
+    lv_anim_set_completed_cb(ease(wave, set_y, lv_obj_get_y(wave), 720), gone);
 }
 
 static void tap(lv_event_t *e) { (void)e; close_wave(); }
@@ -150,8 +144,8 @@ static void open_wave(voice_fault_t f)
         lv_obj_center(lbl(b, fonts_make(36), lv_color_hex(0x1a1530), 0, 0, look->button));
     }
     lv_obj_remove_flag(cover, LV_OBJ_FLAG_HIDDEN);
-    animate(cover, set_opa, 0, home_main() && !alert_active() ? 89 : 214, NULL);
-    animate(wave, set_y, 720, top, NULL);
+    ease(cover, set_opa, 0, home_main() && !alert_active() ? 89 : 214);
+    ease(wave, set_y, 720, top);
     shown_at = lv_tick_get();
     screensaver_hide();
 }
@@ -166,7 +160,7 @@ static void tick(lv_timer_t *t)
     if (id != seen) {
         char ip[20];
         seen = id;
-        if (f == FAULT_NO_SERVER && !sysinfo_wifi_link(NULL, 0, NULL, NULL) && !sysinfo_ip("eth0", ip, sizeof(ip))) f = FAULT_NO_WIFI;
+        if (f == FAULT_NO_SERVER && !wifi_link(NULL, 0, NULL) && !sysinfo_ip("eth0", ip, sizeof(ip))) f = FAULT_NO_WIFI;
         open_wave(f);
     }
     if (!look) return;

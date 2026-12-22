@@ -34,18 +34,6 @@ static const char *due_text;                  /* cái đang hiện trên due; NU
 static uint32_t *disc_px, disc_color;
 static lv_image_dsc_t dsc;
 
-static void show(lv_obj_t *o, bool on)
-{
-    if (on == !lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
-    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-}
-
-static void set_text(lv_obj_t *l, const char *t)
-{
-    if (strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
-}
-
 static void circle(lv_layer_t *layer, int r, uint32_t color)
 {
     lv_draw_rect_dsc_t d;

@@ -191,11 +191,6 @@ static void build(int mask)
     }
 }
 
-static void set_text(lv_obj_t *l, const char *t)
-{
-    if (l && strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
-}
-
 void pins_update(void)
 {
     char text[160];

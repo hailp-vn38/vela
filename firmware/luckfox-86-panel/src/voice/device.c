@@ -62,6 +62,5 @@ int server_set_address(const char *addr)
 {
     char url[SERVER_MAX + 40];
     if (strlen(addr) >= SERVER_MAX || server_ota_url(addr, url, sizeof(url))) return -1;
-    store_set_str("voice_server", addr);
-    return 0;
+    return store_set_str("voice_server", addr) ? 0 : -2;
 }

@@ -3,6 +3,7 @@
 #include "chime.h"
 #include "device.h"
 #include "http.h"
+#include "log.h"
 #include "mcp.h"
 #include "mic.h"
 #include "model.h"
@@ -88,6 +89,7 @@ static const char *fetch_ota(ota_t *ota)
     int st = http_post_json(&u, headers, "{\"application\":{\"version\":\"" FIRMWARE_VERSION "\"},"
                             "\"board\":{\"type\":\"luckfox-86-panel\",\"name\":\"luckfox-86-panel-1408\"}}",
                             reply, sizeof(reply), NET_TIMEOUT_MS);
+    if (st != 200) log_line("thoại: hỏi server hỏng, mã %d", st);
     if (st < 0) return fail(FAULT_NO_SERVER, "Không kết nối được tới server. Kiểm tra Wi-Fi và địa chỉ server.");
     if (st != 200) return reject_text(st);
     return ota_parse(reply, ota) ? fail(FAULT_REFUSED, "Phản hồi của server không hợp lệ.") : NULL;
@@ -120,7 +122,8 @@ static const char *open_session(session_t *s, char *code, size_t cap)
     int n = snprintf(headers, sizeof(headers), "Protocol-Version: 1\r\nDevice-Id: %s\r\nClient-Id: %s\r\n", device_id(), device_client_id());
     if (ota.token[0]) snprintf(headers + n, sizeof(headers) - (size_t)n, "Authorization: Bearer %s\r\n", ota.token);
     int st = ws_connect(&s->ws, &u, headers, NET_TIMEOUT_MS);
-    if (st) return st > 0 ? reject_text(st) : fail(FAULT_NO_SERVER, "Không mở được kết nối thoại tới server.");
+    if (st) log_line("thoại: mở WebSocket hỏng, mã %d", st);
+    if (st) return st > 0 ? reject_text(st) : fail(FAULT_REFUSED, "Không mở được kết nối thoại tới server.");
     if (ws_send(&s->ws, WS_TEXT, HELLO_JSON, strlen(HELLO_JSON)) || !wait_hello(s)) return fail(FAULT_REFUSED, "Server không mở được phiên thoại.");
     return NULL;
 }
@@ -152,12 +155,12 @@ static void check_server(void)
     bool had_code = voice_link(NULL, 0) == LINK_CODE;
     if (!had_code) model_link(LINK_CHECKING, "");
     const char *err = open_session(&s, code, sizeof(code));
-    if (!err && !code[0] && !wait_code(&s, code, sizeof(code))) err = "Server vừa mở phiên đã đóng lại.";
+    if (!err && !code[0] && !wait_code(&s, code, sizeof(code))) err = fail(FAULT_REFUSED, "Server vừa mở phiên đã đóng lại.");
     if (checking && code[0]) {
         model_link(LINK_CODE, code);
         while (checking && s.ws.fd >= 0 && ws_recv(&s.ws, 500) != WS_CLOSED) {}   /* server đóng khi mã được nhập hoặc hết hạn */
     } else if (checking && !(err && had_code)) {                /* đang chờ nhập mã mà rớt mạng: giữ mã, lát nữa hỏi lại */
-        model_link(err ? LINK_FAIL : LINK_OK, err ? err : "");
+        model_link(!err ? LINK_OK : fault == FAULT_NO_SERVER ? LINK_UNREACHABLE : LINK_FAIL, err ? err : "");
         checking = false;
     }
     ws_close(&s.ws);
@@ -258,6 +261,7 @@ static void converse(session_t *s)
             int type = ws_recv(&s->ws, 0);
             if (type == WS_CLOSED) {
                 /* 1000/1001: server chủ động kết thúc (hết giờ chờ, đăng ký xong, tắt máy chủ) */
+                log_line("thoại: server đóng phiên, mã %d", s->ws.close_code);
                 if (s->ws.close_code != 1000 && s->ws.close_code != 1001) model_fault(FAULT_LOST, "Mất kết nối tới server.");
                 return;
             }
@@ -328,7 +332,7 @@ static void *session_thread(void *arg)
 void voice_start(void)
 {
     signal(SIGPIPE, SIG_IGN);
-    if (pipe(wake)) return;
+    if (pipe(wake)) { log_line("thoại: không tạo được pipe"); return; }
     for (int i = 0; i < 2; i++) {
         fcntl(wake[i], F_SETFL, O_NONBLOCK);
         fcntl(wake[i], F_SETFD, FD_CLOEXEC);

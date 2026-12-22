@@ -2,6 +2,7 @@
 #ifndef WIFI_H
 #define WIFI_H
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define WIFI_MAX_NETS 24
@@ -9,10 +10,11 @@
 
 typedef struct { char ssid[WIFI_SSID_MAX]; int signal, freq; bool secured, saved, current; } wifi_net_t;
 typedef struct { char state[24]; char ssid[WIFI_SSID_MAX]; char ip[20]; int signal; bool connected; } wifi_status_t;
-typedef enum { WIFI_IDLE, WIFI_SCANNING, WIFI_CONNECTING, WIFI_OK, WIFI_FAIL } wifi_op_t;
+typedef enum { WIFI_IDLE, WIFI_SCANNING, WIFI_CONNECTING, WIFI_OK, WIFI_FAIL, WIFI_BAD_PASS } wifi_op_t;
 
 void wifi_start(void);
-void wifi_set_active(bool on);           /* màn Wi-Fi mở/đóng: bật cập nhật định kỳ + quét ngay */
+/* Mạng đang nối, đọc lại mỗi 3 giây ở luồng nền nên gọi từ giao diện không phải chờ. ssid, dbm có thể NULL */
+bool wifi_link(char *ssid, size_t cap, int *dbm);
 void wifi_scan(void);
 void wifi_connect(const char *ssid, const char *psk);   /* psk = NULL: mạng mở hoặc mạng đã lưu */
 void wifi_forget(const char *ssid);

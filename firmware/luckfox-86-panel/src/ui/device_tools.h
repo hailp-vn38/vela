@@ -11,7 +11,7 @@ char *device_tools_run(const char *name, const char *args, bool *error);
 
 /* ---- device_panel.c ---- */
 void device_panel_init(void);                 /* gọi trước voice_start() */
-void panel_open(const char *screen);
+bool panel_open(const char *screen);          /* false: không có màn này */
 const char *panel_screen(void);               /* tên màn đang mở, như tham số của self.screen.open */
 void panel_sleep(void);                       /* nghỉ màn khi phiên thoại đã xong */
 const wx_t *panel_weather(int *hour, int *age_s);      /* NULL nếu chưa có hoặc quá cũ */

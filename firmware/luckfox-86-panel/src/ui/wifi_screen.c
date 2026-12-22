@@ -219,11 +219,11 @@ static void sync(void)
     seen = wifi_version();
     n_nets = wifi_get(nets, WIFI_MAX_NETS, &st, &op, msg, sizeof(msg));
     if (page == PAGE_LIST) fill_list(&st, op == WIFI_SCANNING);
-    if (page != PAGE_SAIL || (op != WIFI_OK && op != WIFI_FAIL)) return;
+    if (page != PAGE_SAIL || (op != WIFI_OK && op != WIFI_FAIL && op != WIFI_BAD_PASS)) return;
     wifi_clear_result();
     if (op == WIFI_OK && setup_running()) { screen_open(&screen_server); return; }
-    wrong_pass = op == WIFI_FAIL && strstr(msg, "Sai mật khẩu");
-    if (op == WIFI_FAIL) snprintf(note, sizeof(note), "%s", msg);
+    wrong_pass = op == WIFI_BAD_PASS;
+    if (op != WIFI_OK) snprintf(note, sizeof(note), "%s", msg);
     open_page(wrong_pass ? PAGE_PASS : PAGE_LIST);
 }
 
@@ -251,7 +251,7 @@ static void create(lv_obj_t *root)
     note[0] = 0;
     page = PAGE_LIST;
     wifi_clear_result();
-    wifi_set_active(true);                    /* quét ngay, cập nhật trạng thái mỗi 3 giây */
+    wifi_scan();
     if (getenv("VELA_WIFI_PW")) { snprintf(sel_ssid, sizeof(sel_ssid), "Nhà mình"); page = PAGE_PASS; }   /* chụp màn hình thử */
     build(NULL);
     timer = lv_timer_create(tick, 200, NULL);
@@ -259,7 +259,6 @@ static void create(lv_obj_t *root)
 
 static void destroy(void)
 {
-    wifi_set_active(false);
     lv_timer_delete(timer);
     root_obj = NULL;
 }

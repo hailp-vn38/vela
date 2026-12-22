@@ -7,10 +7,11 @@
 #include "device_tools.h"
 #include "lunar.h"
 #include "pcm.h"
+#include "reminder.h"
 #include "speaker.h"
-#include "sysinfo.h"
 #include "voice.h"
 #include "wake_word.h"
+#include "wifi.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,8 +35,8 @@ void alert_close(void) { alerts--; }
 void alert_get(const char **at, const char **text, bool *count) { *at = "Hết 10 phút"; *text = "Luộc trứng"; *count = true; }
 int backlight_get(void) { return bright; }
 void backlight_set(int pct, bool save) { (void)save; bright = pct; }
-int sysinfo_wifi_link(char *ssid, int len, int *dbm, float *tx) { (void)tx; snprintf(ssid, (size_t)len, "MangNha"); *dbm = -65; return 1; }
-void panel_open(const char *s) { snprintf(opened, sizeof(opened), "%s", s); }
+bool wifi_link(char *ssid, size_t cap, int *dbm) { if (ssid) snprintf(ssid, cap, "MangNha"); *dbm = -65; return true; }
+bool panel_open(const char *s) { snprintf(opened, sizeof(opened), "%s", s); return true; }
 const char *panel_screen(void) { return "home"; }
 void panel_sleep(void) { slept = 1; }
 bool panel_place(char *name, size_t cap) { snprintf(name, cap, "Hà Nội"); return have_place; }
@@ -109,6 +110,15 @@ static void screens(void)
 {
     OK("screen.open", "{\"screen\":\"calendar\"}", "màn lịch");
     CHECK(!strcmp(opened, "calendar"));
+    BAD("screen.open", "{\"screen\":\"reminder\"}", "chưa có lời nhắc");
+    reminder_add(time(NULL) + 3600, "Uống thuốc");
+    OK("screen.open", "{\"screen\":\"reminder\"}", "màn lời nhắc");
+    CHECK(!strcmp(opened, "reminder"));
+    reminder_remove(0);
+    OK("screen.open", "{\"screen\":\"calendar\"}", "màn lịch");
+    char *list = device_tools_list();
+    CHECK(strstr(list, "\"enum\":[\"home\",\"apps\",\"pins\",\"weather\",\"timer\",\"calendar\",\"reminder\",\"settings\"]"));
+    free(list);
     BAD("screen.open", "{\"screen\":\"wifi\"}", "screen phải là");
     BAD("screen.open", "{}", "screen phải là");
     CHECK(!strcmp(opened, "calendar"));

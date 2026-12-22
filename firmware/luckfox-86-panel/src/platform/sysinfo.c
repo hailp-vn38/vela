@@ -25,42 +25,6 @@ void sysinfo_init(void)
     tzset();
 }
 
-int sysinfo_wifi_link(char *ssid, int len, int *dbm, float *tx_mbit)
-{
-#ifdef APP_SIM
-    if (ssid) snprintf(ssid, (size_t)len, "MyWiFi");
-    if (dbm) *dbm = -57;
-    if (tx_mbit) *tx_mbit = 39;
-    return 1;
-#else
-    /* /proc/net/wireless của driver AIC8800 không có dòng wlan0, nên hỏi `iw` (có sẵn trên bo) */
-    static char c_ssid[40];
-    static int c_dbm, c_ok;
-    static float c_tx;
-    static time_t c_at;
-    time_t now = time(NULL);
-    if (now - c_at >= 3 || now < c_at) {
-        c_at = now; c_ok = 0; c_dbm = 0; c_tx = 0; c_ssid[0] = 0;
-        FILE *p = popen("iw dev wlan0 link 2>/dev/null", "r");
-        if (p) {
-            char line[160];
-            while (fgets(line, sizeof(line), p)) {
-                char *q;
-                if (!strncmp(line, "Connected", 9)) c_ok = 1;
-                else if ((q = strstr(line, "SSID: "))) { snprintf(c_ssid, sizeof(c_ssid), "%s", q + 6); c_ssid[strcspn(c_ssid, "\r\n")] = 0; }
-                else if ((q = strstr(line, "signal: "))) c_dbm = atoi(q + 8);
-                else if ((q = strstr(line, "tx bitrate: "))) c_tx = (float)atof(q + 12);
-            }
-            pclose(p);
-        }
-    }
-    if (ssid) snprintf(ssid, (size_t)len, "%s", c_ok ? c_ssid : "");
-    if (dbm) *dbm = c_ok ? c_dbm : 0;
-    if (tx_mbit) *tx_mbit = c_ok ? c_tx : 0;
-    return c_ok;
-#endif
-}
-
 int sysinfo_ip(const char *ifname, char *out, int len)
 {
     struct ifaddrs *ifa, *i;

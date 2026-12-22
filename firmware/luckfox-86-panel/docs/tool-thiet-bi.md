@@ -42,7 +42,7 @@ Tên theo kiểu `self.*` của firmware ESP32, để cấu hình theo tên trê
 | `self.get_device_status` | không | giữ nguyên |
 | `self.audio_speaker.set_volume` | `volume` 0–100 **hoặc** `delta` −100…100 | mức màu dâng, số phần trăm |
 | `self.screen.set_brightness` | `brightness` 5–100 **hoặc** `delta` −100…100 | như trên, màu cột độ sáng |
-| `self.screen.open` | `screen`: `home`, `apps`, `pins`, `weather`, `timer`, `calendar`, `settings` | chuyển màn |
+| `self.screen.open` | `screen`: `home`, `apps`, `pins`, `weather`, `timer`, `calendar`, `reminder` (chỉ khi đang có lời nhắc), `settings` | chuyển màn |
 | `self.screen.sleep` | không | màn chờ, sau khi hết phiên |
 | `self.timer.start` | `seconds` 1–10800, `name` (tùy chọn) | số phút lớn, tên hẹn giờ |
 | `self.timer.update` | `id` 1–3 (tùy chọn), `add_seconds` và/hoặc `paused` | thời gian còn lại |

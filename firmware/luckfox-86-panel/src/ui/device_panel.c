@@ -14,23 +14,34 @@
 static bool sleep_wanted;
 static uint32_t busy_at;
 
-static const struct { const char *name; const screen_t *screen; } SCREEN[] = {
-    { "weather", &screen_weather }, { "timer", &screen_timer }, { "calendar", &screen_calendar }, { "settings", &screen_settings },
-    { "music", &screen_music }, { "home", &screen_home } };
+static void open_home(void) { home_show(PAGE_HOME); }
+static void open_apps(void) { home_show(PAGE_APPS); }
+static void open_pins(void) { home_show(PAGE_PINS); }
+static void open_place(void) { place_open(NULL); }
+
+/* Mọi màn mở được bằng tên: tool của trợ lý và VELA_OPEN. open = NULL: mở thẳng screen */
+static const struct { const char *name; const screen_t *screen; void (*open)(void); } SCREEN[] = {
+    { "home", &screen_home, open_home }, { "apps", NULL, open_apps }, { "pins", NULL, open_pins },
+    { "weather", &screen_weather, weather_open }, { "place", &screen_place, open_place },
+    { "timer", &screen_timer, NULL }, { "calendar", &screen_calendar, NULL }, { "reminder", &screen_reminder, NULL },
+    { "music", &screen_music, NULL }, { "settings", &screen_settings, NULL }, { "wifi", &screen_wifi, NULL },
+    { "server", &screen_server, NULL }, { "pick", &screen_pick, NULL }, { "setup", &screen_hello, NULL } };
 #define SCREENS (sizeof(SCREEN) / sizeof(*SCREEN))
 
-void panel_open(const char *name)
+bool panel_open(const char *name)
 {
-    if (!strcmp(name, "home")) home_show(PAGE_HOME);
-    else if (!strcmp(name, "apps")) home_show(PAGE_APPS);
-    else if (!strcmp(name, "pins")) home_show(PAGE_PINS);
-    else if (!strcmp(name, "weather")) weather_open();
-    else for (size_t i = 0; i < SCREENS; i++) if (!strcmp(name, SCREEN[i].name)) screen_open(SCREEN[i].screen);
+    for (size_t i = 0; i < SCREENS; i++) {
+        if (strcmp(name, SCREEN[i].name)) continue;
+        if (SCREEN[i].open) SCREEN[i].open();
+        else screen_open(SCREEN[i].screen);
+        return true;
+    }
+    return false;
 }
 
 const char *panel_screen(void)
 {
-    for (size_t i = 0; i < SCREENS; i++) if (screen_is(SCREEN[i].screen)) return SCREEN[i].name;
+    for (size_t i = 0; i < SCREENS; i++) if (SCREEN[i].screen && screen_is(SCREEN[i].screen)) return SCREEN[i].name;
     return "other";
 }
 

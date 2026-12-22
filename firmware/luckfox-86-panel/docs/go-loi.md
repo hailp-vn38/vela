@@ -3,15 +3,16 @@
 ## Xem gì trước
 
 ```bash
-adb shell 'pidof t_s; cat /tmp/t_s.crash; tail -20 /tmp/wifi_events.log'
+adb shell 'pidof t_s; cat /tmp/t_s.crash; tail -20 /tmp/t_s.log; tail -20 /tmp/wifi_events.log'
 ```
 
 | File | Nội dung |
 | --- | --- |
 | `/tmp/t_s.crash` | giờ, mã thoát và thời gian đã chạy mỗi lần ứng dụng dừng |
+| `/tmp/t_s.log` | lỗi của ứng dụng: thoại, âm thanh, lưu cấu hình, thời tiết |
 | `/tmp/wifi_events.log` | sự kiện của `wpa_supplicant` kèm giờ |
 
-Mã thoát 139 là SIGSEGV, 134 là SIGABRT. Muốn xem log của ứng dụng thì [chạy tay](phat-trien.md#vòng-lặp-làm-việc).
+Mã thoát 139 là SIGSEGV, 134 là SIGABRT. Muốn xem log trực tiếp thì [chạy tay](phat-trien.md#vòng-lặp-làm-việc).
 
 ## Theo hiện tượng
 

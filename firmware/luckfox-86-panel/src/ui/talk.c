@@ -32,25 +32,7 @@ static uint32_t seen, first_id, reply_id, last_frame, word_at;
 static char reply[TEXT_MAX], asked[TEXT_MAX];
 static size_t from, shown, sentence;          /* phần reply đang nằm trong khung; chỗ bắt đầu câu mới nhất */
 
-static void show(lv_obj_t *o, bool on)
-{
-    if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN);
-    else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-}
-
-static void set_opa(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)v, 0); }
 static void slide(void *o, int32_t x) { lv_obj_set_x(o, x); }
-
-static void animate(lv_obj_t *o, lv_anim_exec_xcb_t cb, int32_t a, int32_t b, uint32_t ms)
-{
-    lv_anim_t an;
-    lv_anim_init(&an);
-    lv_anim_set_var(&an, o);
-    lv_anim_set_exec_cb(&an, cb);
-    lv_anim_set_values(&an, a, b);
-    lv_anim_set_duration(&an, ms);
-    lv_anim_start(&an);
-}
 
 /* ---- phụ đề: chữ hiện dần từ trái sang phải, tràn khung thì cả dòng trượt sang trái ---- */
 

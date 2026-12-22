@@ -1,4 +1,7 @@
 #include "storage.h"
+#include "log.h"
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,14 +28,11 @@ int store_get_int(const char *key, int def)
     return v;
 }
 
-void store_set_int(const char *key, int val)
+bool store_set_int(const char *key, int val)
 {
-    FILE *f = fopen(path(key), "w");
-    if (!f) return;
-    fprintf(f, "%d\n", val);
-    fflush(f);
-    fsync(fileno(f));
-    fclose(f);
+    char s[16];
+    snprintf(s, sizeof(s), "%d", val);
+    return store_set_str(key, s);
 }
 
 void store_get_str(const char *key, char *out, size_t cap)
@@ -45,12 +45,22 @@ void store_get_str(const char *key, char *out, size_t cap)
     fclose(f);
 }
 
-void store_set_str(const char *key, const char *val)
+/* Ghi ra file tạm rồi đổi tên: lúc nào cũng có trọn bản cũ hoặc trọn bản mới */
+bool store_set_str(const char *key, const char *val)
 {
-    FILE *f = fopen(path(key), "w");
-    if (!f) return;
-    fprintf(f, "%s\n", val);
-    fflush(f);
-    fsync(fileno(f));
-    fclose(f);
+    const char *to = path(key);
+    char tmp[520];
+    snprintf(tmp, sizeof(tmp), "%s.tmp", to);
+    FILE *f = fopen(tmp, "w");
+    bool ok = f && fprintf(f, "%s\n", val) > 0 && !fflush(f) && !fsync(fileno(f));
+    if (f && fclose(f)) ok = false;
+    if (!ok || rename(tmp, to)) {
+        log_line("lưu %s hỏng: %s", key, strerror(errno));
+        unlink(tmp);
+        return false;
+    }
+    *strrchr(tmp, '/') = 0;                   /* việc đổi tên cũng phải xuống đĩa */
+    int dir = open(tmp, O_RDONLY | O_CLOEXEC);
+    if (dir >= 0) { fsync(dir); close(dir); }
+    return true;
 }
