@@ -1,6 +1,9 @@
 use super::pool::{await_late_terminal, mark_quarantined, quarantine_slot, release_terminal};
 use super::*;
 
+/// Pool workers a background start leaves free for Voice.
+const WORKERS_KEPT_FOR_VOICE: usize = 1;
+
 impl TtsWorkerRuntime {
     pub fn begin_stream(&self) -> TtsStreamId {
         let mut state = self.state.lock().expect("TTS worker state poisoned");
@@ -46,19 +49,28 @@ impl TtsWorkerRuntime {
     pub fn start(&self, text: String) -> Result<TtsLease, TtsWorkerError> {
         self.start_internal(None, self.voice_request(text), true)
     }
-    /// One-shot Job synthesis; reserved Voice capacity is never consumed.
     pub fn cleanup_grace(&self) -> std::time::Duration {
         self.config.cleanup_grace
     }
+    /// Whether `start_background` can ever succeed: the quota and the pool both need room beside
+    /// the one Voice keeps. Current contention does not matter here.
     pub fn has_background_capacity(&self) -> bool {
-        self.admission.has_background_capacity()
+        self.admission.has_background_capacity() && self.config.max_workers > WORKERS_KEPT_FOR_VOICE
     }
-    pub fn start_background(&self, text: String) -> Result<TtsLease, TtsWorkerError> {
+    /// One-shot synthesis that never takes the capacity kept for Voice. The permit alone does not
+    /// guarantee that, because the pool can be narrower than the quota, so the start is also
+    /// refused unless a worker stays free for Voice.
+    pub fn start_background(
+        &self,
+        text: String,
+        selection: TtsSelection,
+    ) -> Result<TtsLease, TtsWorkerError> {
         let permit = self
             .admission
             .try_admit(ProviderWorkloadClass::Background)
             .map_err(|_| TtsWorkerError::Capacity)?;
-        self.start_with_permit(None, self.voice_request(text), Some(permit))
+        let request = TtsWorkRequest::Voice(TtsSynthesisRequest { text, selection });
+        self.start_on_worker(None, request, Some(permit), WORKERS_KEPT_FOR_VOICE)
     }
     pub fn start_in_stream(
         &self,
@@ -149,7 +161,18 @@ impl TtsWorkerRuntime {
         &self,
         stream: Option<TtsStreamId>,
         request: TtsWorkRequest,
+        permit: Option<ProviderCapacityPermit>,
+    ) -> Result<TtsLease, TtsWorkerError> {
+        self.start_on_worker(stream, request, permit, 0)
+    }
+    /// `keep_free` workers must stay free after a one-shot start, checked under the same lock that
+    /// picks the worker.
+    fn start_on_worker(
+        &self,
+        stream: Option<TtsStreamId>,
+        request: TtsWorkRequest,
         mut permit: Option<ProviderCapacityPermit>,
+        keep_free: usize,
     ) -> Result<TtsLease, TtsWorkerError> {
         let mut state = self.state.lock().expect("TTS worker state poisoned");
         if state.closed {
@@ -193,16 +216,19 @@ impl TtsWorkerRuntime {
                     })
                     .ok_or(TtsWorkerError::Capacity)?,
             },
-            None => state
-                .workers
-                .iter()
-                .position(|entry| {
+            None => {
+                let mut free = state.workers.iter().enumerate().filter(|(_, entry)| {
                     !entry.busy
                         && entry.stream.is_none()
                         && !entry.quarantined
                         && entry.healthy.load(Ordering::Acquire)
-                })
-                .ok_or(TtsWorkerError::Capacity)?,
+                });
+                let (worker, _) = free.next().ok_or(TtsWorkerError::Capacity)?;
+                if free.count() < keep_free {
+                    return Err(TtsWorkerError::Capacity);
+                }
+                worker
+            }
         };
         let lease = TtsLease(state.next);
         state.next += 1;

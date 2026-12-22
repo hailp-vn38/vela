@@ -5,14 +5,20 @@
 use super::usage::InferenceUsageLedger;
 use crate::{
     providers::llm::{LlmError, LlmEvent, LlmEventStream, TokenUsage, watchdog::Watchdog},
-    services::{llm_usage::UsageOutcome, provider::runtime::ResourceLease},
+    services::{
+        llm_usage::{UsageOutcome, outcome_counts},
+        provider::runtime::ResourceLease,
+    },
     workers::ProviderCapacityPermit,
 };
 use futures_util::Stream;
 use std::{
     future::Future,
     pin::Pin,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
     task::{Context, Poll},
 };
 use tokio::time::Sleep;
@@ -92,6 +98,8 @@ pub(super) struct UsageRecorder {
     ledger: Arc<InferenceUsageLedger>,
     api_key_id: i64,
     model_id: String,
+    /// Characters synthesized so far; stays zero for LLM calls.
+    input_characters: Arc<AtomicUsize>,
     done: bool,
 }
 
@@ -105,14 +113,22 @@ impl UsageRecorder {
             ledger,
             api_key_id,
             model_id,
+            input_characters: Arc::default(),
             done: false,
         }
+    }
+
+    pub(super) fn input_characters(&self) -> Arc<AtomicUsize> {
+        Arc::clone(&self.input_characters)
     }
 
     pub(super) fn finish(&mut self, outcome: UsageOutcome) {
         if !self.done {
             self.done = true;
-            self.ledger.record(self.api_key_id, &self.model_id, outcome);
+            let mut counts = outcome_counts(outcome);
+            counts.input_characters =
+                i64::try_from(self.input_characters.load(Ordering::Acquire)).unwrap_or(i64::MAX);
+            self.ledger.record(self.api_key_id, &self.model_id, counts);
         }
     }
 }

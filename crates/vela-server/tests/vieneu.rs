@@ -196,7 +196,7 @@ fn native_background_pool_runs_successive_jobs() {
     assert!(runtime.has_background_capacity());
     for _ in 0..2 {
         let lease = runtime
-            .start_background("Xin chào Việt Nam.".into())
+            .start_background("Xin chào Việt Nam.".into(), runtime.binding().clone())
             .unwrap();
         let deadline = Instant::now() + Duration::from_secs(60);
         let mut samples = 0;

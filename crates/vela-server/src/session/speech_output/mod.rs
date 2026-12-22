@@ -22,7 +22,8 @@ const MAX_BUFFERED_PACKETS: usize = 32;
 
 mod text;
 
-use text::{JsonFilter, SentenceSegmenter, sanitize_tts_text};
+use crate::sentence_segmenter::SentenceSegmenter;
+use text::{JsonFilter, sanitize_tts_text};
 
 /// The actor observes these events; this module never owns a WebSocket sender.
 pub enum SpeechOutputEvent {

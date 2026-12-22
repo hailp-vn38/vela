@@ -46,6 +46,7 @@ const sampleUsage = {
       output_tokens: 0,
       cached_input_tokens: 0,
       reasoning_tokens: 0,
+      input_characters: 0,
     },
     series: [],
     by_key: [],

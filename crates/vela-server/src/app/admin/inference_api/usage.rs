@@ -62,6 +62,7 @@ fn counts_json(counts: &UsageCounts) -> Map<String, Value> {
         counts.cached_input_tokens.into(),
     );
     fields.insert("reasoning_tokens".into(), counts.reasoning_tokens.into());
+    fields.insert("input_characters".into(), counts.input_characters.into());
     fields
 }
 

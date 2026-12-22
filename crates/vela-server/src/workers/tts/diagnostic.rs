@@ -126,6 +126,35 @@ impl TtsWorkerRuntime {
         )
     }
 
+    /// The selection for a requested voice. An absent voice, `default` or `alloy` (what OpenAI
+    /// clients send when nobody picked a voice) is the configured one; any other voice this
+    /// adapter does not have is an error instead of a silent replacement.
+    pub fn background_selection(&self, voice: Option<&str>) -> Result<TtsSelection, TtsError> {
+        let Some(voice) = voice.map(str::trim).filter(|voice| {
+            !voice.is_empty()
+                && !voice.eq_ignore_ascii_case("default")
+                && !voice.eq_ignore_ascii_case("alloy")
+        }) else {
+            return Ok(self.binding.clone());
+        };
+        let matched = crate::providers::tts::voice_catalog::match_requested_voice(
+            self.provider.adapter(),
+            self.provider.model_id(),
+            self.binding.voice().filter(|voice| !voice.is_empty()),
+            voice,
+        )
+        .ok_or_else(|| TtsError::UnsupportedVoice(voice.to_owned()))?;
+        if self.binding.voice() == Some(matched.as_str()) {
+            return Ok(self.binding.clone());
+        }
+        self.effective_diagnostic_request(TtsDiagnosticRequest {
+            text: String::new(),
+            voice: Some(matched),
+            language: None,
+        })
+        .map(|request| request.selection)
+    }
+
     /// Synthesizes one background TTS clip into a WAV payload (`ProviderWorkloadClass::Background`),
     /// honouring an optional voice override when supported by the provider and falling back to
     /// the runtime's configured [`TtsSelection`].

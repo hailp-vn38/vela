@@ -14,7 +14,7 @@ Các quyết định kiến trúc (Architecture Decision Record) của project, 
 
 Trạng thái được trích tự động từ dòng "Status" của từng file và chuẩn hóa; khi cần chính xác, đọc dòng đó trong ADR. **Runtime hiện hành của Task, Wiki và Reminder theo [ADR 0127](0127-orchestrator-flow-task-and-wiki-runtime.md)**, thay thế phần lớn các ADR về Job/plugin cũ (0093–0126). [ADR 0166](0166-orchestrator-wiki-workspace-crates.md) và [ADR 0167](0167-autoflow-one-task-per-source.md) đã được chấp nhận để thay runtime này, chưa triển khai (hiệu lực khi mã chuyển xong).
 
-Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0173), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
+Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0174), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
 
 ## Nền tảng và kiến trúc
 
@@ -103,6 +103,7 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0171](0171-web-managed-models-and-providers.md) | Model, provider và provider mặc định quản lý trên web; bỏ provider khỏi file config | Chấp nhận, chưa triển khai | Thay một phần 0073, 0076 |
 | [0172](0172-background-agents-use-server-default-llm.md) | Agent nền dùng LLM mặc định của server; bỏ `endpoint`, `api_key`, `model` khỏi `[orchestrator]` | Chấp nhận | Bổ sung 0171 |
 | [0173](0173-system-settings-on-the-admin-web.md) | Cài đặt hệ thống (tính năng, hội thoại, đăng ký thiết bị, Device Push…) nằm trên Admin web | Chấp nhận | Tiếp nối 0171, 0172 |
+| [0174](0174-inference-api-speech.md) | Inference API có speech qua TTS provider của server | Chấp nhận | Mở rộng 0160 |
 
 ## Device, enrollment, reminder, push
 

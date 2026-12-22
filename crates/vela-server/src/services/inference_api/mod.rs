@@ -1,11 +1,13 @@
 //! Inference API: the deep module behind `/v1` and the Inference API Admin surface.
 //!
 //! Callers authenticate with an Inference API Key, list the gateway models that are exposed,
-//! resolve a requested model name to one of them and run a call through it.
+//! resolve a requested model name to one of them and run a call through it. `speak` does the same
+//! for speech over the TTS providers.
 
 pub(crate) mod catalog;
 pub(crate) mod invoke;
 pub(crate) mod keys;
+pub(crate) mod speech;
 pub(crate) mod stream;
 pub(crate) mod usage;
 
@@ -57,6 +59,8 @@ pub struct InferenceApi {
     /// Set once the provider runtime manager is attached. Calls need it to acquire a lease.
     runtime: OnceLock<Arc<ProviderRuntimeManager>>,
     usage: Option<Arc<InferenceUsageLedger>>,
+    /// Cancelled when the server stops; running speech ends with it.
+    stopping: CancellationToken,
     // Dropping the worker aborts its flush loop, so the handle lives as long as the API does.
     _usage_flush: Option<UsageFlushWorker>,
 }
@@ -68,13 +72,14 @@ impl InferenceApi {
             .map(|database| Arc::new(InferenceUsageLedger::new(database)));
         let usage_flush = usage
             .as_ref()
-            .map(|ledger| ledger.start_flush_worker(stopping));
+            .map(|ledger| ledger.start_flush_worker(stopping.clone()));
         Self {
             database,
             keys: KeyCache::default(),
             catalog: CatalogCache::default(),
             runtime: OnceLock::new(),
             usage,
+            stopping,
             _usage_flush: usage_flush,
         }
     }

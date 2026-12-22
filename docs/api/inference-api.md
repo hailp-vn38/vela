@@ -1,8 +1,8 @@
 # Inference API
 
-Inference API cho phép client bên ngoài (OpenAI SDK, Cursor, LangChain, `curl`) dùng chính các Gateway Model của LLM Gateway (dòng trong `llm_gateway_models`). Server nói wire format OpenAI dưới `/v1`: Chat Completions, Responses (stateless) và Models.
+Inference API cho phép client bên ngoài (OpenAI SDK, Cursor, LangChain, `curl`) dùng chính các Gateway Model của LLM Gateway (dòng trong `llm_gateway_models`). Server nói wire format OpenAI dưới `/v1`: Chat Completions, Responses (stateless) và Models. `/v1/audio/speech` đọc văn bản bằng TTS provider của server (mục 10).
 
-Quyết định kiến trúc: [ADR 0160](../adr/0160-inference-api.md).
+Quyết định kiến trúc: [ADR 0160](../adr/0160-inference-api.md), [ADR 0174](../adr/0174-inference-api-speech.md).
 
 ## 1. Bật Inference API
 
@@ -65,7 +65,7 @@ Khi client gửi `model`, server thử theo thứ tự:
 
 Tên trần (không có vendor, ví dụ `gpt-6-luna`) không được resolve. Không khớp gì thì server trả `404 model_not_found`.
 
-`GET /v1/models` liệt kê mọi API Model Id và alias hiện có. Model đã tắt, đã xoá hoặc mất tag `chat` không xuất hiện.
+`GET /v1/models` liệt kê mọi API Model Id và alias hiện có. Model đã tắt, đã xoá hoặc mất tag `chat` không xuất hiện. Danh sách có thêm các TTS provider đang bật (mục 10).
 
 ## 4. Ví dụ
 
@@ -241,7 +241,7 @@ Khi vượt một giới hạn, server dừng stream và báo `upstream_error`, 
 
 - **Không hỗ trợ ảnh** trong message (`image_url`, `input_image`); trả 400 `unsupported_content`.
 - **Responses là stateless.** Không có `store`, `previous_response_id`, và client phải gửi lại toàn bộ lịch sử hội thoại.
-- **Không có** `/v1/embeddings`, `/v1/audio/*`, `/v1/images/*`, `/v1/completions` cũ, files, batches, assistants.
+- **Không có** `/v1/embeddings`, `/v1/audio/transcriptions`, `/v1/audio/translations`, `/v1/images/*`, `/v1/completions` cũ, files, batches, assistants.
 - **Không failover sang model khác.** Alias và Model Ref trỏ đúng một Gateway Model; lỗi được trả thẳng cho client. Việc chuyển tài khoản trong pool của vendor vẫn xảy ra như với mọi lời gọi gateway.
 - **Không có quota theo key.** Không có rate limit hay hạn mức token riêng cho từng key; key toàn quyền trên tài nguyên pool.
 - Usage được ghi theo key và model theo giờ, xem trên Admin Web (**Inference API → Usage**) hoặc `GET /api/admin/inference-api/usage`.
@@ -268,3 +268,32 @@ Giá trị sai kiểu (ví dụ `max_tokens: 0`, `temperature: 3`) trả `400 in
 ## 9. Luồng xử lý bên trong
 
 Luồng từ `/v1` xuống wire của vendor, các invariant, bảng lỗi theo từng tầng và kế hoạch sửa nằm ở [Provider `gateway:<ref>`: luồng hiện tại và kế hoạch triển khai](../gateway-provider-implementation.md).
+
+## 10. Speech
+
+`POST /v1/audio/speech` đọc văn bản và gửi audio dần, câu đầu tới trước khi các câu sau tổng hợp xong.
+
+```bash
+curl -N -s "$INFERENCE_API_BASE/audio/speech" \
+  -H "Authorization: Bearer $INFERENCE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "tts", "input": "Xin chào. Hôm nay trời đẹp.", "response_format": "wav"}' \
+  -o speech.wav
+```
+
+| Trường | Bắt buộc | Quy tắc |
+|---|---|---|
+| `model` | có | `tts/<provider key>` cho một TTS provider đang bật; `tts` hoặc `tts-1` cho provider TTS mặc định của server |
+| `input` | có | Tối đa 4096 ký tự, có ít nhất một chữ hoặc số |
+| `response_format` | có | `wav` hoặc `pcm`. **Chưa hỗ trợ `mp3`**, là mặc định của wire format, nên thiếu trường này trả 400 |
+| `voice` | không | ID giọng của provider, hoặc `female`/`male`. Thiếu, `default` hoặc `alloy`: giọng trong cấu hình provider. Giọng khác: 400 |
+| `stream_format` | không | Chỉ `audio` |
+| `speed` | không | Chỉ `1.0` |
+| `instructions` | không | Có nội dung thì 400 |
+
+- Audio là PCM 16-bit mono 24 kHz. `pcm` không có header. Header `wav` ghi độ dài `0xFFFFFFFF` vì server gửi header trước khi biết độ dài.
+- Lỗi trước khi có audio trả JSON như mục 5. Lỗi sau đó ngắt kết nối giữa chừng: client nhận lỗi đọc body, không phải một file ngắn.
+- `429 rate_limited`: TTS đang bận. `503 model_unavailable`: provider chưa sẵn sàng, hoặc pool TTS chỉ có một worker, khi đó worker luôn dành cho Voice.
+- Voice được ưu tiên giữa hai câu, nên audio có thể khựng khi có Voice Session. Muốn nhiều request cùng lúc, tăng cả `limits.tts_concurrency` và `workers.tts.max_workers`.
+- Một request kéo dài tối đa 600 giây, tính cả lúc client không đọc.
+- Usage ghi số ký tự đã tổng hợp (`input_characters`). Nội dung `input` không được ghi log.

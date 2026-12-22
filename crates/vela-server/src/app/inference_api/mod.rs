@@ -7,6 +7,8 @@ mod models;
 mod respond;
 mod responses;
 mod router;
+mod speech;
+mod speech_encoder;
 #[cfg(test)]
 mod tests;
 mod translate;

@@ -10,7 +10,7 @@ mod resampler;
 mod vad_segmenter;
 
 pub use canonical_downlink::CanonicalDownlinkPipeline;
-pub(crate) use canonical_downlink::fade_out_tail;
+pub(crate) use canonical_downlink::{fade_out_tail, float_to_i16};
 pub use opus::{
     AudioFrameDropReason, DOWNLINK_ENCODE_BUFFER_BYTES, DecodeOutcome, DownlinkOpusEncoder,
     MAX_DOWNLINK_OPUS_PACKET_BYTES, MAX_UPLINK_OPUS_PACKET_BYTES, OpusPacket, UplinkOpusDecoder,

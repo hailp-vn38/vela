@@ -16,6 +16,7 @@ const counts = (overrides: Partial<InferenceApiUsageCounts> = {}): InferenceApiU
   output_tokens: 0,
   cached_input_tokens: 0,
   reasoning_tokens: 0,
+  input_characters: 0,
   ...overrides,
 })
 
@@ -122,6 +123,16 @@ describe('Inference API usage page', () => {
     const next = await mountPage()
     expect(next.wrapper.get('[data-usage-kpi="errors"] .text-2xl').classes()).toContain('text-amber-600')
     expect(next.wrapper.text()).toContain('2 requests without token usage')
+  })
+
+  it('shows synthesized characters only when speech was used', async () => {
+    mockLoaded()
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-usage-kpi="input"]').text()).not.toContain('Speech')
+
+    mockLoaded({ ...usageWithTraffic, totals: counts({ requests: 1, input_characters: 1500 }) })
+    const next = await mountPage()
+    expect(next.wrapper.get('[data-usage-kpi="input"]').text()).toContain('Speech: 1.5K characters')
   })
 
   it('shows the empty state with KPIs at zero and a link back to the overview', async () => {

@@ -82,7 +82,7 @@ impl InferenceApi {
 
 /// A busy model has no lease to hand out, so the client gets a rate limit. Other runtime
 /// failures are not the client's to retry against a specific limit and stay `model_unavailable`.
-fn map_runtime_error(error: RuntimeError) -> InferenceError {
+pub(super) fn map_runtime_error(error: RuntimeError) -> InferenceError {
     match error {
         RuntimeError::Busy => InferenceError::RateLimited {
             retry_after_secs: None,

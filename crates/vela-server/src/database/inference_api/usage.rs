@@ -24,8 +24,9 @@ impl Database {
             sqlx::query(
                 "INSERT INTO inference_api_usage_hourly (
                     api_key_id, model_id, hour_start, requests, failures, unknown_usage,
-                    input_tokens, output_tokens, cached_input_tokens, reasoning_tokens
-                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    input_tokens, output_tokens, cached_input_tokens, reasoning_tokens,
+                    input_characters
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT(api_key_id, model_id, hour_start) DO UPDATE SET
                     requests = inference_api_usage_hourly.requests + excluded.requests,
                     failures = inference_api_usage_hourly.failures + excluded.failures,
@@ -33,7 +34,8 @@ impl Database {
                     input_tokens = inference_api_usage_hourly.input_tokens + excluded.input_tokens,
                     output_tokens = inference_api_usage_hourly.output_tokens + excluded.output_tokens,
                     cached_input_tokens = inference_api_usage_hourly.cached_input_tokens + excluded.cached_input_tokens,
-                    reasoning_tokens = inference_api_usage_hourly.reasoning_tokens + excluded.reasoning_tokens",
+                    reasoning_tokens = inference_api_usage_hourly.reasoning_tokens + excluded.reasoning_tokens,
+                    input_characters = inference_api_usage_hourly.input_characters + excluded.input_characters",
             )
             .bind(row.api_key_id)
             .bind(&row.model_id)
@@ -45,6 +47,7 @@ impl Database {
             .bind(row.counts.output_tokens)
             .bind(row.counts.cached_input_tokens)
             .bind(row.counts.reasoning_tokens)
+            .bind(row.counts.input_characters)
             .execute(&mut *transaction)
             .await
             .map_err(map_sqlx_error)?;
@@ -82,7 +85,7 @@ pub(crate) struct ModelUsageTotalRow {
 const COUNT_SUMS: &str = "SUM(requests) AS requests, SUM(failures) AS failed_requests, \
      SUM(unknown_usage) AS usage_unknown, SUM(input_tokens) AS input_tokens, \
      SUM(output_tokens) AS output_tokens, SUM(cached_input_tokens) AS cached_input_tokens, \
-     SUM(reasoning_tokens) AS reasoning_tokens";
+     SUM(reasoning_tokens) AS reasoning_tokens, SUM(input_characters) AS input_characters";
 
 impl Database {
     /// Hourly or UTC-daily sums from `since` on, optionally for one key. Buckets without rows are absent.

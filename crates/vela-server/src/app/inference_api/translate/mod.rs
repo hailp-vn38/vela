@@ -3,6 +3,7 @@
 
 pub(crate) mod openai_chat;
 pub(crate) mod openai_responses;
+pub(crate) mod speech;
 
 use crate::{
     providers::llm::{GenerationOverrides, LlmEvent, LlmRequest, ToolDefinition},

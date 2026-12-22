@@ -5,9 +5,8 @@ use crate::{
         Database, DatabaseError, inference_api::usage::KeyUsageRow, llm_usage::UsageCounts,
     },
     services::llm_usage::{
-        UsageFlushWorker, UsageOutcome,
+        UsageFlushWorker,
         ledger::{BucketKey, UsageLedger, UsageSink},
-        outcome_counts,
     },
 };
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -60,7 +59,7 @@ impl InferenceUsageLedger {
     }
 
     /// Counts one call synchronously in the hour of now.
-    pub(crate) fn record(&self, api_key_id: i64, model_id: &str, outcome: UsageOutcome) {
+    pub(crate) fn record(&self, api_key_id: i64, model_id: &str, counts: UsageCounts) {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|elapsed| elapsed.as_secs().min(i64::MAX as u64) as i64)
@@ -72,7 +71,7 @@ impl InferenceUsageLedger {
                 model_id: model_id.to_owned(),
                 hour_start,
             },
-            outcome_counts(outcome),
+            counts,
         );
     }
 

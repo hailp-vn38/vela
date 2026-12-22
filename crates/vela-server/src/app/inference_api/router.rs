@@ -1,4 +1,4 @@
-use super::{auth, chat, models, responses};
+use super::{auth, chat, models, responses, speech};
 use crate::app::{AppState, admin::request_id};
 use axum::{
     Router,
@@ -16,6 +16,7 @@ pub(in crate::app) fn router(state: AppState) -> Router<AppState> {
         .route("/models/{*id}", get(models::get))
         .route("/chat/completions", post(chat::create))
         .route("/responses", post(responses::create))
+        .route("/audio/speech", post(speech::create))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             auth::authenticate,

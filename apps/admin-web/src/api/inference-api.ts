@@ -89,6 +89,7 @@ function countsOf(row: WireCounts): InferenceApiUsageCounts {
     output_tokens: row.output_tokens,
     cached_input_tokens: row.cached_input_tokens,
     reasoning_tokens: row.reasoning_tokens,
+    input_characters: row.input_characters,
   }
 }
 

@@ -9,6 +9,7 @@ pub mod database;
 pub mod lifecycle;
 pub mod protocol;
 pub mod providers;
+mod sentence_segmenter;
 pub mod services;
 pub mod session;
 pub mod startup_handshake;

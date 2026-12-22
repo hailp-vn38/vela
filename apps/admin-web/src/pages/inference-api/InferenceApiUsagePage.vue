@@ -35,6 +35,7 @@ const EMPTY_COUNTS: InferenceApiUsageCounts = {
   output_tokens: 0,
   cached_input_tokens: 0,
   reasoning_tokens: 0,
+  input_characters: 0,
 }
 
 const { t, locale } = useI18n()
@@ -95,7 +96,12 @@ const cards = computed(() => {
       value: compactNumber(counts.input_tokens),
       title: full(counts.input_tokens),
       tone: 'text-foreground',
-      sub: t('inferenceApi.usage.cachedSub', { count: compactNumber(counts.cached_input_tokens) }),
+      sub: [
+        t('inferenceApi.usage.cachedSub', { count: compactNumber(counts.cached_input_tokens) }),
+        ...(counts.input_characters > 0
+          ? [t('inferenceApi.usage.speechSub', { count: compactNumber(counts.input_characters) })]
+          : []),
+      ].join(' · '),
     },
     {
       key: 'output',

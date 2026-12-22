@@ -14,6 +14,10 @@ pub struct UsageCounts {
     pub output_tokens: i64,
     pub cached_input_tokens: i64,
     pub reasoning_tokens: i64,
+    /// Characters synthesized by Inference API speech. Only `inference_api_usage_hourly` has it.
+    #[sqlx(default)]
+    #[serde(skip)]
+    pub input_characters: i64,
 }
 
 impl UsageCounts {
@@ -27,6 +31,7 @@ impl UsageCounts {
             .cached_input_tokens
             .saturating_add(other.cached_input_tokens);
         self.reasoning_tokens = self.reasoning_tokens.saturating_add(other.reasoning_tokens);
+        self.input_characters = self.input_characters.saturating_add(other.input_characters);
     }
 }
 

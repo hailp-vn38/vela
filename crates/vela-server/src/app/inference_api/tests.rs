@@ -15,6 +15,7 @@ mod admin_status_usage_tests;
 mod admission_tests;
 mod chat_tests;
 mod responses_tests;
+mod speech_tests;
 mod truncation_tests;
 mod watchdog_tests;
 

@@ -261,10 +261,37 @@ fn core_background_tts_must_not_borrow_reserved_voice_slot() {
     let (runtime, _chunks, _emitted) = fixture();
     assert!(!runtime.has_background_capacity());
     assert!(matches!(
-        runtime.start_background("job".into()),
+        runtime.start_background("job".into(), TtsSelection::Default),
         Err(TtsWorkerError::Capacity)
     ));
     assert!(runtime.start("voice".into()).is_ok());
+}
+
+#[test]
+fn background_start_leaves_a_worker_for_voice_when_the_pool_is_narrower_than_the_quota() {
+    for (pool, eligible) in [(1, false), (2, true)] {
+        let runtime = TtsWorkerRuntime::retained_with_admission_and_binding(
+            Arc::new(ShortTts),
+            WorkerRuntimeConfig {
+                max_workers: pool,
+                voice_reserved_capacity: 1,
+                ..WorkerRuntimeConfig::default()
+            },
+            ProviderRuntimeAdmission::new(3, 1),
+            TtsSelection::Default,
+        )
+        .expect("valid test worker runtime configuration");
+        assert_eq!(runtime.has_background_capacity(), eligible);
+        if eligible {
+            // A lease holds its worker until it is polled to the end.
+            runtime.start("voice".into()).unwrap();
+        }
+        assert!(matches!(
+            runtime.start_background("job".into(), TtsSelection::Default),
+            Err(TtsWorkerError::Capacity)
+        ));
+        assert!(runtime.start("voice".into()).is_ok());
+    }
 }
 
 struct ShortTts;
@@ -570,7 +597,9 @@ fn background_reset_receipt_tracks_its_worker_not_the_entire_pool() {
     .expect("valid test worker runtime configuration");
     assert!(runtime.has_background_capacity());
     for _ in 0..2 {
-        let lease = runtime.start_background("one shot".into()).unwrap();
+        let lease = runtime
+            .start_background("one shot".into(), TtsSelection::Default)
+            .unwrap();
         let reset = runtime.reset_receipt(lease);
         let deadline = std::time::Instant::now() + Duration::from_secs(3);
         let mut completed = false;

@@ -198,29 +198,67 @@ pub fn resolve_tts_voice(
     let target_gender =
         parse_gender_intent(raw).or_else(|| rules.and_then(|rules| rules.family_gender(raw)));
     if let Some(gender) = target_gender {
-        let default_gender = match_voice(
+        return voice_of_gender(
             rules,
             model_or_voice_spec,
             runtime_default_voice,
-            &catalog.default_voice,
+            &catalog,
+            gender,
         )
-        .map(|(_, gender)| gender);
-        if default_gender == Some(gender) {
-            return catalog.default_voice;
-        }
-        return match gender {
-            VoiceGender::Female => catalog
-                .female_voices
-                .first()
-                .cloned()
-                .unwrap_or(catalog.default_voice),
-            VoiceGender::Male => catalog
-                .male_voices
-                .first()
-                .cloned()
-                .unwrap_or(catalog.default_voice),
-        };
+        .unwrap_or(catalog.default_voice);
     }
 
     catalog.default_voice
+}
+
+/// The default voice when it has this gender, else the first catalog voice that does.
+fn voice_of_gender(
+    rules: Option<&'static dyn TtsAdapterRules>,
+    model_or_voice_spec: Option<&str>,
+    runtime_default_voice: Option<&str>,
+    catalog: &VoiceCatalog,
+    gender: VoiceGender,
+) -> Option<String> {
+    let default_gender = match_voice(
+        rules,
+        model_or_voice_spec,
+        runtime_default_voice,
+        &catalog.default_voice,
+    )
+    .map(|(_, gender)| gender);
+    if default_gender == Some(gender) {
+        return Some(catalog.default_voice.clone());
+    }
+    match gender {
+        VoiceGender::Female => catalog.female_voices.first().cloned(),
+        VoiceGender::Male => catalog.male_voices.first().cloned(),
+    }
+}
+
+/// Like `resolve_tts_voice` for a voice the caller named, but `None` when the adapter has no such
+/// voice or gender instead of the default voice.
+pub(crate) fn match_requested_voice(
+    adapter: &str,
+    model_or_voice_spec: Option<&str>,
+    runtime_default_voice: Option<&str>,
+    requested_voice: &str,
+) -> Option<String> {
+    let rules = compiled_provider_adapter_registry().tts(adapter);
+    if let Some((voice, _)) = match_voice(
+        rules,
+        model_or_voice_spec,
+        runtime_default_voice,
+        requested_voice,
+    ) {
+        return Some(voice);
+    }
+    let gender = parse_gender_intent(requested_voice)?;
+    let catalog = catalog_for_adapter(adapter, model_or_voice_spec, runtime_default_voice);
+    voice_of_gender(
+        rules,
+        model_or_voice_spec,
+        runtime_default_voice,
+        &catalog,
+        gender,
+    )
 }

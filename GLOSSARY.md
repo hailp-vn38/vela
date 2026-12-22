@@ -446,7 +446,7 @@ _Avoid_: Gateway Account status, Provider Health
 Phiên đăng nhập tạm thời được khởi tạo khi Admin bắt đầu luồng ủy quyền OAuth trên trình duyệt (qua mã PKCE hoặc mã thiết bị), tồn tại cho đến khi đổi thành công thành một Gateway Account hoặc hết hạn._Avoid_: Admin Session, Voice Session, Gateway Account
 
 **Inference API**:
-Bề mặt HTTP công khai dưới `/v1` cho client bên ngoài gọi các Gateway Model của Internal LLM Gateway theo wire format OpenAI (Chat Completions, Responses dạng stateless). Tắt mặc định, xác thực bằng Inference API Key, tách khỏi Admin API.
+Bề mặt HTTP công khai dưới `/v1` cho client bên ngoài gọi các Gateway Model của Internal LLM Gateway và các TTS provider của server theo wire format OpenAI (Chat Completions, Responses dạng stateless, speech). Tắt mặc định, xác thực bằng Inference API Key, tách khỏi Admin API.
 _Avoid_: OpenAI API, OpenAI-compatible API, Public API, Admin API
 
 **Inference API Key**:
@@ -454,7 +454,7 @@ Credential cho máy để gọi Inference API, dạng `vela-sk-…`, chỉ hiệ
 _Avoid_: static API key, Admin Web Token, Resource Credential, Gateway Account token
 
 **API Model Id**:
-Tên model mà client gửi trong field `model` của Inference API, dạng `<vendor>/<model>` (ví dụ `anthropic/claude-sonnet-4.5`), trỏ tới đúng một Gateway Model đang bật có tag `chat`. Tên trần chỉ được chấp nhận khi khớp đúng một Gateway Model.
+Tên model mà client gửi trong field `model` của Inference API, dạng `<vendor>/<model>` (ví dụ `anthropic/claude-sonnet-4.5`), trỏ tới đúng một Gateway Model đang bật có tag `chat`. Với speech, id là `tts/<provider key>` của một TTS provider đang bật, hoặc `tts` cho provider TTS mặc định. Tên trần chỉ được chấp nhận khi khớp đúng một Gateway Model.
 _Avoid_: provider key, Gateway Binding, model preset
 
 **API Model Alias**:

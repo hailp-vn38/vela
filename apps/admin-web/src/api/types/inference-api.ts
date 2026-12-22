@@ -45,6 +45,8 @@ export interface InferenceApiUsageCounts {
   output_tokens: number
   cached_input_tokens: number
   reasoning_tokens: number
+  /** Characters synthesized by `/v1/audio/speech`, which has no token counts. */
+  input_characters: number
 }
 
 export interface InferenceApiUsageSeriesPoint {
