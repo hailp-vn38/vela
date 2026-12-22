@@ -5,11 +5,11 @@
 #include "forecast.h"
 #include "home.h"
 #include "home_data.h"
-#include "model.h"
 #include "reminder.h"
 #include "screens.h"
 #include "speaker.h"
 #include "voice.h"
+#include "voice_demo.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -126,7 +126,7 @@ static int words(const char *s)
 static void stop(void)
 {
     playing = -1;
-    model_state(VOICE_IDLE);
+    voice_demo_stop();
 }
 
 static void tick(lv_timer_t *t)
@@ -136,12 +136,9 @@ static void tick(lv_timer_t *t)
     if (playing < 0) return;
     uint32_t ms = lv_tick_elaps(started);
     voice_state_t s = voice_get(NULL, 0);
-    if (s == VOICE_LISTENING && ms >= 2000) {
-        model_add(true, SCENE[playing].ask);
-        model_state(VOICE_THINKING);
-    } else if (s == VOICE_THINKING && ms >= 3100) {
-        model_add(false, SCENE[playing].reply);
-        model_state(VOICE_SPEAKING);
+    if (s == VOICE_LISTENING && ms >= 2000) voice_demo_ask(SCENE[playing].ask);
+    else if (s == VOICE_THINKING && ms >= 3100) {
+        voice_demo_reply(SCENE[playing].reply);
         SCENE[playing].act();
     } else if (s == VOICE_SPEAKING && ms >= 4600 + 270 * (uint32_t)words(SCENE[playing].reply)) stop();
 }
@@ -172,7 +169,7 @@ void demo_event(char what)
     if (what == 't') count_down(3, 600, "Luộc trứng");
     if (what == 'l' && playing < 0) {
         fault = fault % FAULT_MIC + 1;
-        model_fault((voice_fault_t)fault, fault == FAULT_REFUSED ? "Server chưa sẵn sàng, thử lại sau." : "");
+        voice_demo_fault((voice_fault_t)fault, fault == FAULT_REFUSED ? "Server chưa sẵn sàng, thử lại sau." : "");
     }
 }
 
@@ -182,8 +179,7 @@ void demo_play(int n)
     playing = n - 1;
     next = n % SCENES;
     started = lv_tick_get();
-    model_fault(FAULT_NONE, "");
-    model_state(VOICE_LISTENING);
+    voice_demo_listen();
 }
 
 bool demo_call(void)

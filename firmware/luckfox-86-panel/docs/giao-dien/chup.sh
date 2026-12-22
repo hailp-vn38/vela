@@ -6,10 +6,11 @@ set -u
 cd "$(dirname "$0")"
 export CHROME="${CHROME:-/Applications/Google Chrome.app/Contents/MacOS/Google Chrome}" DIR="$PWD" TMP_SHOT="$(mktemp -d)"
 trap 'rm -rf "$TMP_SHOT"' EXIT
-mkdir -p anh nen
+mkdir -p anh ../../assets/nen             # nen: ảnh nhúng vào firmware
 one() {
     # Chrome có thể ghi ảnh xong mà không thoát: có ảnh thì tự dừng nó
-    local p="$TMP_SHOT/${1//\//_}" out pid page=mau.html size=720,720
+    local p="$TMP_SHOT/${1//\//_}" out pid page=mau.html size=720,720 to="$DIR/$1.png"
+    case "$1" in nen/*) to="$DIR/../../assets/$1.png" ;; esac
     case "$2" in m=*) page=thiet-lap-cho.html ;; esac
     case "$1" in anh/3[1-9]*|anh/4*|nen/nl-*) page=nhac-loi.html ;; esac
     case "$1" in anh/4[3-9]*|nen/doi*) page=ba-man.html ;; esac
@@ -29,7 +30,7 @@ one() {
     done
     kill $pid 2>/dev/null
     wait $pid 2>/dev/null
-    if [ -s "$out" ]; then mv "$out" "$DIR/$1.png"; else echo "lỗi: $1"; return 1; fi
+    if [ -s "$out" ]; then mv "$out" "$to"; else echo "lỗi: $1"; return 1; fi
 }
 export -f one
 grep "^${1:-}" <<'LIST' | xargs -P 5 -L 1 bash -c 'one "$0" "$1"'

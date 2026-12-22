@@ -18,7 +18,7 @@ target_compile_options(opus PRIVATE -w)
 find_package(Threads REQUIRED)
 
 set(CORE_SRC src/net/tcp.c src/net/http.c src/net/ws.c src/net/weather.c src/audio/mic.c src/audio/speaker.c src/audio/chime.c
-  src/voice/protocol.c src/voice/device.c src/voice/model.c src/voice/mcp.c src/voice/session.c src/platform/storage.c src/platform/log.c)
+  src/voice/protocol.c src/voice/device.c src/voice/model.c src/voice/mcp.c src/voice/session.c src/voice/voice_demo.c src/platform/storage.c src/platform/log.c)
 set(WARN -Wall -Wextra -Wno-format-truncation -Wno-missing-field-initializers)
 set_source_files_properties(${CORE_SRC} PROPERTIES COMPILE_OPTIONS "${WARN}")
 add_library(core STATIC ${CORE_SRC} third_party/cjson/cJSON.c)
@@ -101,16 +101,16 @@ target_compile_options(lvgl PRIVATE -w)
 set(FONT_C ${CMAKE_CURRENT_BINARY_DIR}/font_data.c)
 file(WRITE ${FONT_C} "#include <stddef.h>\n")
 foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.ttf"
-  "scene_dusk:docs/giao-dien/nen/chieu.png" "scene_day:docs/giao-dien/nen/ngay.png"
-  "scene_night:docs/giao-dien/nen/dem.png" "scene_wet:docs/giao-dien/nen/ngay-mua.png"
-  "setup_hello:docs/giao-dien/nen/tl-chao.png" "setup_wifi:docs/giao-dien/nen/tl-wifi.png"
-  "setup_pass:docs/giao-dien/nen/tl-mat-khau.png" "setup_sail:docs/giao-dien/nen/tl-noi.png"
-  "setup_server:docs/giao-dien/nen/tl-server.png" "setup_sail2:docs/giao-dien/nen/tl-noi-server.png"
-  "setup_code:docs/giao-dien/nen/tl-ma.png" "boat:docs/giao-dien/nen/thuyen.png"
-  "bell:docs/giao-dien/nen/nl-chuong.png" "hourglass:docs/giao-dien/nen/nl-dong-ho.png"
-  "wave_back:docs/giao-dien/nen/nl-song1.png" "wave_front:docs/giao-dien/nen/nl-song2.png"
-  "timer_boat:docs/giao-dien/nen/hg-thuyen.png"
-  "hill_left:docs/giao-dien/nen/doi1.png" "hill_right:docs/giao-dien/nen/doi2.png")
+  "scene_dusk:assets/nen/chieu.png" "scene_day:assets/nen/ngay.png"
+  "scene_night:assets/nen/dem.png" "scene_wet:assets/nen/ngay-mua.png"
+  "setup_hello:assets/nen/tl-chao.png" "setup_wifi:assets/nen/tl-wifi.png"
+  "setup_pass:assets/nen/tl-mat-khau.png" "setup_sail:assets/nen/tl-noi.png"
+  "setup_server:assets/nen/tl-server.png" "setup_sail2:assets/nen/tl-noi-server.png"
+  "setup_code:assets/nen/tl-ma.png" "boat:assets/nen/thuyen.png"
+  "bell:assets/nen/nl-chuong.png" "hourglass:assets/nen/nl-dong-ho.png"
+  "wave_back:assets/nen/nl-song1.png" "wave_front:assets/nen/nl-song2.png"
+  "timer_boat:assets/nen/hg-thuyen.png"
+  "hill_left:assets/nen/doi1.png" "hill_right:assets/nen/doi2.png")
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 name)
   list(GET pair 1 file)

@@ -1,4 +1,4 @@
-/* Cảnh vịnh làm nền màn chính: ảnh vẽ sẵn (docs/giao-dien/nen) và lớp mưa chuyển động */
+/* Cảnh vịnh làm nền màn chính: ảnh vẽ sẵn (assets/nen) và lớp mưa chuyển động */
 #ifndef SCENE_H
 #define SCENE_H
 #include "lvgl.h"

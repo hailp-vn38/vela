@@ -14,7 +14,7 @@ bool setup_running(void);                     /* đang đi theo thứ tự thi�
 
 /* Ảnh PNG nhúng; tự giải phóng khi object bị xóa. alpha: ảnh có phần trong suốt */
 lv_obj_t *setup_picture(lv_obj_t *p, const unsigned char *png, size_t size, bool alpha);
-/* Ảnh nền phủ kín root (docs/giao-dien/nen/tl-*.png); tự giải phóng khi object bị xóa */
+/* Ảnh nền phủ kín root (assets/nen/tl-*.png); tự giải phóng khi object bị xóa */
 void setup_backdrop(lv_obj_t *root, const unsigned char *png, size_t size);
 lv_obj_t *setup_title(lv_obj_t *root, int px, int x, int baseline, const char *text);
 lv_obj_t *setup_text(lv_obj_t *root, int x, int baseline, const char *text);   /* 30 px, dòng cách nhau 36 px */

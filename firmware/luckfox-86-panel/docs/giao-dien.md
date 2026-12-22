@@ -342,7 +342,7 @@ Bốn ảnh nền đã tách sẵn, không có chữ, ô hay mưa:
 
 | Chiều | Ngày | Đêm | Ngày mưa |
 | --- | --- | --- | --- |
-| ![](giao-dien/nen/chieu.png) | ![](giao-dien/nen/ngay.png) | ![](giao-dien/nen/dem.png) | ![](giao-dien/nen/ngay-mua.png) |
+| ![](../assets/nen/chieu.png) | ![](../assets/nen/ngay.png) | ![](../assets/nen/dem.png) | ![](../assets/nen/ngay-mua.png) |
 | chữ `#fff3e2` | chữ `#ffffff` | chữ `#dbe2ff` | chữ `#ffffff` |
 
 Nên nhúng ảnh có sẵn thay vì vẽ lại cảnh lúc chạy. Mỗi ảnh giải nén ra 720×720×4 = 2,07 MB, chỉ cần giữ một ảnh trong RAM.
@@ -422,7 +422,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Cảnh kéo dài hai bên | `pano.c` | xong |
 | Phố ứng dụng | `apps.c` | xong; Thời tiết, Hẹn giờ và Cài đặt có dữ liệu thật |
 | Màn ghim, chọn ghim | `pins.c`; cột mức `gauge.c` dùng chung với Cài đặt | xong; nút nhạc mới chạy trong demo |
-| Cảnh nền, mưa, chọn cảnh | `scene.c`; ảnh nhúng thẳng từ `docs/giao-dien/nen/` | xong |
+| Cảnh nền, mưa, chọn cảnh | `scene.c`; ảnh nhúng thẳng từ `assets/nen/` | xong |
 | Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `home_data.h` | xong, chưa có nguồn dữ liệu thật |
 | Lớp thoại, phụ đề | `talk.c`, `orb.c` | xong |
 | Báo lỗi | `fault.c`; loại lỗi lấy từ `voice_fault()` | xong |

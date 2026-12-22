@@ -21,7 +21,7 @@ const wave=(y,a,ph,c)=>{let d=`M0 720V${y}`;for(let x=0;x<=720;x+=12)d+=`L${x} $
 const bare=(svg,html='')=>{document.body.style.background='none';$('s').innerHTML=svg;$('u').innerHTML=html};
 // ---- lỗi: sóng đỏ dâng từ đáy, đẩy Orb lên; Orb mất màu và mang hình của lỗi
 function err({lv,icon,h,p,btn,over,extra=''}){
- $('b').innerHTML=over=='nhac'?`<img class="a" src="anh/08-nhac.png">`:`<img class="a" src="nen/${over||'chieu'}.png">`+`<div class="a" style="left:32px;top:72px;font-size:206px;line-height:200px;letter-spacing:-9px">17:13</div>`+T(40,274,30,'Thứ ba, 22 tháng 12');
+ $('b').innerHTML=over=='nhac'?`<img class="a" src="anh/08-nhac.png">`:`<img class="a" src="../../assets/nen/${over||'chieu'}.png">`+`<div class="a" style="left:32px;top:72px;font-size:206px;line-height:200px;letter-spacing:-9px">17:13</div>`+T(40,274,30,'Thứ ba, 22 tháng 12');
  const oy=lv-14;
  $('s').innerHTML=`<rect width="720" height="720" fill="#0b0920" opacity="${over=='nhac'?.84:.35}"/>`+wave(lv-26,15,1.2,'#7d2430')+`<circle cx="360" cy="${oy}" r="62" fill="#fff3e2" opacity=".22"/><circle cx="360" cy="${oy}" r="48" fill="#fff3e2"/>`+wave(lv+22,13,3.6,'#c23a3f');
  $('u').innerHTML=`<div class="a c" style="left:312px;top:${oy-58}px;width:96px;height:96px;color:#1a1530">${I(icon,46)}</div>`

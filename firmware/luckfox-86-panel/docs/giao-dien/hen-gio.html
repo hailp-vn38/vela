@@ -32,7 +32,7 @@ function water(x,w,y,c,digits,boat){ // chữ đổi màu đúng tại mặt nư
  const id='k'+uid++,bx=x+540;let s=`<g clip-path="url(#${id})"><rect x="${x}" width="${w}" height="720" fill="${c.h[0]}"/>`;
  if(boat)s+=`<circle cx="${bx}" cy="${y}" r="300" fill="${c.h[1]}"/><circle cx="${bx}" cy="${y}" r="175" fill="${c.h[2]}"/>`;
  s+=`<g fill="${c.up}">${digits}</g>`;
- if(boat)s+=`<image href="nen/hg-thuyen.png" x="${bx-66}" y="${y-116}" width="132" height="132"/>`;
+ if(boat)s+=`<image href="../../assets/nen/hg-thuyen.png" x="${bx-66}" y="${y-116}" width="132" height="132"/>`;
  s+=wave(x,y,w,c.w[0])+`<rect x="${x}" y="${y+44}" width="${w}" height="720" fill="${c.w[1]}"/><rect x="${x}" y="${y+130}" width="${w}" height="720" fill="${c.w[2]}"/><g fill="${c.in}" clip-path="url(#${id}w)">${digits}</g><rect x="${x}" y="${Y0+4}" width="${w}" height="140" fill="${c.bed}"/></g>`;
  return`<clipPath id="${id}"><rect x="${x}" width="${w}" height="720"/></clipPath><clipPath id="${id}w"><rect x="${x}" y="${y}" width="${w}" height="${Math.max(0,Y0+4-y)}"/></clipPath>`+s}
 const tx=(t,x,y,z,o='')=>`<text x="${x}" y="${y}" font-size="${z}" letter-spacing="${-z*.045}" ${o}>${t}</text>`;
