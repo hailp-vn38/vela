@@ -409,8 +409,9 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 
 ### Phụ đề
 
-- Lời đáp hiện dần từng chữ từ trái sang phải. Chữ vượt x = 660 thì cả dòng trượt sang trái 0,28 giây, chữ mới luôn ở mép phải.
-- Mẫu hiện 270 ms mỗi tiếng. Server chỉ gửi chữ theo câu (`llm` với lời của LLM, `tts:sentence_start` với lời đọc thẳng), không có mốc từng chữ, nên firmware phải ước lượng và bắt lại nhịp ở đầu mỗi câu.
+- Lời đáp nằm trên một dòng, hiện dần từ trái sang phải sau một mép mờ 48 px. Mép này gần tới x = 660 thì cả dòng chuyển êm sang trôi trái với tốc độ đều, chữ cũ mờ dần ở mép trái. Mẫu `mau.html` vẫn là bản cũ, trượt theo từng tiếng.
+- Mỗi ký tự chỉ vẽ một lần vào một băng chữ trong RAM (`caption.c`); mỗi khung hình chỉ chép phần đang thấy, vị trí tính theo thời gian và nội suy dưới một điểm ảnh.
+- Tốc độ là độ rộng trung bình một tiếng trong 270 ms. Server chỉ gửi chữ theo câu (`llm` với lời của LLM, `tts:sentence_start` với lời đọc thẳng), không có mốc từng chữ, nên đây là ước lượng: giọng đọc nhanh hơn thì phụ đề đi sau tiếng.
 - Chữ ASR chỉ tới sau khi nói xong câu, vì vậy lúc nghe chỉ có Orb phản ứng.
 
 ## 6. Gắn vào firmware

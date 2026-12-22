@@ -1,19 +1,14 @@
 /* Lớp thoại nổi trên mọi màn: lớp phủ tối, Orb và phụ đề. Chỉ hiện trong lúc thoại; chạm để ngắt lời hoặc kết thúc. */
 #include "alert.h"
 #include "answer.h"
+#include "caption.h"
 #include "demo.h"
 #include "home.h"
 #include "orb.h"
 #include "screens.h"
 #include "voice.h"
 #include "widgets.h"
-#include <stdio.h>
 #include <string.h>
-
-#define CLIP_W 600
-#define WORD_MS 270                           /* server không gửi mốc từng chữ: ước lượng nhịp đọc */
-#define CATCH_UP_MS 90                        /* câu mới đã tới mà chữ câu cũ còn chưa hiện hết */
-#define TAIL 120                              /* số byte cuối đủ lấp đầy khung phụ đề */
 
 static const struct { uint32_t a, b; } LOOK[] = {
     [VOICE_IDLE]       = { 0x8fd3ff, 0xff8d5c },
@@ -23,60 +18,13 @@ static const struct { uint32_t a, b; } LOOK[] = {
     [VOICE_SPEAKING]   = { 0xff8d5c, 0xffc15a },
 };
 
-static lv_obj_t *cover, *orb, *you, *clip, *run;
+static lv_obj_t *cover, *orb, *you, *caption;
 static uint32_t px[ORB_SIZE * ORB_SIZE];
 static lv_image_dsc_t dsc;
 static float up, amp, phase;
 static voice_state_t state;
-static uint32_t seen, first_id, reply_id, last_frame, word_at;
-static char reply[TEXT_MAX], asked[TEXT_MAX];
-static size_t from, shown, sentence;          /* phần reply đang nằm trong khung; chỗ bắt đầu câu mới nhất */
-
-static void slide(void *o, int32_t x) { lv_obj_set_x(o, x); }
-
-/* ---- phụ đề: chữ hiện dần từ trái sang phải, tràn khung thì cả dòng trượt sang trái ---- */
-
-/* Đặt chữ reply[from..shown) và trả về vị trí x để chữ cuối nằm trong khung */
-static int32_t set_run(void)
-{
-    static char text[TEXT_MAX];
-    snprintf(text, sizeof(text), "%.*s", (int)(shown - from), reply + from);
-    lv_label_set_text(run, text);
-    lv_obj_update_layout(run);
-    return LV_MIN(0, CLIP_W - lv_obj_get_width(run));
-}
-
-static void clear_run(void)
-{
-    reply[0] = 0;
-    from = shown = sentence = 0;
-    lv_anim_delete(run, slide);
-    lv_obj_set_x(run, 0);
-    set_run();
-}
-
-static void next_word(void)
-{
-    if (shown - from > 2 * TAIL) {            /* bỏ phần đã trôi khỏi khung */
-        from = shown - TAIL;
-        while (from < shown && reply[from] != ' ') from++;
-        from++;
-    }
-    int32_t start = set_run();
-    while (reply[shown] == ' ') shown++;
-    while (reply[shown] && reply[shown] != ' ') shown++;
-    int32_t end = set_run();
-    lv_anim_delete(run, slide);
-    if (start == end) lv_obj_set_x(run, end);
-    else animate(run, slide, start, end, WORD_MS);
-}
-
-static void run_caption(void)
-{
-    if (!reply[shown] || lv_tick_elaps(word_at) < (shown < sentence ? CATCH_UP_MS : WORD_MS)) return;
-    word_at = lv_tick_get();
-    next_word();
-}
+static uint32_t seen, first_id, reply_id, last_frame;
+static char asked[TEXT_MAX];
 
 /* ---- đồng bộ với phiên thoại ---- */
 
@@ -84,16 +32,14 @@ static void sync_lines(bool new_turn)
 {
     static voice_line_t lines[VOICE_LOG];
     int n = voice_lines(lines);
-    if (new_turn) { first_id = n ? lines[n - 1].id : 0; asked[0] = 0; clear_run(); }
+    if (new_turn) { first_id = n ? lines[n - 1].id : 0; asked[0] = 0; caption_clear(); }
     for (int i = 0; i < n; i++) {
         voice_line_t *l = &lines[i];
         if (l->id <= first_id) continue;
         for (char *c = l->text; (c = strpbrk(c, "\r\n\t")); ) *c = ' ';     /* khung chỉ có một dòng */
         if (l->from_user) { lv_strcpy(asked, l->text); continue; }
-        if (l->id != reply_id) { reply_id = l->id; clear_run(); }
-        if (!strcmp(reply, l->text)) continue;
-        sentence = strlen(reply);
-        lv_strcpy(reply, l->text);
+        if (l->id != reply_id) { reply_id = l->id; caption_clear(); }
+        caption_set(l->text);
     }
 }
 
@@ -108,7 +54,7 @@ static void sync_state(voice_state_t s)
     if (was == on) return;
     screensaver_hide();
     show(you, on);
-    show(clip, on);
+    show(caption, on);
     if (on) show(cover, true);
 }
 
@@ -148,9 +94,11 @@ static void tick(lv_timer_t *t)
     }
     sync_cover();
     if (state != VOICE_IDLE) lv_display_trigger_activity(NULL);      /* đang thoại: không hiện màn chờ */
-    if (state == VOICE_SPEAKING) run_caption();
     if (!lv_obj_has_flag(cover, LV_OBJ_FLAG_HIDDEN)) draw_orb();
 }
+
+/* Phụ đề chạy theo từng khung hình của màn, không theo nhịp 20 ms của tick() */
+static void frame(lv_timer_t *t) { (void)t; if (state == VOICE_SPEAKING) caption_step(); }
 
 void talk_call(void) { if (!demo_call()) voice_tap(); }
 static void tap(lv_event_t *e) { (void)e; if (state != VOICE_IDLE) talk_call(); }
@@ -174,13 +122,9 @@ void talk_init(void)
     lv_obj_set_style_text_opa(you, 199, 0);   /* 78 % */
     lv_obj_set_style_text_align(you, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(you, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(you, CLIP_W, FONT_BODY->line_height);
+    lv_obj_set_size(you, CAPTION_W, FONT_BODY->line_height);
 
-    clip = lv_obj_create(cover);
-    lv_obj_remove_style_all(clip);
-    lv_obj_set_pos(clip, 60, 654);
-    lv_obj_set_size(clip, CLIP_W, 42);
-    lv_obj_remove_flag(clip, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    run = text_at(clip, FONT_TITLE, ink, 0, 32, "");
+    caption = caption_create(cover, 60, 654, ink);
     lv_timer_create(tick, 20, NULL);
+    lv_timer_create(frame, 5, NULL);
 }
