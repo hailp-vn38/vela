@@ -14,7 +14,9 @@ use crate::{
     database::{Database, DesiredProvider},
     providers::{DatabaseRuntimeSnapshot, DatabaseRuntimeStatus, RuntimeCatalog},
     services::provider::SnapshotError,
-    services::provider_runtime::{ProviderRuntimeManager, ResourceLease, RuntimeError},
+    services::provider_runtime::{
+        ProviderRuntimeManager, ProviderVersion, ResourceLease, RuntimeError,
+    },
     workers::ProviderCapacityPermit,
 };
 
@@ -231,13 +233,30 @@ impl ProviderDiagnosticService {
             .manager
             .as_ref()
             .ok_or(ProviderDiagnosticError::RuntimeNotLoaded)?;
-        let snapshot = self.request_snapshot(key, "").await?;
+        let gateway = key.starts_with(crate::providers::gateway_model::GATEWAY_PREFIX);
+        let snapshot = if gateway {
+            self.gateway_snapshot(key).await?
+        } else {
+            self.request_snapshot(key, "").await?
+        };
         let _admission = self.limiter.try_acquire()?;
         let deadline = manager
             .admission_deadline()
             .min(tokio::time::Instant::now() + Duration::from_millis(25));
-        let result = manager.acquire_until(snapshot.clone(), deadline).await;
-        let runtime = manager.inspect(snapshot.id, snapshot.revision);
+        let (result, version) = if gateway {
+            (
+                manager
+                    .acquire_gateway_until(snapshot.clone(), deadline)
+                    .await,
+                ProviderVersion::gateway(snapshot.key.clone(), snapshot.revision),
+            )
+        } else {
+            (
+                manager.acquire_until(snapshot.clone(), deadline).await,
+                ProviderVersion::database(snapshot.id, snapshot.revision),
+            )
+        };
+        let runtime = manager.inspect_version(&version);
         match result {
             Ok(lease) => drop(lease),
             Err(RuntimeError::Timeout)

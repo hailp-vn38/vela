@@ -24,6 +24,7 @@ import ConfirmDialog from '@/components/admin/ConfirmDialog.vue'
 import DetailHero from '@/components/admin/DetailHero.vue'
 import { Badge } from '@/components/ui/badge'
 import ProviderFormModal from '@/components/admin/ProviderFormModal.vue'
+import GatewayModelEditLink from '@/components/providers/GatewayModelEditLink.vue'
 import ProviderTestPanel from '@/components/providers/ProviderTestPanel.vue'
 import ProviderUsagePanel from '@/components/providers/ProviderUsagePanel.vue'
 import { Button } from '@/components/ui/button'
@@ -163,7 +164,10 @@ const editableProvider = computed<ProviderInstance | undefined>(() => {
 const sensitiveField = (field: string) =>
   /key|token|password|secret|credential|auth|signature/i.test(field)
 const configFields = computed(() =>
-  (adapterDescriptor.value?.config_schema?.fields ?? [])
+  (isGatewayModel.value
+    ? [{ key: 'tags', label: t('providerDetail.gatewayTags') }]
+    : (adapterDescriptor.value?.config_schema?.fields ?? [])
+  )
     .filter(
       (field) =>
         !sensitiveField(field.key) &&
@@ -216,14 +220,17 @@ async function load() {
     const item = await providersApi.get(key.value, pending.signal)
     if (pending.signal.aborted) return
     provider.value = item
-    const descriptor = providerAdaptersApi
-      .get(item.adapter, pending.signal)
-      .then((result) => {
-        if (!pending.signal.aborted) adapterDescriptor.value = result
-      })
-      .catch(() => {
-        /* Optional schema does not block provider management. */
-      })
+    // A Gateway Model has no registered adapter.
+    const descriptor = item.source === 'gateway'
+      ? undefined
+      : providerAdaptersApi
+          .get(item.adapter, pending.signal)
+          .then((result) => {
+            if (!pending.signal.aborted) adapterDescriptor.value = result
+          })
+          .catch(() => {
+            /* Optional schema does not block provider management. */
+          })
     const page = await providersApi.templates(item.key, 1, 50, pending.signal)
     if (pending.signal.aborted) return
     bindings.value = page.items
@@ -632,6 +639,7 @@ onBeforeUnmount(() => {
             <section class="studio-panel space-y-2.5 p-4">
               <h2 class="text-sm font-semibold">{{ t('providerDetail.quickActions') }}</h2>
               <div class="flex flex-wrap items-center gap-2">
+                <GatewayModelEditLink v-if="isGatewayModel" :provider-ref="provider.key" />
                 <Button type="button" size="sm" @click="activeTab = 'test'">
                   <FlaskConical class="size-3.5" aria-hidden="true" />
                   {{ t('providerDetail.tab.test') }}
@@ -819,6 +827,7 @@ onBeforeUnmount(() => {
                 }}
               </span>
             </div>
+            <GatewayModelEditLink v-if="isGatewayModel" :provider-ref="provider.key" />
 
             <dl class="divide-y divide-border/50 text-xs">
               <div class="flex items-center justify-between gap-3 py-2">

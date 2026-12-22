@@ -66,23 +66,52 @@ pub(crate) async fn gateway_public_providers(
     models
         .iter()
         .filter(|model| model.settings.enabled)
-        .map(|model| {
-            let snapshot = super::gateway_model::gateway_model_snapshot(model);
-            Provider {
-                id: 0,
-                key: snapshot.key.clone(),
-                name: model.settings.display_name.clone(),
-                kind: snapshot.kind.clone(),
-                adapter: snapshot.adapter.clone(),
-                config_json: "{}".into(),
-                enabled: 1,
-                revision: snapshot.revision,
-                created_at: 0,
-                updated_at: 0,
-                credential_json: None,
-            }
-        })
+        .map(gateway_provider)
         .collect()
+}
+
+/// The provider a public key names: a `providers` row, or the `llm_gateway_models` row of a
+/// `gateway:<model ref>` key, enabled or not. A pinned ref (`@account`) is not a catalog model.
+pub(crate) async fn provider_by_public_key(
+    database: &crate::database::Database,
+    key: &str,
+) -> Result<Provider, sqlx::Error> {
+    let Some(model) = super::gateway_model::parse_gateway_key(key) else {
+        return crate::database::providers::provider_by(database, key).await;
+    };
+    if model.account().is_some() {
+        return Err(sqlx::Error::RowNotFound);
+    }
+    ::llm_gateway::GatewayModels::new(Some(database.pool().clone()))
+        .get(&model)
+        .await
+        .map_err(|cause| sqlx::Error::Decode(Box::new(cause)))?
+        .map(|model| gateway_provider(&model))
+        .ok_or(sqlx::Error::RowNotFound)
+}
+
+/// A gateway model as a provider without a database id. Its public config is the model name and
+/// tags; the full settings are edited on the LLM Gateway pages.
+fn gateway_provider(model: &::llm_gateway::GatewayModel) -> Provider {
+    let snapshot = super::gateway_model::gateway_model_snapshot(model);
+    let settings = &model.settings;
+    Provider {
+        id: 0,
+        key: snapshot.key,
+        name: settings.display_name.clone(),
+        kind: snapshot.kind,
+        adapter: snapshot.adapter,
+        config_json: serde_json::json!({
+            "model": settings.model_ref.model(),
+            "tags": settings.tags,
+        })
+        .to_string(),
+        enabled: i64::from(settings.enabled),
+        revision: snapshot.revision,
+        created_at: 0,
+        updated_at: 0,
+        credential_json: None,
+    }
 }
 #[cfg(test)]
 mod tests;

@@ -17,7 +17,9 @@ pub(super) use health_usage::{check_health, get_health, provider_usage, usage_su
 
 use self::response::{adapter_matches_kind, generate_provider_key, managed_provider_response};
 use super::*;
-use crate::database::providers::ProviderFilters;
+use crate::{
+    database::providers::ProviderFilters, providers::config_catalog::provider_by_public_key,
+};
 
 /// A create request carries business data only. The provider key is server-owned and immutable, so
 /// a client-chosen `key` is a contract error rather than input to ignore; silently dropping it
@@ -136,7 +138,7 @@ pub(super) async fn get_provider(
         Ok(v) => v,
         Err(e) => return e,
     };
-    match crate::database::providers::provider_by(database, &key).await {
+    match provider_by_public_key(database, &key).await {
         Ok(v) => Json(managed_provider_response(v, &state)).into_response(),
         Err(sqlx::Error::RowNotFound) => error(&request, StatusCode::NOT_FOUND, "not_found"),
         Err(e) => sql_error(&request, &e),
@@ -305,8 +307,7 @@ pub(super) async fn list_provider_templates(
         Err(e) => return e,
     };
     let (revision, result) = {
-        let provider = match crate::database::providers::provider_by(database, &provider_key).await
-        {
+        let provider = match provider_by_public_key(database, &provider_key).await {
             Ok(provider) => provider,
             Err(sqlx::Error::RowNotFound) => {
                 return error(&request, StatusCode::NOT_FOUND, "not_found");
@@ -316,7 +317,7 @@ pub(super) async fn list_provider_templates(
         (
             provider.revision,
             database
-                .provider_templates(provider.id, page, page_size)
+                .provider_templates(&provider, page, page_size)
                 .await,
         )
     };

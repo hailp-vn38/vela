@@ -3,7 +3,7 @@
 use super::*;
 use crate::{
     database::providers::Provider,
-    providers::config_catalog::ProviderRef,
+    providers::config_catalog::{ProviderRef, provider_by_public_key},
     services::llm_usage::{UsageBucket, UsageFilter},
 };
 
@@ -133,10 +133,10 @@ pub(super) async fn resolve_provider(
         .database
         .as_deref()
         .ok_or(ResolveProviderError::DatabaseUnavailable)?;
-    let provider = crate::database::providers::provider_by(database, key)
+    let provider = provider_by_public_key(database, key)
         .await
         .map_err(ResolveProviderError::Database)?;
-    let provider_ref = ProviderRef::parse(key, Some(&provider.kind))
+    let provider_ref = ProviderRef::parse(&provider.key, Some(&provider.kind))
         .map_err(|()| ResolveProviderError::NotFound)?;
     Ok((provider, provider_ref))
 }

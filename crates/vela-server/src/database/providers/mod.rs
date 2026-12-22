@@ -315,19 +315,26 @@ impl Database {
             facets,
         })
     }
+    /// The templates bound to `provider`. A Gateway model is matched by its model ref, with or
+    /// without a pinned `@account`.
     pub(crate) async fn provider_templates(
         &self,
-        id: i64,
+        provider: &Provider,
         page: u32,
         size: u32,
     ) -> Result<(i64, Vec<(String, String, String, i64)>), sqlx::Error> {
-        let total = sqlx::query_scalar(
-            "SELECT COUNT(*) FROM template_provider_bindings WHERE provider_id=?",
-        )
-        .bind(id)
+        const BOUND: &str = "(b.provider_id=?1 OR b.gateway_model_ref=?2 OR substr(b.gateway_model_ref,1,length(?2)+1)=?2||'@')";
+        let gateway_ref = provider
+            .key
+            .strip_prefix(crate::providers::gateway_model::GATEWAY_PREFIX);
+        let total = sqlx::query_scalar(&format!(
+            "SELECT COUNT(*) FROM template_provider_bindings b WHERE {BOUND}"
+        ))
+        .bind(provider.id)
+        .bind(gateway_ref)
         .fetch_one(&self.pool)
         .await?;
-        let rows = sqlx::query_as("SELECT t.key,t.name,b.provider_type,t.enabled FROM template_provider_bindings b JOIN agent_templates t ON t.id=b.template_id WHERE b.provider_id=? ORDER BY t.key LIMIT ? OFFSET ?").bind(id).bind(i64::from(size)).bind(i64::from((page-1)*size)).fetch_all(&self.pool).await?;
+        let rows = sqlx::query_as(&format!("SELECT t.key,t.name,b.provider_type,t.enabled FROM template_provider_bindings b JOIN agent_templates t ON t.id=b.template_id WHERE {BOUND} ORDER BY t.key LIMIT ?3 OFFSET ?4")).bind(provider.id).bind(gateway_ref).bind(i64::from(size)).bind(i64::from((page-1)*size)).fetch_all(&self.pool).await?;
         Ok((total, rows))
     }
 }
@@ -503,7 +510,7 @@ impl Database {
 /// The provider rows plus the Gateway models, given as a JSON array, as one `catalog` view.
 fn catalog_query(gateway_providers: &str, query: &str) -> QueryBuilder<'static, Sqlite> {
     let mut builder = QueryBuilder::new(
-        "WITH catalog AS (SELECT id,key,name,type,adapter,config_json,enabled,revision,created_at,updated_at,credential_json FROM providers UNION ALL SELECT 0,json_extract(value,'$.key'),json_extract(value,'$.name'),json_extract(value,'$.type'),json_extract(value,'$.adapter'),'{}',1,1,0,0,NULL FROM json_each(",
+        "WITH catalog AS (SELECT id,key,name,type,adapter,config_json,enabled,revision,created_at,updated_at,credential_json FROM providers UNION ALL SELECT 0,json_extract(value,'$.key'),json_extract(value,'$.name'),json_extract(value,'$.type'),json_extract(value,'$.adapter'),json_extract(value,'$.config_json'),1,json_extract(value,'$.revision'),0,0,NULL FROM json_each(",
     );
     builder
         .push_bind(gateway_providers.to_owned())

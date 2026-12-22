@@ -15,7 +15,7 @@ use crate::{
     },
     services::provider_runtime::{
         MemoryProfile, PreparedRuntime, ProviderRuntimeManager, RuntimeError, RuntimeLimits,
-        RuntimeMaterializer, RuntimeResource,
+        RuntimeMaterializer, RuntimeResource, RuntimeState,
     },
     workers::{LlmRuntime, ProviderRuntimeAdmission},
 };
@@ -139,6 +139,10 @@ async fn a_gateway_model_created_after_startup_is_acquired_without_restart() {
         acquired.is_ok(),
         "a model created after startup is callable"
     );
+    drop(acquired);
+
+    let prepared = service.prepare("gateway:cc/claude-test").await.unwrap();
+    assert_eq!(prepared.runtime.desired_state, RuntimeState::Ready);
 }
 
 #[tokio::test]

@@ -14,7 +14,7 @@ const { push, replace } = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() })
 vi.mock('vue-router', () => ({
   useRoute: () => route,
   useRouter: () => ({ push, replace }),
-  RouterLink: { props: ['to'], template: '<a><slot /></a>' },
+  RouterLink: { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' },
 }))
 const api = vi.hoisted(() => ({
   get: vi.fn(),
@@ -33,6 +33,9 @@ const usageApi = vi.hoisted(() => ({
   providerUsage: vi.fn(async () => ({ totals: { requests: 2, failed_requests: 0, usage_unknown: 1, input_tokens: 123, output_tokens: 45, cached_input_tokens: 0, reasoning_tokens: 0 }, series: [], by_model: [{ model: 'gpt-test', counts: { requests: 2, failed_requests: 0, usage_unknown: 1, input_tokens: 123, output_tokens: 45, cached_input_tokens: 0, reasoning_tokens: 0 } }], by_source: [] })),
 }))
 vi.mock('@/api/llm-usage', () => ({ llmUsageApi: usageApi }))
+vi.mock('@/api/llm-gateway', () => ({
+  llmGatewayApi: { listModels: vi.fn(async () => ({ models: [{ id: 7, model_ref: 'cx/gpt-6-luna' }] })) },
+}))
 vi.mock('@/api/provider-adapters', () => ({ providerAdaptersApi: adapters }))
 const refreshAll = vi.hoisted(() => vi.fn())
 vi.mock('@/stores/admin', () => ({
@@ -249,4 +252,24 @@ it('renders Usage KPIs for LLM providers and hides the tab for non-LLM providers
   expect(nonLlm.find('[data-usage-tab]').exists()).toBe(false)
   expect(nonLlm.find('[data-provider-usage]').exists()).toBe(false)
   nonLlm.unmount()
+})
+
+it('shows a gateway model with its tags and a link to its editor', async () => {
+  api.get.mockResolvedValue({
+    ...fixture,
+    key: 'gateway:cx/gpt-6-luna',
+    source: 'gateway',
+    adapter: 'gateway',
+    config_json: JSON.stringify({ model: 'gpt-6-luna', tags: ['chat', 'vision'] }),
+  })
+  const wrapper = render()
+  await flushPromises()
+  expect(adapters.get).not.toHaveBeenCalled()
+  const link = wrapper.get('[data-gateway-model-edit]')
+  expect(JSON.parse(link.attributes('data-to')!)).toEqual({
+    name: 'llm-gateway-model',
+    params: { modelId: '7' },
+  })
+  expect(wrapper.text()).toContain('gpt-6-luna')
+  expect(wrapper.text()).toContain('chat, vision')
 })
