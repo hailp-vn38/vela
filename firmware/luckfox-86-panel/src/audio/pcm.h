@@ -16,6 +16,9 @@ bool pcm_out_write(const int16_t *s, int n);  /* chặn theo nhịp phát; false
 void pcm_out_close(void);                     /* chờ phát hết rồi đóng */
 void pcm_out_abort(void);                     /* cắt tiếng ngay; gọi được từ luồng khác */
 
+/* Tiếng ngắn ở MIC_RATE, trả về ngay. Cùng tần số với micro nên phát được cả khi micro đang mở; pcm_out_open cắt nó nếu chưa dứt */
+void pcm_chime(const int16_t *s, int n);
+
 bool pcm_in_open(void);
 bool pcm_in_read(int16_t *s, int n);          /* chặn tới khi đủ n mẫu */
 void pcm_in_close(void);

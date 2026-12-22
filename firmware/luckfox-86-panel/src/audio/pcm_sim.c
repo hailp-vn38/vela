@@ -2,7 +2,7 @@
 #include "pcm.h"
 #include <SDL2/SDL.h>
 
-static SDL_AudioDeviceID out, in;
+static SDL_AudioDeviceID out, in, chime;
 static SDL_atomic_t aborted;
 
 static SDL_AudioDeviceID open_dev(int capture, int rate)
@@ -27,6 +27,12 @@ void pcm_out_close(void)
     while (!SDL_AtomicGet(&aborted) && SDL_GetQueuedAudioSize(out)) SDL_Delay(5);
     if (out) SDL_CloseAudioDevice(out);
     out = 0;
+}
+
+void pcm_chime(const int16_t *s, int n)
+{
+    if (!chime) chime = open_dev(0, MIC_RATE);               /* máy tính mở nhiều thiết bị cùng lúc được: để mở luôn */
+    if (chime) SDL_QueueAudio(chime, s, (Uint32)n * 2);
 }
 
 void pcm_out_abort(void) { SDL_AtomicSet(&aborted, 1); }

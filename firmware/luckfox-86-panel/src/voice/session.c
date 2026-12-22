@@ -1,5 +1,6 @@
 /* Luồng phiên: OTA → WebSocket → hello → listen(auto) → nghe/đọc luân phiên.
  * Bo không có AEC nên micro chỉ gửi khi loa đã phát hết; ngắt lời bằng cách chạm. */
+#include "chime.h"
 #include "device.h"
 #include "http.h"
 #include "mic.h"
@@ -230,6 +231,7 @@ static bool send_mic(session_t *s)
 static void converse(session_t *s)
 {
     if (!listen_again(s)) return;
+    if (!mic_spoken()) chime_play();          /* đang nói liền sau từ đánh thức thì đừng kêu đè lên */
     for (;;) {
         struct pollfd p[2] = { { .fd = s->ws.fd, .events = POLLIN }, { .fd = wake[0], .events = POLLIN } };
         poll(p, 2, 1000);

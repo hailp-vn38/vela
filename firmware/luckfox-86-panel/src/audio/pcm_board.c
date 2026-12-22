@@ -10,7 +10,8 @@
 #include <unistd.h>
 
 typedef struct { pid_t pid; int fd; } child_t;
-static child_t out = { 0, -1 }, in = { 0, -1 };
+static child_t out = { 0, -1 }, in = { 0, -1 }, chime = { 0, -1 };
+static pthread_mutex_t chime_mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t out_mu = PTHREAD_MUTEX_INITIALIZER;   /* pid của aplay: abort chạy ở luồng khác */
 
 /* child_fd = 0: ta ghi vào stdin của tiến trình con; 1: ta đọc stdout của nó */
@@ -35,8 +36,34 @@ static child_t spawn(char *const argv[], int child_fd)
     return c;
 }
 
+/* Gọi khi đang giữ chime_mu */
+static void chime_stop(void)
+{
+    if (!chime.pid) return;
+    kill(chime.pid, SIGKILL);
+    waitpid(chime.pid, NULL, 0);
+    chime.pid = 0;
+}
+
+void pcm_chime(const int16_t *s, int n)
+{
+    char *argv[] = { "aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", "16000", "-c", "1",
+                     "--buffer-time=120000", "--period-time=20000", "-", NULL };
+    pthread_mutex_lock(&chime_mu);
+    chime_stop();
+    chime = spawn(argv, 0);
+    if (chime.pid) {                          /* pipe chứa 64 KB, vừa cả tiếng nên không phải chờ */
+        (void)!write(chime.fd, s, (size_t)n * 2);
+        close(chime.fd);
+    }
+    pthread_mutex_unlock(&chime_mu);
+}
+
 bool pcm_out_open(void)
 {
+    pthread_mutex_lock(&chime_mu);
+    chime_stop();
+    pthread_mutex_unlock(&chime_mu);
     char *argv[] = { "aplay", "-q", "-t", "raw", "-f", "S16_LE", "-r", "24000", "-c", "1",
                      "--buffer-time=120000", "--period-time=20000", "-", NULL };
     child_t c = spawn(argv, 0);

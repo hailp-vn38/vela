@@ -62,6 +62,15 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 - Gom 3 gói (180 ms) trước khi phát để chịu mạng rung.
 - Pipe tới `aplay` thu nhỏ còn 4 KB. Pipe mặc định 64 KB làm trễ thêm khoảng 1,3 giây.
 
+### Tiếng "ting" khi nối xong
+
+`chime.c` kêu một lần mỗi phiên, lúc phiên vừa nối xong và bắt đầu nghe. Mẫu âm: [`giao-dien/tieng-ting.html`](giao-dien/tieng-ting.html), đã chọn "Ting" (0,42 giây).
+
+- Không kêu nếu người dùng đang nói liền sau "Alexa" (`mic_spoken()`), hoặc nối thất bại. Độ to theo âm lượng loa, âm lượng 0 thì im.
+- Phát ở 16 kHz qua một `aplay` riêng (`pcm_chime()`), nên không phải đóng micro. Loa 24 kHz mở ra thì cắt nó trước.
+- Micro thu lại cả tiếng này. Thử với model Silero của server: xác suất là lời nói cao nhất 0,11, nên không bị coi là câu nói.
+- **Chưa thử trên bo:** micro và loa cùng mở ở 16 kHz, và ngưỡng `SPEECH_LEVEL` trong `mic.c`. Nói liền sau "Alexa" mà vẫn kêu thì hạ ngưỡng; phòng ồn mà không bao giờ kêu thì tăng.
+
 ### Từ đánh thức
 
 `src/audio/wake_word.cc` chạy model "Alexa" của microWakeWord (`models/alexa.tflite`, nhúng vào binary) bằng TFLite Micro ngay trên bo. Tiếng thu lúc rảnh không rời thiết bị.
