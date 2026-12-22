@@ -60,7 +60,7 @@ const dirty = computed(() => {
 
 const missingProviders = computed(() => missesLlmProvider(settings.value, draft.value))
 const readyToSave = computed(() =>
-  Boolean(settings.value && dirty.value && !(settings.value.enabled && missingProviders.value)),
+  Boolean(settings.value && dirty.value && !(settings.value.runtime_ready && missingProviders.value)),
 )
 const defaultProviderLabel = computed(() => {
   const provider = findProvider(settings.value?.default_llm_provider)
@@ -105,7 +105,6 @@ async function save() {
   error.value = ''
   try {
     const payload: BackgroundSettingsUpdate = {
-      enabled: settings.value.enabled,
       orchestrator_llm_provider: draft.value.orchestrator_llm_provider ?? '',
       worker_llm_provider: draft.value.worker_llm_provider ?? '',
     }
@@ -324,7 +323,7 @@ onBeforeUnmount(() => controller?.abort())
           <span>{{ t('jobUi.providersInfoBanner') }}</span>
         </div>
         <p
-          v-if="settings.enabled && missingProviders"
+          v-if="settings.runtime_ready && missingProviders"
           class="font-medium text-warning"
         >
           {{ t('jobUi.providersRequired') }}

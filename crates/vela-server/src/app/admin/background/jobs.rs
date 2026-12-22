@@ -3,7 +3,7 @@ use super::{
         JobAttachmentInput, JobAttachmentMediaKind, MAX_JOB_ATTACHMENT_BYTES, MAX_JOB_ATTACHMENTS,
         decode_attachment_base64, sanitize_job_attachment_name, valid_attachment_mime_for_kind,
     },
-    orchestrator_for_submit, require_orchestrator, task_failure, *,
+    require_orchestrator, task_failure, *,
 };
 use crate::services::task_flow::{
     SessionRuns, apply_session_runs_to_events, apply_session_runs_to_job, load_session_runs,
@@ -206,7 +206,7 @@ pub(in crate::app::admin) async fn create(
             Ok(v) => v,
             Err(e) => return e,
         };
-    let orch = match orchestrator_for_submit(&state, &request) {
+    let orch = match require_orchestrator(&state, &request) {
         Ok(orch) => orch,
         Err(resp) => return resp,
     };
@@ -628,7 +628,7 @@ pub(in crate::app::admin) async fn retry(
         Ok(value) => value,
         Err(error) => return error,
     };
-    let orch = match orchestrator_for_submit(&state, &request) {
+    let orch = match require_orchestrator(&state, &request) {
         Ok(orch) => orch,
         Err(resp) => return resp,
     };

@@ -139,7 +139,7 @@ Xem [system-mcp](../api/system-mcp.md), [tool-allowlist](../api/tool-allowlist.m
 | POST | `/jobs/{id}/invocations/{invocation_id}/resolve` | Giải quyết yêu cầu duyệt |
 | GET | `/jobs/{id}/artifacts/{artifact_id}`, `/artifacts` | Artifacts |
 | GET | `/jobs/stream` | SSE |
-| GET, PUT | `/background/settings` | Cài đặt nền |
+| GET, PUT | `/background/settings` | Provider và cấu hình Agent nền; `runtime_ready` cho biết đang chạy. Bật/tắt ở `/system/settings/features` |
 | GET | `/background/recipes` | Task Recipes |
 | POST, DELETE | `/background/agents`, `/background/agents/{id}` | Sub-agent |
 | GET, PUT, DELETE | `/background/skills/{id}` | Skills |

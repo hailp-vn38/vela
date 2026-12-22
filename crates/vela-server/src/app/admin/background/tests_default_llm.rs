@@ -130,7 +130,7 @@ impl Fixture {
             .put(format!("{}/background/settings", self.base))
             .bearer_auth(&self.token)
             .header("if-match", format!("\"{revision}\""))
-            .json(&json!({ "enabled": true, "orchestrator_llm_provider": provider_ref }))
+            .json(&json!({ "orchestrator_llm_provider": provider_ref }))
             .send()
             .await
             .unwrap();

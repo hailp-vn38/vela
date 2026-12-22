@@ -338,19 +338,15 @@ fn configured_news_llm(state: &AppState) -> Option<Arc<dyn news::Llm>> {
 
 fn start_provider_health_scheduler(state: &AppState) {
     let control = Arc::clone(&state.admin_task_control);
-    let background_default_enabled = state.config.orchestrator.enabled;
+    let background_enabled = state.config.orchestrator.enabled;
     let extra_active_refs: Arc<dyn Fn() -> Vec<String> + Send + Sync> = Arc::new(move || {
+        if !background_enabled {
+            return Vec::new();
+        }
         let Ok(control) = control.lock() else {
             return Vec::new();
         };
         let settings = &control.background_settings;
-        let background_enabled = control
-            .background_enabled_override
-            .or(settings.enabled)
-            .unwrap_or(background_default_enabled);
-        if !background_enabled {
-            return Vec::new();
-        }
         let mut refs = vec![
             settings.orchestrator_llm_provider.clone(),
             settings.worker_llm_provider.clone(),
@@ -607,7 +603,6 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
             .admin_task_control
             .lock()
             .expect("admin_task_control mutex poisoned");
-        guard.background_enabled_override = persisted.enabled;
         guard.background_revision = persisted.revision.max(1);
         guard.background_settings = persisted;
     }

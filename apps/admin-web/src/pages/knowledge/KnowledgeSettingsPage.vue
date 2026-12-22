@@ -62,7 +62,6 @@ async function save() {
   error.value = ''
   try {
     const result = await agentJobsApi.updateSettings({
-      enabled: current.enabled,
       orchestrator_llm_provider: current.orchestrator_llm_provider,
       worker_llm_provider: current.worker_llm_provider,
       // An empty string clears the selection; omitting the field keeps it.

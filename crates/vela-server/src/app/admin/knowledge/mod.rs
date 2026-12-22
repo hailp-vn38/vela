@@ -112,15 +112,6 @@ pub(super) fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 pub(super) async fn trigger_source_analysis(state: &AppState, rel_path: &str, body: &mut Value) {
-    let disabled = state
-        .admin_task_control
-        .lock()
-        .expect("admin_task_control mutex poisoned")
-        .background_enabled_override
-        == Some(false);
-    if disabled {
-        return;
-    }
     let ledger = crate::services::task_flow::collection_ledger(state);
     if let Some(ref orch) = state.orchestrator
         && let Ok(task) =

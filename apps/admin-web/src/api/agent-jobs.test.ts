@@ -10,7 +10,7 @@ describe('Agent Job admin clients', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('loads global settings without an Agent-scoped permission endpoint', async () => {
-    const settings = { enabled: true, orchestrator_llm_provider: 'config:planner', worker_llm_provider: 'database:worker', revision: 4 }
+    const settings = { runtime_ready: true, orchestrator_llm_provider: 'config:planner', worker_llm_provider: 'database:worker', revision: 4 }
     const fetch = vi.fn().mockResolvedValue(json(settings))
     vi.stubGlobal('fetch', fetch)
     await expect(agentJobsApi.settings()).resolves.toEqual(settings)
@@ -18,10 +18,9 @@ describe('Agent Job admin clients', () => {
   })
 
   it('protects Background Settings mutations with If-Match', async () => {
-    const fetch = vi.fn().mockResolvedValue(json({ enabled: false, orchestrator_llm_provider: null, worker_llm_provider: null, revision: 8 }))
+    const fetch = vi.fn().mockResolvedValue(json({ runtime_ready: false, orchestrator_llm_provider: null, worker_llm_provider: null, revision: 8 }))
     vi.stubGlobal('fetch', fetch)
     await agentJobsApi.updateSettings({
-      enabled: false,
       orchestrator_llm_provider: 'llm_default',
       worker_llm_provider: 'llm_deepseek',
       agents: {

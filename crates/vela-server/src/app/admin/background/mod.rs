@@ -35,24 +35,6 @@ fn require_orchestrator(state: &AppState, req: &Request) -> Result<Arc<Orchestra
         .ok_or_else(|| error(req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable"))
 }
 
-#[allow(clippy::result_large_err)]
-fn orchestrator_for_submit(state: &AppState, req: &Request) -> Result<Arc<Orchestrator>, Response> {
-    let disabled = state
-        .admin_task_control
-        .lock()
-        .expect("admin_task_control mutex poisoned")
-        .background_enabled_override
-        == Some(false);
-    if disabled {
-        return Err(error(
-            req,
-            StatusCode::SERVICE_UNAVAILABLE,
-            "runtime_unavailable",
-        ));
-    }
-    require_orchestrator(state, req)
-}
-
 fn task_failure(request: &Request, cause: OrchestratorError) -> Response {
     if let Some((path, message)) = crate::services::task_flow::recipe_validation_error(&cause) {
         return (

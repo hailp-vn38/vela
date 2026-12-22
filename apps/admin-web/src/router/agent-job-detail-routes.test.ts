@@ -12,7 +12,7 @@ describe('Agent Job detail routing', () => {
 
   it('uses dedicated Jobs settings hub and sub-page routes without an Agent permission route', () => {
     expect(router.resolve('/jobs/settings').name).toBe('jobs-settings')
-    expect(router.resolve('/jobs/settings/runtime').name).toBe('jobs-settings-runtime')
+    expect(router.resolve('/jobs/settings/runtime').matched[0]?.redirect).toEqual({ name: 'jobs-settings' })
     expect(router.resolve('/jobs/settings/providers').name).toBe('jobs-settings-providers')
     expect(router.resolve('/jobs/settings/agents').name).toBe('jobs-settings-agents')
     expect(router.resolve('/jobs/settings/skills').name).toBe('jobs-settings-skills')

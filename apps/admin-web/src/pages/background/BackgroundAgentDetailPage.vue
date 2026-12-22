@@ -396,7 +396,6 @@ async function save() {
   error.value = ''
   try {
     const payload: BackgroundSettingsUpdate = {
-      enabled: settings.value.enabled,
       orchestrator_llm_provider: settings.value.orchestrator_llm_provider,
       worker_llm_provider: settings.value.worker_llm_provider,
       agents: {

@@ -170,7 +170,6 @@ skills_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", "\"2\"")
         .json(&json!({
-            "enabled": true,
             "agents": {
                 "custom_arxiv_digest": {
                     "enabled": false

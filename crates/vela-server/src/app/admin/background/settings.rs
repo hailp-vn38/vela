@@ -14,10 +14,6 @@ async fn build_settings_json(
     settings: &PersistedBackgroundSettings,
     revision: i64,
 ) -> Value {
-    let runtime_ready = state.orchestrator.is_some();
-    let enabled = settings
-        .enabled
-        .unwrap_or(state.config.orchestrator.enabled && runtime_ready);
     let mut catalog = resolve_llm_provider_catalog(state).await;
     // The first entry is the server default LLM, or its stand-in, which is not a choice.
     let default_llm_provider = catalog
@@ -82,8 +78,7 @@ async fn build_settings_json(
         })
         .unwrap_or_default();
     serde_json::json!({
-        "runtime_ready": runtime_ready,
-        "enabled": enabled,
+        "runtime_ready": state.orchestrator.is_some(),
         "orchestrator_llm_provider": orchestrator_llm_provider,
         "worker_llm_provider": worker_llm_provider,
         "default_llm_provider": default_llm_provider,
@@ -113,7 +108,6 @@ pub(in crate::app::admin) async fn settings(
 
 #[derive(Deserialize)]
 pub(in crate::app::admin) struct SettingsUpdateInput {
-    pub enabled: bool,
     /// Absent or null keeps the saved choice; empty goes back to the server default LLM. The same
     /// holds for `worker_llm_provider`.
     #[serde(default)]
@@ -240,7 +234,6 @@ pub(in crate::app::admin) async fn save_settings(
     }
 
     let mut next_settings = PersistedBackgroundSettings {
-        enabled: Some(input.enabled),
         revision: expected_rev.saturating_add(1),
         orchestrator_llm_provider: next_orchestrator_provider,
         worker_llm_provider: next_worker_provider,
@@ -256,7 +249,6 @@ pub(in crate::app::admin) async fn save_settings(
         if guard.background_revision != expected_rev {
             return error(&request, StatusCode::CONFLICT, "revision_conflict");
         }
-        guard.background_enabled_override = Some(input.enabled);
         guard.background_revision = guard.background_revision.saturating_add(1);
         next_settings.revision = guard.background_revision;
         guard.background_settings = next_settings.clone();

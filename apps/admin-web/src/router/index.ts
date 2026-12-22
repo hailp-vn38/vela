@@ -97,10 +97,9 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'nav.background' },
   },
   {
+    // Old link; without this the /jobs/settings/:agentId alias would take it.
     path: '/jobs/settings/runtime',
-    name: 'jobs-settings-runtime',
-    component: () => import('@/pages/background/BackgroundRuntimePage.vue'),
-    meta: { titleKey: 'jobUi.hubRuntimeTitle' },
+    redirect: { name: 'jobs-settings' },
   },
   {
     path: '/jobs/settings/providers',

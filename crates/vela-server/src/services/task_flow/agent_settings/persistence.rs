@@ -229,8 +229,6 @@ impl AgentConfigOverride {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct PersistedBackgroundSettings {
-    #[serde(default)]
-    pub enabled: Option<bool>,
     #[serde(default = "default_revision")]
     pub revision: i64,
     /// Empty uses the server default LLM, as does `worker_llm_provider`.
@@ -247,7 +245,6 @@ pub struct PersistedBackgroundSettings {
 impl Default for PersistedBackgroundSettings {
     fn default() -> Self {
         Self {
-            enabled: None,
             revision: 1,
             orchestrator_llm_provider: String::new(),
             worker_llm_provider: String::new(),

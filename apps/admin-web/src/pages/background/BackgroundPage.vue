@@ -160,8 +160,8 @@ onBeforeUnmount(() => controller?.abort())
           <div>
             <h2 class="flex flex-wrap items-center gap-2 text-sm font-semibold">
               <span>{{ t('jobUi.hubRuntimeTitle') }}</span>
-              <Badge :variant="settings.enabled ? 'success' : 'outline'">
-                {{ settings.enabled ? t('jobUi.hubRuntimeActive') : t('jobUi.hubRuntimeInactive') }}
+              <Badge :variant="settings.runtime_ready ? 'success' : 'outline'">
+                {{ settings.runtime_ready ? t('jobUi.hubRuntimeActive') : t('jobUi.hubRuntimeInactive') }}
               </Badge>
             </h2>
             <p class="mt-0.5 text-xs text-muted-foreground">
@@ -172,9 +172,8 @@ onBeforeUnmount(() => controller?.abort())
 
         <Button
           size="sm"
-          data-page="runtime"
           data-hub-runtime-btn
-          @click="router.push({ name: 'jobs-settings-runtime' })"
+          @click="router.push({ name: 'system-settings' })"
         >
           {{ t('jobUi.hubRuntimeAction') }}
           <ArrowRight class="size-3.5" aria-hidden="true" />
@@ -200,7 +199,7 @@ onBeforeUnmount(() => controller?.abort())
           </div>
         </div>
 
-        <div class="grid gap-3.5 md:grid-cols-2">
+        <div class="grid gap-3.5 md:grid-cols-3">
           <!-- Tile 1: Agents & Subagents -->
           <div
             role="button"
@@ -267,38 +266,7 @@ onBeforeUnmount(() => controller?.abort())
             </Badge>
           </div>
 
-          <!-- Tile 3: Runtime Settings -->
-          <div
-            role="button"
-            tabindex="0"
-            data-page="runtime"
-            data-hub-tile="runtime"
-            class="group studio-panel cursor-pointer p-4 transition-all hover:-translate-y-0.5 hover:border-studio-violet/45 hover:shadow-md"
-            @click="router.push({ name: 'jobs-settings-runtime' })"
-            @keydown.enter.prevent="router.push({ name: 'jobs-settings-runtime' })"
-            @keydown.space.prevent="router.push({ name: 'jobs-settings-runtime' })"
-          >
-            <div class="flex items-start justify-between">
-              <span class="grid size-9 place-items-center rounded-xl bg-success/12 text-success">
-                <Activity class="size-5" aria-hidden="true" />
-              </span>
-              <ArrowRight
-                class="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-studio-violet"
-                aria-hidden="true"
-              />
-            </div>
-            <h3 class="mt-3 text-base font-semibold tracking-tight">
-              {{ t('jobUi.hubTileRuntimeTitle') }}
-            </h3>
-            <p class="mt-1 mb-3 max-w-md text-xs leading-relaxed text-muted-foreground">
-              {{ t('jobUi.hubTileRuntimeDesc') }}
-            </p>
-            <Badge :variant="settings.enabled ? 'success' : 'outline'">
-              {{ settings.enabled ? t('jobUi.on') : t('jobUi.off') }}
-            </Badge>
-          </div>
-
-          <!-- Tile 4: LLM & Providers -->
+          <!-- Tile 3: LLM & Providers -->
           <div
             role="button"
             tabindex="0"

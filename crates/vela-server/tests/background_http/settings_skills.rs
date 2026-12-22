@@ -267,7 +267,6 @@ prompts_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", "\"1\"")
         .json(&json!({
-            "enabled": true,
             "orchestrator_llm_provider": "",
             "worker_llm_provider": db_provider_key,
             "agents": {
@@ -349,7 +348,6 @@ prompts_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", "\"2\"")
         .json(&json!({
-            "enabled": true,
             "worker_llm_provider": "nonexistent:provider"
         }))
         .send()
@@ -362,7 +360,6 @@ prompts_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", "\"2\"")
         .json(&json!({
-            "enabled": true,
             "agents": {
                 "daily_root": { "enabled": false }
             }
@@ -487,7 +484,6 @@ prompts_dir = "{}"
             format!("\"{}\"", initial["revision"].as_i64().unwrap()),
         )
         .json(&json!({
-            "enabled": true,
             "agents": {"wiki_curator": {
                 "enabled": true,
                 "system_prompt": "Admin's custom curator instructions."
@@ -916,7 +912,6 @@ skills_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", "\"1\"")
         .json(&json!({
-            "enabled": true,
             "agents": {
                 "wiki_researcher": {
                     "enabled": true,
@@ -982,7 +977,6 @@ skills_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", "\"2\"")
         .json(&json!({
-            "enabled": true,
             "agents": { "wiki_ingestor": { "enabled": true, "allowed_skills": [] } }
         }))
         .send()
@@ -1262,7 +1256,7 @@ skills_dir = "{}"
         .put(format!("{base}/background/settings"))
         .bearer_auth(&web_token)
         .header("If-Match", "\"1\"")
-        .json(&json!({"enabled": true, "agents": {"wiki_researcher": {"enabled": true, "allowed_skills": ["custom-broken"]}}}))
+        .json(&json!({"agents": {"wiki_researcher": {"enabled": true, "allowed_skills": ["custom-broken"]}}}))
         .send().await.unwrap();
     assert_eq!(invalid_assignment.status(), StatusCode::BAD_REQUEST);
     assert_eq!(
@@ -1351,7 +1345,6 @@ skills_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", "\"1\"")
         .json(&json!({
-            "enabled": true,
             "orchestrator_llm_provider": "",
             "worker_llm_provider": "",
             "agents": {
@@ -1601,7 +1594,6 @@ skills_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", "\"2\"")
         .json(&json!({
-            "enabled": true,
             "agents": {
                 "source_collector": {
                     "enabled": true,
@@ -1637,7 +1629,6 @@ skills_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", "\"3\"")
         .json(&json!({
-            "enabled": true,
             "agents": {
                 "source_collector": {
                     "enabled": true,
@@ -1680,7 +1671,6 @@ skills_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", "\"4\"")
         .json(&json!({
-            "enabled": true,
             "agents": {
                 "wiki_researcher": {
                     "enabled": true,
@@ -1796,7 +1786,6 @@ prompts_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", format!("\"{revision}\""))
         .json(&json!({
-            "enabled": true,
             "agents": {"source_collector": {"enabled": true, "provider_ref": "never-existed"}}
         }))
         .send()
@@ -1809,7 +1798,6 @@ prompts_dir = "{}"
         .bearer_auth(&web_token)
         .header("If-Match", format!("\"{revision}\""))
         .json(&json!({
-            "enabled": true,
             "agents": {"source_collector": {"enabled": true, "steps": 7}}
         }))
         .send()

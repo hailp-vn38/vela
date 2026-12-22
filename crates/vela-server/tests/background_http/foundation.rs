@@ -50,19 +50,19 @@ prompts_dir = "{}"
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let settings: Value = response.json().await.unwrap();
-    assert_eq!(settings["enabled"], false);
+    assert_eq!(settings["runtime_ready"], false);
+    assert!(settings.get("enabled").is_none());
     assert_eq!(settings["revision"], 1);
     let updated = client
         .put(format!("{base}/background/settings"))
         .bearer_auth(&web_token)
         .header("If-Match", "\"1\"")
-        .json(&json!({"enabled": true}))
+        .json(&json!({}))
         .send()
         .await
         .unwrap();
     assert_eq!(updated.status(), StatusCode::OK);
     let updated_json: Value = updated.json().await.unwrap();
-    assert_eq!(updated_json["enabled"], true);
     assert_eq!(updated_json["revision"], 2);
     let fetched = client
         .get(format!("{base}/background/settings"))
@@ -73,13 +73,12 @@ prompts_dir = "{}"
         .json::<Value>()
         .await
         .unwrap();
-    assert_eq!(fetched["enabled"], true);
     assert_eq!(fetched["revision"], 2);
     let conflict = client
         .put(format!("{base}/background/settings"))
         .bearer_auth(&web_token)
         .header("If-Match", "\"1\"")
-        .json(&json!({"enabled": false}))
+        .json(&json!({}))
         .send()
         .await
         .unwrap();

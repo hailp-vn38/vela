@@ -8,7 +8,6 @@ import BackgroundAgentDetailPage from './BackgroundAgentDetailPage.vue'
 import BackgroundAgentsPage from './BackgroundAgentsPage.vue'
 import BackgroundPage from './BackgroundPage.vue'
 import BackgroundProvidersPage from './BackgroundProvidersPage.vue'
-import BackgroundRuntimePage from './BackgroundRuntimePage.vue'
 import BackgroundSkillDetailPage from './BackgroundSkillDetailPage.vue'
 import BackgroundSkillsPage from './BackgroundSkillsPage.vue'
 
@@ -47,7 +46,6 @@ type SettingsFixture = BackgroundSettings & Required<Pick<BackgroundSettings, 'a
 
 const fixtureSettings = (): SettingsFixture => ({
   runtime_ready: true,
-  enabled: true,
   orchestrator_llm_provider: null,
   worker_llm_provider: null,
   default_llm_provider: 'llm_default',
@@ -252,7 +250,7 @@ describe('Jobs Settings Hub (Variant A) & Sub-pages', () => {
     expect(wrapper.find('[data-hub-runtime-banner]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Agents & Subagents')
     expect(wrapper.text()).toContain('Skill Library')
-    expect(wrapper.text()).toContain('Runtime Settings')
+    expect(wrapper.find('[data-hub-tile="runtime"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('LLM & Providers')
 
     await wrapper.get('[data-detail-back]').trigger('click')
@@ -264,8 +262,9 @@ describe('Jobs Settings Hub (Variant A) & Sub-pages', () => {
     await wrapper.get('[data-hub-tile="skills"]').trigger('click')
     expect(navigateMock).toHaveBeenCalledWith({ name: 'jobs-settings-skills' })
 
-    await wrapper.get('[data-hub-tile="runtime"]').trigger('click')
-    expect(navigateMock).toHaveBeenCalledWith({ name: 'jobs-settings-runtime' })
+    expect(wrapper.get('[data-hub-runtime-banner]').text()).toContain('Running')
+    await wrapper.get('[data-hub-runtime-btn]').trigger('click')
+    expect(navigateMock).toHaveBeenCalledWith({ name: 'system-settings' })
 
     await wrapper.get('[data-hub-tile="providers"]').trigger('click')
     expect(navigateMock).toHaveBeenCalledWith({ name: 'jobs-settings-providers' })
@@ -283,33 +282,15 @@ describe('Jobs Settings Hub (Variant A) & Sub-pages', () => {
     })
   })
 
-  it('renders BackgroundRuntimePage and BackgroundProvidersPage and saves updates', async () => {
-    const runtimeWrapper = mount(BackgroundRuntimePage)
+  it('shows Background agents as off when the runtime is not running', async () => {
+    requestMock.mockImplementationOnce(() => Promise.resolve({ ...fixtureSettings(), runtime_ready: false }))
+    const wrapper = mount(BackgroundPage)
     await flushPromises()
 
-    expect(runtimeWrapper.text()).toContain('Runtime Settings')
-    expect(runtimeWrapper.text()).toContain('Runtime readiness')
-    expect(runtimeWrapper.text()).toContain('v1')
+    expect(wrapper.get('[data-hub-runtime-banner]').text()).toContain('Off')
+  })
 
-    const runtimeSwitch = runtimeWrapper.get('input[data-toggle="runtime"]')
-    await runtimeSwitch.setValue(false)
-    requestMock.mockImplementationOnce(() =>
-      Promise.resolve({
-        ...fixtureSettings(),
-        enabled: false,
-        revision: 2,
-      }),
-    )
-    await runtimeWrapper.get('[data-runtime-save]').trigger('click')
-    await flushPromises()
-
-    const runtimePut = requestMock.mock.calls.find(
-      c => c[0] === '/api/admin/background/settings' && c[1]?.method === 'PUT',
-    )
-    expect(runtimePut).toBeDefined()
-    expect(JSON.parse(String(runtimePut![1].body)).enabled).toBe(false)
-
-    // Test BackgroundProvidersPage
+  it('renders BackgroundProvidersPage and saves updates', async () => {
     const providersWrapper = mount(BackgroundProvidersPage)
     await flushPromises()
 
@@ -331,8 +312,8 @@ describe('Jobs Settings Hub (Variant A) & Sub-pages', () => {
     const putCalls = requestMock.mock.calls.filter(
       c => c[0] === '/api/admin/background/settings' && c[1]?.method === 'PUT',
     )
-    expect(putCalls.length).toBe(2)
-    expect(JSON.parse(String(putCalls[1]![1].body)).orchestrator_llm_provider).toBe('llm_deepseek')
+    expect(putCalls.length).toBe(1)
+    expect(JSON.parse(String(putCalls[0]![1].body)).orchestrator_llm_provider).toBe('llm_deepseek')
   })
 
   it('offers the server default LLM and goes back to it', async () => {

@@ -105,8 +105,8 @@ export interface BackgroundSettings {
   llm_providers?: BackgroundProviderOption[]
   wiki_chat_llm_providers?: BackgroundProviderOption[]
   wiki_chat_llm_provider?: string | null
+  /** Whether Background agents is on in System settings and running. */
   runtime_ready: boolean
-  enabled: boolean
   /** Null follows `default_llm_provider`, as `worker_llm_provider` does. */
   orchestrator_llm_provider: string | null
   worker_llm_provider: string | null
@@ -117,7 +117,6 @@ export interface BackgroundSettings {
   skills?: JobSkillSummary[]
 }
 export interface BackgroundSettingsUpdate {
-  enabled: boolean
   /** Null keeps the saved choice; '' goes back to the server default LLM. */
   orchestrator_llm_provider: string | null
   worker_llm_provider: string | null

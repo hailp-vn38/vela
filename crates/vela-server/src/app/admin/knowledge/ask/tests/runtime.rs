@@ -349,7 +349,6 @@ async fn chat_settings_reject_provider_without_tool_support() {
         .bearer_auth(&web_token)
         .header("if-match", "\"1\"")
         .json(&serde_json::json!({
-            "enabled": true,
             "wiki_chat_llm_provider": "test"
         }))
         .send()

@@ -94,7 +94,6 @@ async fn save(fx: &Fixture, revision: i64, orchestrator: &str, worker: &str) -> 
         .bearer_auth(&fx.token)
         .header("if-match", format!("\"{revision}\""))
         .json(&json!({
-            "enabled": true,
             "orchestrator_llm_provider": orchestrator,
             "worker_llm_provider": worker,
         }))
@@ -204,7 +203,6 @@ async fn a_disabled_model_stays_on_an_agent_while_routing_uses_the_default() {
         .bearer_auth(&fx.token)
         .header("if-match", format!("\"{revision}\""))
         .json(&json!({
-            "enabled": true,
             "agents": { "media_creator": { "provider_ref": CLAUDE } },
         }))
         .send()

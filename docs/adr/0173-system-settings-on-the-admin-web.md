@@ -22,6 +22,7 @@ File config trộn hai loại giá trị: thứ gắn với máy chạy server (
 5. Hai mật khẩu Device Push được mã hóa bằng khóa credential và không bao giờ được trả về. `VOICE_DEVICE_PUSH_BROKER_PASSWORD` và `VOICE_DEVICE_PUSH_CLIENT_PASSWORD` vẫn dùng được và thắng giá trị đã lưu, vì `install.sh` dùng chung chúng với broker.
 6. `VOICE_INFERENCE_API_ENABLED` hết tác dụng; còn đặt thì server ghi cảnh báo.
 7. Địa chỉ, bí mật, đường dẫn, hàng đợi, worker, timeout, số luồng ONNX, số LLM/TTS song song và trần RAM ở lại file. `config.example.toml` liệt kê mọi khóa của file kèm giải thích; test đối chiếu danh sách khóa và mặc định với mã.
+8. `features.orchestrator` là công tắc duy nhất của agent nền. Công tắc tạm dừng riêng ở `/jobs/settings/runtime` bị bỏ vì chỉ chặn được một số đường tạo việc.
 
 ## Consequences
 

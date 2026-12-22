@@ -27,7 +27,7 @@ Vela Studio (`apps/admin-web`) là giao diện quản trị Vue 3. Tài liệu n
 | External MCP | `/mcp`, `/mcp/:key` | Khai báo, test, discover server MCP | [mcp](mcp.md) |
 | Speakers | `/speakers`, `/speakers/:key` | Hồ sơ người nói, enrollment | [speaker-recognition](speaker-recognition.md) |
 | Jobs | `/jobs`, `/jobs/:id`, `/artifacts` | Tạo job/recipe, timeline, follow-up, artifacts | [jobs-and-skills](jobs-and-skills.md) |
-| Cài đặt Jobs | `/jobs/settings` (`runtime`, `providers`, `agents`, `skills`) | Runtime nền, provider, Sub-Agent, Skills | [jobs-and-skills](jobs-and-skills.md) |
+| Cài đặt Jobs | `/jobs/settings` (`providers`, `agents`, `skills`) | Trạng thái agent nền (bật/tắt ở Cài đặt hệ thống), provider, Sub-Agent, Skills | [jobs-and-skills](jobs-and-skills.md) |
 | Knowledge | `/knowledge` | Cây Wiki, soạn trang, đồ thị, Wiki Chat, sync git | [knowledge-wiki](knowledge-wiki.md) |
 | Memory | `/memory` | Fact theo Device | [memory](memory.md) |
 | System | `/system` (`settings`, `monitor`, `runtime`, `assistant`, `backup`, `transport`, `mcp`, `notifications`, `security`, `logs`) | Cài đặt hệ thống, giám sát, runtime provider, Studio Assistant, backup, thông báo, bảo mật, log | [operations/](../operations/) |

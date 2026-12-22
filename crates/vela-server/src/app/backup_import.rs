@@ -48,7 +48,6 @@ impl AppState {
                         .admin_task_control
                         .lock()
                         .expect("admin_task_control mutex poisoned");
-                    guard.background_enabled_override = parsed.enabled;
                     guard.background_settings = parsed;
                     guard.background_revision = guard.background_revision.saturating_add(1);
                 }

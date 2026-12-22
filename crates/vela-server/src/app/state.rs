@@ -35,7 +35,6 @@ const MAX_IDEMPOTENCY_ENTRIES: usize = 256;
 /// idempotent job submission keys.
 #[derive(Debug)]
 pub(crate) struct AdminTaskControlState {
-    pub background_enabled_override: Option<bool>,
     pub background_settings: crate::services::task_flow::PersistedBackgroundSettings,
     pub background_revision: i64,
     /// Maps `Idempotency-Key` -> `(request_fingerprint, task_id)`.
@@ -64,7 +63,6 @@ impl AdminTaskControlState {
 impl Default for AdminTaskControlState {
     fn default() -> Self {
         Self {
-            background_enabled_override: None,
             background_settings: Default::default(),
             background_revision: 1,
             idempotency_ledger: HashMap::new(),
