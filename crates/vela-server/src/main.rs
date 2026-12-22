@@ -5,8 +5,39 @@ use vela_server::{
     startup_handshake::StartupHandshake,
 };
 
+fn main() -> anyhow::Result<()> {
+    // Read before serving: an upgrade may replace the file while this process runs.
+    let executable = std::env::current_exe();
+    if run()? {
+        // The runtime is gone by now, and with it every socket and child process it owned.
+        return run_again(&executable.context("find the server executable")?);
+    }
+    Ok(())
+}
+
+/// Replaces this process with a fresh one, same arguments and environment. The process id stays,
+/// so Docker or a supervisor sees no exit.
+#[cfg(unix)]
+fn run_again(executable: &std::path::Path) -> anyhow::Result<()> {
+    use std::os::unix::process::CommandExt;
+    let error = std::process::Command::new(executable)
+        .args(std::env::args_os().skip(1))
+        .exec();
+    Err(error).context("restart the server")
+}
+
+#[cfg(not(unix))]
+fn run_again(executable: &std::path::Path) -> anyhow::Result<()> {
+    std::process::Command::new(executable)
+        .args(std::env::args_os().skip(1))
+        .spawn()
+        .context("restart the server")?;
+    Ok(())
+}
+
+/// Serves until told to stop; `true` when an Admin asked for a restart.
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
+async fn run() -> anyhow::Result<bool> {
     rustls::crypto::ring::default_provider()
         .install_default()
         .map_err(|_| anyhow::anyhow!("install Rustls ring CryptoProvider"))?;
@@ -24,7 +55,7 @@ async fn main() -> anyhow::Result<()> {
         println!(
             "Admin Password reset to the default (admin). Password Login is on and the password must be changed at the next sign-in. A running server must be restarted before it uses the reset."
         );
-        return Ok(());
+        return Ok(false);
     }
     let config = AppConfig::load(&path).with_context(|| format!("load {path}"))?;
     // Fixed before startup loads any provider: ONNX Runtime builds its environment only once.
@@ -72,7 +103,10 @@ async fn main() -> anyhow::Result<()> {
             .with_graceful_shutdown(listening.cancelled_owned())
             .await
     });
-    shutdown_signal().await;
+    let restart = tokio::select! {
+        () = shutdown_signal() => false,
+        () = lifecycle.restart().cancelled() => true,
+    };
     // The ordered shutdown: close the admission gate so nothing new starts, drain the sessions this
     // process already admitted, controlled-close whatever is still open at the deadline, and flush
     // the archival writer inside that same deadline.
@@ -103,7 +137,7 @@ async fn main() -> anyhow::Result<()> {
             let _ = server.await;
         }
     }
-    Ok(())
+    Ok(restart)
 }
 
 #[cfg(unix)]

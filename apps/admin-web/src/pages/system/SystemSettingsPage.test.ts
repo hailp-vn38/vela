@@ -3,13 +3,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
 import { systemSettingsApi, type SystemSettings } from '@/api/system-settings'
+import ConfirmDialog from '@/components/admin/ConfirmDialog.vue'
 import { setLocale } from '@/composables/useI18n'
 import SystemSettingsPage from './SystemSettingsPage.vue'
 
-vi.mock('@/api/system-settings', () => ({ systemSettingsApi: { get: vi.fn(), save: vi.fn() } }))
+vi.mock('@/api/system-settings', () => ({ systemSettingsApi: { get: vi.fn(), save: vi.fn(), restart: vi.fn(), bootId: vi.fn() } }))
 
 function stored(): SystemSettings {
   return {
+    boot_id: 'old',
     revision: 4,
     settings: {
       conversation: { max_history_messages: 40, max_tool_result_chars: 12000, max_calls_per_round: 8, max_rounds_per_turn: 4, tool_execution_budget_ms: 30000, result_delivery: 'llm_then_tts', tool_policy: [] },
@@ -82,6 +84,33 @@ describe('SystemSettingsPage', () => {
     await flushPromises()
     expect(systemSettingsApi.save).toHaveBeenCalledWith('device_push', stored().settings.device_push, 4, { broker_password: 'new-secret' })
     expect((broker!.element as HTMLInputElement).value).toBe('')
+    wrapper.unmount()
+  })
+
+  it('restarts after a confirmation, waits for the new server and keeps unsaved edits', async () => {
+    const waiting = stored()
+    waiting.restart_sections = ['features']
+    vi.mocked(systemSettingsApi.get).mockResolvedValueOnce(waiting)
+    const { wrapper, section } = await page()
+    await section('history').get('input[type="checkbox"]').setValue(true)
+    await wrapper.get('[data-testid="settings-restart"] button').trigger('click')
+    expect(systemSettingsApi.restart).not.toHaveBeenCalled()
+
+    vi.useFakeTimers()
+    try {
+      // Still the old server, then nothing, then the new one.
+      vi.mocked(systemSettingsApi.bootId).mockResolvedValueOnce('old').mockResolvedValueOnce(undefined).mockResolvedValueOnce('new')
+      wrapper.getComponent(ConfirmDialog).vm.$emit('confirm')
+      await vi.advanceTimersByTimeAsync(2000)
+      expect(systemSettingsApi.restart).toHaveBeenCalledOnce()
+      expect(systemSettingsApi.get).toHaveBeenCalledOnce()
+      await vi.advanceTimersByTimeAsync(1000)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(systemSettingsApi.get).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="settings-restart"]').exists()).toBe(false)
+    expect((section('history').get('input[type="checkbox"]').element as HTMLInputElement).checked).toBe(true)
     wrapper.unmount()
   })
 

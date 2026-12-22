@@ -16,7 +16,10 @@ use crate::{
     },
 };
 use serde_json::{Map, Value, json};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, LazyLock, RwLock};
+
+/// Differs in every process start, so the web can tell a restarted server from the old one.
+static BOOT_ID: LazyLock<String> = LazyLock::new(|| uuid::Uuid::new_v4().to_string());
 
 const BROKER_SCOPE: &str = "system_settings:device_push_broker";
 const CLIENT_SCOPE: &str = "system_settings:device_push_client";
@@ -26,13 +29,19 @@ pub struct SystemSettingsControl {
     /// The config without any stored section. `None` in a state built without startup, which then
     /// treats its own config as the base.
     base: Option<Arc<AppConfig>>,
-    /// The row this process started with.
-    started: Option<StoredSystemSettings>,
-    /// Stored sections this process could not use; it runs with their defaults instead.
-    rejected: Vec<Section>,
+    started: RwLock<Started>,
     /// The running config with saved live sections; `None` until the first such save.
     live: RwLock<Option<Arc<AppConfig>>>,
     saving: tokio::sync::Mutex<()>,
+}
+
+#[derive(Default)]
+struct Started {
+    /// The settings this process started with, as a row: a rejected section holds what runs
+    /// instead of it.
+    row: Option<StoredSystemSettings>,
+    /// Stored sections this process could not use, until they are saved again.
+    rejected: Vec<Section>,
 }
 
 /// New Device Push passwords of one save; an absent one keeps what is stored.
@@ -65,7 +74,14 @@ pub(crate) fn load(
     let defaults = SystemSettings::from_config(&base);
     let sections = sections(&stored);
     let mut config = AppConfig::clone(&base);
-    let mut rejected = Vec::new();
+    let control = SystemSettingsControl {
+        base: Some(base),
+        started: RwLock::new(Started {
+            row: Some(stored.clone()),
+            rejected: Vec::new(),
+        }),
+        ..Default::default()
+    };
     for section in Section::ALL {
         let Some(value) = sections.get(section.key()) else {
             continue;
@@ -84,23 +100,9 @@ pub(crate) fn load(
             });
         match applied {
             Ok(applied) => config = applied,
-            Err(reason) => {
-                tracing::warn!(
-                    event = "system_settings_section_rejected",
-                    section = section.key(),
-                    reason,
-                    "A stored System settings section cannot be used; its defaults apply"
-                );
-                rejected.push(section);
-            }
+            Err(reason) => control.reject(section, &config, &reason),
         }
     }
-    let control = SystemSettingsControl {
-        base: Some(base),
-        started: Some(stored),
-        rejected,
-        ..Default::default()
-    };
     (config, control)
 }
 
@@ -154,6 +156,52 @@ fn apply_passwords(
 }
 
 impl SystemSettingsControl {
+    /// Whether this process started with a stored `section`, rather than with the config's own.
+    pub(crate) fn started_with(&self, section: Section) -> bool {
+        self.started()
+            .row
+            .as_ref()
+            .is_some_and(|row| sections(row).contains_key(section.key()))
+    }
+
+    /// Puts the config's own values of `section` back into `config`, for a stored section that
+    /// passed validation but failed to start.
+    pub(crate) fn fall_back(&self, section: Section, config: &mut AppConfig, reason: &str) {
+        if let Some(base) = &self.base {
+            SystemSettings::from_config(base).apply(section, config);
+        }
+        self.reject(section, config, reason);
+    }
+
+    /// Reports a stored section this process cannot use; `running` is what it uses instead.
+    pub(crate) fn reject(&self, section: Section, running: &AppConfig, reason: &str) {
+        tracing::warn!(
+            event = "system_settings_section_rejected",
+            section = section.key(),
+            reason,
+            "A stored System settings section cannot be used as saved"
+        );
+        let mut started = self
+            .started
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(row) = &mut started.row {
+            let mut all = sections(row);
+            all.insert(
+                section.key().into(),
+                SystemSettings::from_config(running).section(section),
+            );
+            row.settings_json = Value::Object(all).to_string();
+        }
+        started.rejected.push(section);
+    }
+
+    fn started(&self) -> std::sync::RwLockReadGuard<'_, Started> {
+        self.started
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
     /// The config new sessions and requests use.
     pub(crate) fn live_config(&self, running: &Arc<AppConfig>) -> Arc<AppConfig> {
         self.live
@@ -167,18 +215,19 @@ impl SystemSettingsControl {
     pub(crate) fn view(&self, running: &Arc<AppConfig>, stored: &StoredSystemSettings) -> Value {
         let base = self.base.as_ref().unwrap_or(running);
         let settings = describe(base, stored);
-        let restart: Vec<Section> = match &self.started {
+        let started = self.started();
+        let restart: Vec<Section> = match &started.row {
             None => Vec::new(),
-            Some(started) => {
-                let before = describe(base, started);
+            Some(row) => {
+                let before = describe(base, row);
                 Section::ALL
                     .into_iter()
-                    .filter(|section| !section.is_live())
+                    .filter(|section| !section.is_live() && !started.rejected.contains(section))
                     .filter(|section| {
                         settings.section(*section) != before.section(*section)
                             || *section == Section::DevicePush
-                                && (stored.broker_credential != started.broker_credential
-                                    || stored.client_credential != started.client_credential)
+                                && (stored.broker_credential != row.broker_credential
+                                    || stored.client_credential != row.client_credential)
                     })
                     .collect()
             }
@@ -191,12 +240,13 @@ impl SystemSettingsControl {
             })
         };
         json!({
+            "boot_id": *BOOT_ID,
             "revision": stored.revision,
             "settings": settings,
             "broker_password": password(&base.device_push.broker_password, &stored.broker_credential),
             "client_password": password(&base.device_push.client_password, &stored.client_credential),
             "restart_sections": restart,
-            "rejected_sections": self.rejected,
+            "rejected_sections": started.rejected,
         })
     }
 
@@ -260,6 +310,11 @@ impl SystemSettingsControl {
         all.insert(section.key().into(), settings.section(section));
         stored.settings_json = Value::Object(all).to_string();
         stored.revision = database.save_system_settings(&stored, request).await?;
+        self.started
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .rejected
+            .retain(|rejected| *rejected != section);
         if section.is_live() {
             *self
                 .live

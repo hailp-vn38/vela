@@ -11,7 +11,7 @@ use axum::{
     extract::{Path, Request, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{get, put},
+    routing::{get, post, put},
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -20,6 +20,7 @@ pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/system/settings", get(show))
         .route("/system/settings/{section}", put(save))
+        .route("/system/restart", post(restart))
 }
 
 #[derive(Deserialize)]
@@ -32,6 +33,18 @@ struct SaveSection {
     broker_password: Option<SecretValue>,
     #[serde(default)]
     client_password: Option<SecretValue>,
+}
+
+/// Answers first; the ordered shutdown lets this response finish.
+async fn restart(State(state): State<AppState>, request: Request) -> StatusCode {
+    tracing::info!(
+        subsystem = "system",
+        event = "server_restart_requested",
+        request_id = id(&request),
+        "An Admin asked the server to restart"
+    );
+    state.lifecycle.restart().cancel();
+    StatusCode::ACCEPTED
 }
 
 async fn show(State(state): State<AppState>, request: Request) -> Response {

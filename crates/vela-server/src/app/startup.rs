@@ -9,7 +9,7 @@ use super::{
     AppState, GatewayRuntimeDependencies, admin, router_with_wired_state, state, wiki_sync,
 };
 use crate::{
-    config::{AppConfig, ConfigError},
+    config::{AppConfig, ConfigError, system_settings::Section},
     database::{
         Database, DatabaseError, DesiredProvider, ProviderLoadPlan,
         secrets::{EnvSecretResolver, SecretResolver},
@@ -19,6 +19,7 @@ use crate::{
         DatabaseMaterialization, LoadedProviders, ProviderBuildContext, ProviderSet,
         RequiredProviderUnavailable, materialize_database_providers_with_context_and_metering,
     },
+    services::{device_enrollment::EnrollmentRuntime, system::settings::SystemSettingsControl},
 };
 use axum::Router;
 use browser::{self, BrowserRuntimeConfig};
@@ -171,11 +172,12 @@ impl Startup {
             .map_err(|_| BootstrapError::StartupTask("crawl_flow_builtin"))?;
         let lifecycle = lifecycle.unwrap_or_else(|| RuntimeLifecycle::from_config(&config));
         let database = Database::connect(&config.database).await?;
-        let (config, system_settings) = crate::services::system::settings::load(
+        let (mut config, system_settings) = crate::services::system::settings::load(
             config,
             database.system_settings().await?,
             secret_resolver.as_ref(),
         );
+        let enrollment = prepare_enrollment(&mut config, &system_settings).await?;
         if matches!(providers, ProviderSource::Database) {
             crate::providers::capacity::CapacityPlan::new(&config).log_warnings();
         }
@@ -197,6 +199,9 @@ impl Startup {
             }
         };
         state.system_settings = Arc::new(system_settings);
+        if let Some(enrollment) = enrollment {
+            let _ = state.enrollment_runtime.set(enrollment);
+        }
         if let Some(inventory) = model_inventory {
             state = state.with_model_inventory(inventory);
         }
@@ -502,7 +507,6 @@ async fn managed_state(
 async fn prepare_services(state: &mut AppState) -> Result<(), BootstrapError> {
     prepare_memory(state);
     prepare_background(state).await?;
-    prepare_enrollment(state).await?;
     prepare_device_push(state).await?;
     admin::auth::prepare(state)
         .await
@@ -637,8 +641,28 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         },
         wiki,
     )
-    .await
-    .map_err(BootstrapError::TaskFlow)?;
+    .await;
+    let runtime = match runtime {
+        Ok(runtime) => runtime,
+        // Turned on from the web, so the web must stay reachable to turn it off (ADR 0173). The
+        // other features of the section keep running.
+        Err(error)
+            if state.config.orchestrator.enabled
+                && state.system_settings.started_with(Section::Features) =>
+        {
+            Arc::make_mut(&mut state.config).orchestrator.enabled = false;
+            state
+                .system_settings
+                .reject(Section::Features, &state.config, &error.to_string());
+            crate::services::task_flow::TaskFlowRuntime {
+                orchestrator: None,
+                model_gateway: None,
+                autoflow_notify: Arc::default(),
+                autoflow: None,
+            }
+        }
+        Err(error) => return Err(BootstrapError::TaskFlow(error)),
+    };
     if let Some(orch) = runtime.orchestrator.clone() {
         {
             let mut sub = orch.tasks().subscribe_all();
@@ -689,16 +713,20 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
     Ok(())
 }
 
-async fn prepare_enrollment(state: &mut AppState) -> Result<(), BootstrapError> {
-    let runtime = crate::services::device_enrollment::EnrollmentRuntime::prepare(
-        &state.config.database.devices.enrollment,
-    )
-    .await
-    .map_err(|_| BootstrapError::Enrollment)?;
-    if let Some(runtime) = runtime {
-        let _ = state.enrollment_runtime.set(runtime);
+/// Runs before the state exists, so a stored section whose prompt assets are gone can still be
+/// taken out of the config: the web must stay reachable to correct it (ADR 0173).
+async fn prepare_enrollment(
+    config: &mut AppConfig,
+    settings: &SystemSettingsControl,
+) -> Result<Option<Arc<EnrollmentRuntime>>, BootstrapError> {
+    match EnrollmentRuntime::prepare(&config.database.devices.enrollment).await {
+        Ok(runtime) => Ok(runtime),
+        Err(error) if settings.started_with(Section::DeviceEnrollment) => {
+            settings.fall_back(Section::DeviceEnrollment, config, &error.to_string());
+            Ok(None)
+        }
+        Err(_) => Err(BootstrapError::Enrollment),
     }
-    Ok(())
 }
 
 /// With `[device_push]` enabled the broker client is mandatory: refuse to start rather than

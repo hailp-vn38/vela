@@ -183,3 +183,71 @@ async fn restart_sections_wait_for_the_next_start_and_passwords_never_come_back(
     assert_eq!(shown["settings"]["browser"]["crawl"], "bad");
     task.abort();
 }
+
+/// Saving checks what it can; the files behind a section can still be gone at the next start.
+#[tokio::test]
+async fn a_stored_section_that_fails_to_start_leaves_the_web_reachable() {
+    let uri = database_url();
+    let missing = std::env::temp_dir().join(format!("vela-settings-{}", uuid::Uuid::new_v4()));
+    std::fs::write(&missing, "a file, so nothing can be created below it").unwrap();
+    let extra = format!(
+        "[database.devices.enrollment]\nprompt_assets_dir = \"{0}/prompts\"\n[wiki]\nvault_dir = \"{0}/vault\"\n",
+        missing.display()
+    );
+    let (base, task) = server_with_extra_config(true, &uri, cipher(), &extra).await;
+    let settings = Settings::open(&base).await;
+    let mut features = settings.show().await["settings"]["features"].clone();
+    features["orchestrator"] = json!(true);
+    features["inference_api"] = json!(true);
+    let (status, saved) = settings
+        .save("features", 1, json!({"values": features}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    task.abort();
+    let _ = task.await;
+    let database = Database::connect(&vela_server::config::DatabaseConfig {
+        url: uri.clone(),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    sqlx::query("UPDATE system_settings SET settings_json=json_set(settings_json,'$.device_enrollment',json('{\"enabled\":true,\"transport\":\"websocket\",\"code_ttl_seconds\":600}'))")
+        .execute(database.pool())
+        .await
+        .unwrap();
+
+    let (base, task) = server_with_extra_config(true, &uri, cipher(), &extra).await;
+    let settings = Settings::open(&base).await;
+    let shown = settings.show().await;
+    assert_eq!(
+        shown["rejected_sections"],
+        json!(["device_enrollment", "features"])
+    );
+    assert_eq!(shown["restart_sections"], json!([]));
+    assert_eq!(shown["settings"]["features"]["orchestrator"], true);
+    // Only the background agents are off; the rest of the section runs.
+    assert_eq!(settings.v1_status().await, StatusCode::UNAUTHORIZED);
+
+    // A corrected section is no longer reported, live or not.
+    let ota = json!({"values": {"enabled": true, "transport": "ota", "code_ttl_seconds": 600}});
+    let (status, saved) = settings.save("device_enrollment", 2, ota).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["rejected_sections"], json!(["features"]));
+    let mut features = shown["settings"]["features"].clone();
+    features["vision"] = json!(true);
+    let (status, saved) = settings
+        .save("features", 3, json!({"values": features}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["rejected_sections"], json!([]));
+    assert_eq!(saved["restart_sections"], json!(["features"]));
+    // The server runs without the agents, so turning them off leaves nothing to restart for.
+    features["vision"] = json!(false);
+    features["orchestrator"] = json!(false);
+    let (_, saved) = settings
+        .save("features", 4, json!({"values": features}))
+        .await;
+    assert_eq!(saved["restart_sections"], json!([]), "{saved}");
+    task.abort();
+    let _ = std::fs::remove_file(missing);
+}

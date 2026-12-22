@@ -5,6 +5,7 @@
 ## [Chưa phát hành]
 
 ### Thêm
+- Admin Web: nút **Khởi động lại server** ở Hệ thống → Cài đặt hệ thống, không cần vào máy chủ. Server tắt êm rồi tự chạy lại.
 - Tin tức: crate `news` thu thập RSS theo lịch (`news.sqlite` riêng), dịch tiêu đề qua LLM, xem chi tiết bài dạng Markdown qua browser role `News` (cache 7 ngày). REST `/api/admin/news/*` và page Tin tức trong admin web (danh sách, chi tiết, nguồn, chủ đề, settings, nút Làm mới ngay). Xem [Flow 18](docs/flows/18-news.md).
 - Tin tức: Settings chọn được LLM dùng để dịch trong các LLM chat ở config và database (`llm_provider`, mặc định là LLM mặc định của server).
 - Admin Web: Gateway Model có health ngay từ trạng thái lease (không cần traffic trước); dropdown provider hiện model đang chọn bị tắt hoặc thiếu tag kèm lý do và link sửa; tạo model ngoài preset phải xác nhận tags trước khi lưu.

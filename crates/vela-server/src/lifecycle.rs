@@ -279,6 +279,8 @@ pub struct RuntimeLifecycle {
     listening: CancellationToken,
     /// The hard stop. It ends maintenance tasks and abandons any session still running.
     stopping: CancellationToken,
+    /// An Admin asked for a restart: the process shuts down in order, then runs itself again.
+    restart: CancellationToken,
     grace: Duration,
     /// The archival writer's counters, once the archive that owns them exists.  Registered by
     /// `AppState` because only it knows whether a writer was ever started.
@@ -297,6 +299,7 @@ impl RuntimeLifecycle {
             drain: DrainRegistry::new(),
             listening: CancellationToken::new(),
             stopping: CancellationToken::new(),
+            restart: CancellationToken::new(),
             grace,
             history: std::sync::OnceLock::new(),
         })
@@ -326,6 +329,11 @@ impl RuntimeLifecycle {
     /// Cancelled once the ordered shutdown has finished what it can.
     pub fn stopping(&self) -> &CancellationToken {
         &self.stopping
+    }
+
+    /// Cancelled when an Admin asked for a restart. Only the process owner acts on it.
+    pub fn restart(&self) -> &CancellationToken {
+        &self.restart
     }
 
     pub fn grace(&self) -> Duration {

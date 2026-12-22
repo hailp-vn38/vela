@@ -1,4 +1,6 @@
-import { jsonRequest, requestJson } from './client'
+import { readAdminWebToken } from '@/stores/auth'
+
+import { apiUrl, jsonRequest, request, requestJson } from './client'
 
 export type ResultDelivery = 'llm_then_tts' | 'direct_tts' | 'silent'
 
@@ -50,13 +52,15 @@ export interface StoredPassword {
 }
 
 export interface SystemSettings {
+  /** Differs in every server start. */
+  boot_id: string
   revision: number
   settings: SystemSettingsValues
   broker_password: StoredPassword
   client_password: StoredPassword
   /** Saved sections the running server does not use yet. */
   restart_sections: SettingsSection[]
-  /** Stored sections the server could not use; it runs with their defaults. */
+  /** Stored sections the server could not fully use at startup and that were not saved since. */
   rejected_sections: SettingsSection[]
 }
 
@@ -76,4 +80,14 @@ export const systemSettingsApi = {
     revision: number,
     passwords: PushPasswords = {},
   ) => requestJson<SystemSettings>(`${path}/${section}`, jsonRequest('PUT', { values, ...passwords }), { revision }),
+  restart: () => request('/api/admin/system/restart', { method: 'POST' }),
+  /** The boot id of the server that answers now, if one does. Skips the API client: a restart is not an outage. */
+  async bootId(): Promise<string | undefined> {
+    try {
+      const response = await fetch(apiUrl(path), { headers: { Authorization: `Bearer ${readAdminWebToken()}` }, cache: 'no-store' })
+      return response.ok ? ((await response.json()) as SystemSettings).boot_id : undefined
+    } catch {
+      return undefined
+    }
+  },
 }

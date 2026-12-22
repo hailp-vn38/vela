@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Plus, RefreshCcw, X } from '@lucide/vue'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { Plus, Power, RefreshCcw, X } from '@lucide/vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 
 import { isApiError } from '@/api/errors'
 import {
@@ -11,12 +11,14 @@ import {
   type SystemSettings,
   type SystemSettingsValues,
 } from '@/api/system-settings'
+import ConfirmDialog from '@/components/admin/ConfirmDialog.vue'
 import SettingsNumber from '@/components/system/SettingsNumber.vue'
 import SettingsSectionCard from '@/components/system/SettingsSectionCard.vue'
 import SettingsToggle from '@/components/system/SettingsToggle.vue'
 import SystemPageHeader from '@/components/system/SystemPageHeader.vue'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
+import { notify, reportConnectionRestored } from '@/composables/useNotify'
 import type { MessageKey } from '@/i18n/messages'
 
 const { t } = useI18n()
@@ -46,6 +48,10 @@ const passwords = reactive({ broker_password: '', client_password: '' })
 const loading = ref(false)
 const loadError = ref('')
 const saving = ref<SettingsSection>()
+const confirmRestart = ref(false)
+const restarting = ref(false)
+const restartError = ref('')
+let left = false
 const errors = reactive<Partial<Record<SettingsSection, string>>>({})
 
 const copy = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
@@ -116,33 +122,69 @@ async function save(section: SettingsSection) {
   }
 }
 
+/** Longer than the default shutdown grace plus a start that loads models. */
+const RESTART_ATTEMPTS = 120
+
+async function restart() {
+  if (!saved.value || restarting.value) return
+  restarting.value = true
+  restartError.value = ''
+  const before = saved.value.boot_id
+  try {
+    await systemSettingsApi.restart()
+    for (let attempt = 0; attempt < RESTART_ATTEMPTS && !left; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      const now = await systemSettingsApi.bootId()
+      if (!now || now === before) continue
+      reportConnectionRestored()
+      // Unsaved edits stay: only what the server reports is refreshed.
+      saved.value = await systemSettingsApi.get()
+      notify.success(t('system.settings.restarted'))
+      return
+    }
+    if (!left) restartError.value = t('system.settings.restartTimeout')
+  } catch (error) {
+    restartError.value = message(error)
+  } finally {
+    restarting.value = false
+  }
+}
+
 function passwordHint(password: StoredPassword | undefined) {
   if (password?.from_environment) return t('system.settings.passwordEnv')
   return t(password?.set ? 'system.settings.passwordKept' : 'system.settings.passwordMissing')
 }
 
 onMounted(load)
+onBeforeUnmount(() => { left = true })
 </script>
 
 <template>
   <section class="system-detail" data-testid="system-settings-page">
     <SystemPageHeader number="06" :eyebrow="t('system.settings.eyebrow')" :title="t('system.settings.title')" :description="t('system.settings.description')">
       <template #actions>
-        <button type="button" class="sys-button" :disabled="loading || !!saving" @click="load">
-          <RefreshCcw class="size-3.5" aria-hidden="true" />{{ t('system.refresh') }}
-        </button>
+        <div class="sys-actions">
+          <button type="button" class="sys-button" :disabled="!saved || !!saving || restarting" data-testid="settings-restart-button" @click="confirmRestart = true">
+            <Power class="size-3.5" aria-hidden="true" />{{ t(restarting ? 'system.settings.restarting' : 'system.settings.restartNow') }}
+          </button>
+          <button type="button" class="sys-button" :disabled="loading || !!saving || restarting" @click="load">
+            <RefreshCcw class="size-3.5" aria-hidden="true" />{{ t('system.refresh') }}
+          </button>
+        </div>
       </template>
     </SystemPageHeader>
 
     <p v-if="loadError" role="alert" class="sys-alert">{{ loadError }}</p>
+    <p v-if="restartError" role="alert" class="sys-alert" data-testid="settings-restart-error">{{ restartError }}</p>
+    <p v-if="restarting" role="status" class="settings-restart">{{ t('system.settings.restartingHint') }}</p>
     <p v-if="saved?.rejected_sections.length" role="alert" class="sys-alert" data-testid="settings-rejected">{{ t('system.settings.rejected', { sections: sectionNames(saved.rejected_sections) }) }}</p>
-    <p v-if="saved?.restart_sections.length" role="status" class="settings-restart" data-testid="settings-restart">{{ t('system.settings.restartNeeded', { sections: sectionNames(saved.restart_sections) }) }}</p>
+    <p v-if="saved?.restart_sections.length && !restarting" role="status" class="settings-restart" data-testid="settings-restart">{{ t('system.settings.restartNeeded', { sections: sectionNames(saved.restart_sections) }) }} <button type="button" class="sys-button" :disabled="!!saving" @click="confirmRestart = true"><Power class="size-3.5" aria-hidden="true" />{{ t('system.settings.restartNow') }}</button></p>
     <p v-if="loading && !draft" role="status" class="sys-loading">{{ t('common.loading') }}</p>
 
     <template v-if="draft">
       <SettingsSectionCard
         v-for="section in SECTIONS" :id="section.id" :key="section.id" :title="t(section.title)" :description="t(section.description)"
-        :live="section.live" :dirty="dirty[section.id]" :saving="saving === section.id" :error="errors[section.id]"
+        :live="section.live" :dirty="dirty[section.id]" :saving="saving === section.id || restarting" :error="errors[section.id]"
         @save="save(section.id)" @discard="discard(section.id)"
       >
         <template v-if="section.id === 'features'">
@@ -239,6 +281,10 @@ onMounted(load)
         </template>
       </SettingsSectionCard>
     </template>
+    <ConfirmDialog
+      v-model="confirmRestart" tone="danger" :title="t('system.settings.restartTitle')" :description="t('system.settings.restartBody')"
+      :confirm-label="t('system.settings.restartNow')" @confirm="restart"
+    />
   </section>
 </template>
 
