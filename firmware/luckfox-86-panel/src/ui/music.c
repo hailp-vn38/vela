@@ -1,20 +1,41 @@
-/* Màn nhạc: nền theo màu bài hát, đĩa lớn tràn mép, tên bài và tiến độ. Thiết kế: docs/giao-dien.md */
+/* Màn nhạc: nền theo màu bài hát, đĩa lớn tràn mép, tên bài, thanh tua và hàng nút. Thiết kế: docs/giao-dien.md */
+#include "demo.h"
 #include "disc.h"
 #include "home_data.h"
 #include "screens.h"
 #include "widgets.h"
 #include <string.h>
 
-#define PIC_X 198                            /* đĩa: tâm 490,222, bán kính 292 */
+#define PIC_X 198                            /* đĩa: tâm 490,164, bán kính 292 */
 #define PIC_W (720 - PIC_X)
-#define PIC_H 516
+#define PIC_H 458
+#define BAR_X 40
+#define BAR_Y 570
 #define BAR_W 640
+#define OFF 128                               /* xáo trộn, lặp: mờ khi tắt */
 
-static lv_obj_t *page, *disc, *title, *artist, *progress, *mic_btn;
+static lv_obj_t *page, *disc, *title, *artist, *progress, *knob, *clock_lbl, *play, *shuffle, *repeat, *mic_btn;
+static int seek = -1;                         /* giây đang kéo tới; -1: không kéo */
 static lv_timer_t *timer;
 static uint32_t *px;
 static lv_image_dsc_t dsc;
 static uint32_t color;
+
+static void set_text(lv_obj_t *l, const char *t)
+{
+    if (strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t);
+}
+
+static void show_progress(void)
+{
+    char text[32];
+    int length = LV_MAX(home_data.music.length, 1), at = LV_CLAMP(0, seek >= 0 ? seek : music_played(), length), w = BAR_W * at / length;
+    lv_snprintf(text, sizeof(text), "%d:%02d / %d:%02d", at / 60, at % 60, length / 60, length % 60);
+    set_text(clock_lbl, text);
+    if (w == lv_obj_get_style_width(progress, 0)) return;
+    lv_obj_set_width(progress, w);
+    lv_obj_set_x(knob, BAR_X + w - 13);
+}
 
 static void tick(lv_timer_t *t)
 {
@@ -24,14 +45,16 @@ static void tick(lv_timer_t *t)
     if (color != home_data.music.color) {
         color = home_data.music.color;
         lv_obj_set_style_bg_color(page, lv_color_hex(color), 0);
-        disc_render(px, PIC_W, PIC_H, 490 - PIC_X, 222, 292, color, home_data.music.accent, 0);
+        disc_render(px, PIC_W, PIC_H, 490 - PIC_X, 164, 292, color, home_data.music.accent, 0);
         lv_obj_invalidate(disc);
     }
-    if (strcmp(lv_label_get_text(title), home_data.music.title)) lv_label_set_text(title, home_data.music.title);
-    if (strcmp(lv_label_get_text(artist), home_data.music.artist)) lv_label_set_text(artist, home_data.music.artist);
-    int played = (int)((home_data.music.paused ? home_data.music.paused : time(NULL)) - home_data.music.start), length = LV_MAX(home_data.music.length, 1);
-    int w = BAR_W * LV_CLAMP(0, played, length) / length;
-    if (w != lv_obj_get_style_width(progress, 0)) lv_obj_set_width(progress, w);
+    set_text(title, home_data.music.title);
+    set_text(artist, home_data.music.artist);
+    show_progress();
+    set_text(play, icon_utf8(home_data.music.paused ? "play" : "pause"));
+    lv_obj_set_style_text_color(play, lv_color_hex(color), 0);
+    lv_obj_set_style_text_opa(shuffle, home_data.music.shuffle ? LV_OPA_COVER : OFF, 0);
+    lv_obj_set_style_text_opa(repeat, home_data.music.repeat ? LV_OPA_COVER : OFF, 0);
 }
 
 static void back(lv_event_t *e) { (void)e; screen_open(&screen_home); }
@@ -39,10 +62,66 @@ static void back(lv_event_t *e) { (void)e; screen_open(&screen_home); }
 static lv_obj_t *bar(uint32_t c, lv_opa_t opa)
 {
     lv_obj_t *b = box(page, BAR_W, 10, lv_color_hex(c));
-    lv_obj_set_pos(b, 40, 654);
+    lv_obj_set_pos(b, BAR_X, BAR_Y);
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_radius(b, 5, 0);
     lv_obj_set_style_bg_opa(b, opa, 0);
     return b;
+}
+
+static void press(lv_event_t *e)
+{
+    demo_music((music_cmd_t)(intptr_t)lv_event_get_user_data(e), 0);
+    tick(NULL);
+}
+
+/* Kéo thì chỉ dời vạch; thả tay mới tua */
+static void drag(lv_event_t *e)
+{
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    seek = home_data.music.length * LV_CLAMP(0, p.x - BAR_X, BAR_W) / BAR_W;
+    if (lv_event_get_code(e) != LV_EVENT_PRESSING) {
+        demo_music(MUSIC_SEEK, seek);
+        seek = -1;
+    }
+    show_progress();
+}
+
+/* Nút tròn 100 px, tâm x,652; trả về nhãn icon */
+static lv_obj_t *button(int x, int px, const char *icon, music_cmd_t cmd)
+{
+    lv_obj_t *b = box(page, 100, 100, lv_color_hex(0xfff3e2));
+    lv_obj_set_pos(b, x - 50, 602);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(b, cmd == MUSIC_PAUSE ? LV_OPA_COVER : 0, 0);
+    lv_obj_set_style_opa(b, LV_OPA_50, LV_STATE_PRESSED);
+    lv_obj_add_event_cb(b, press, LV_EVENT_CLICKED, (void *)(intptr_t)cmd);
+    lv_obj_t *l = ink(lbl(b, icon_font(px), C_TEXT, 0, 0, icon_utf8(icon)));
+    lv_obj_center(l);
+    return l;
+}
+
+static void create_controls(lv_color_t ink_color)
+{
+    bar(0x1a1530, 115);                       /* 45 % */
+    progress = bar(0xfff3e2, LV_OPA_COVER);
+    knob = box(page, 26, 26, ink_color);
+    lv_obj_set_style_radius(knob, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_pos(knob, BAR_X - 13, BAR_Y - 8);
+    lv_obj_remove_flag(knob, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *hit = box(page, 720, 56, ink_color);      /* vùng chạm rộng hơn thanh */
+    lv_obj_set_style_bg_opa(hit, 0, 0);
+    lv_obj_set_pos(hit, 0, BAR_Y - 24);
+    lv_obj_add_event_cb(hit, drag, LV_EVENT_PRESSING, NULL);
+    lv_obj_add_event_cb(hit, drag, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(hit, drag, LV_EVENT_PRESS_LOST, NULL);
+    seek = -1;
+    shuffle = button(84, 40, "shuffle-variant", MUSIC_SHUFFLE);
+    button(212, 64, "skip-previous", MUSIC_PREV);
+    play = button(360, 64, "pause", MUSIC_PAUSE);
+    button(508, 64, "skip-next", MUSIC_NEXT);
+    repeat = button(636, 40, "repeat", MUSIC_REPEAT);
 }
 
 static void create(lv_obj_t *root)
@@ -58,15 +137,17 @@ static void create(lv_obj_t *root)
     lv_image_set_src(disc, &dsc);
     lv_obj_set_pos(disc, PIC_X, 0);
     lv_font_t *big = fonts_make(72);
-    title = text_at(page, big, ink, 40, 548, "");
+    title = text_at(page, big, ink, 40, 488, "");
     lv_obj_set_style_text_letter_space(title, -2, 0);
     lv_label_set_long_mode(title, LV_LABEL_LONG_DOT);
     lv_obj_set_size(title, BAR_W, big->line_height);
-    artist = text_at(page, FONT_TITLE, ink, 42, 608, "");
+    artist = text_at(page, FONT_TITLE, ink, 42, 536, "");
     lv_label_set_long_mode(artist, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(artist, BAR_W, FONT_TITLE->line_height);
-    bar(0x1a1530, 115);                       /* 45 % */
-    progress = bar(0xfff3e2, LV_OPA_COVER);
+    lv_obj_set_size(artist, 440, FONT_TITLE->line_height);
+    clock_lbl = text_at(page, FONT_BODY, ink, 480, 533, "");
+    lv_obj_set_width(clock_lbl, 200);
+    lv_obj_set_style_text_align(clock_lbl, LV_TEXT_ALIGN_RIGHT, 0);
+    create_controls(ink);
     header_btn(page, 8, 8, "chevron-left", back);
     mic_btn = wake_mic(page, 624);
     color = ~0u;

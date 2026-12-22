@@ -14,7 +14,7 @@
 
 ## 1. Nguyên tắc
 
-1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc (mở màn nhạc), các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
+1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc (mở màn nhạc), các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
 2. **Cả màn hình trả lời bằng hình.** Lời đáp đã có giọng đọc, chữ chỉ là phụ đề nhỏ.
 3. **Orb chỉ hiện khi đang thoại**, nổi trên mọi màn, không nằm trong khung. Lúc rảnh không có Orb.
 4. **Chỉ dùng màu phẳng.** Màn 18 bit sẽ lộ sọc nếu dùng dải chuyển màu.
@@ -174,8 +174,9 @@ Font duy nhất: `fonts/Montserrat-Medium.ttf`. LVGL và trình duyệt tính ch
 | Ca sĩ trong ô nhạc | 24 | 50 | | cách đáy ô 26 |
 | Số trong ô nhỏ / ô lớn | 50 / 64 | ô + 22 | | ô lớn: khi không có nhạc |
 | Nhãn trong ô nhỏ / ô lớn | 24 / 28 | ô + 22 | | |
-| Tên bài ở màn nhạc | 72 | 40 | 548 | giãn chữ −2 px |
-| Ca sĩ ở màn nhạc | 30 | 42 | 608 | |
+| Tên bài ở màn nhạc | 72 | 40 | 488 | giãn chữ −2 px |
+| Ca sĩ ở màn nhạc | 30 | 42 | 536 | |
+| Thời gian ở màn nhạc | 24 | canh phải 680 | 533 | |
 | Tiêu đề cài đặt | 34 | 92 | 63 | |
 | Phần trăm ở cài đặt | 52 | giữa cột | 181 | |
 | Câu người dùng nói | 24 | giữa màn | 643 | độ đục 78 % |
@@ -200,7 +201,16 @@ Vùng `24,424` đến `696,696`, khe 14, bo góc 28.
 
 ### Đĩa nhạc
 
-Vẽ theo bán kính `r`: đĩa `#1a1530`; ba vành `#3a3158` ở 0,88 r, 0,76 r, 0,64 r, nét 0,018 r; nhãn giữa 0,5 r chia hai màu theo đường lượn; lỗ giữa 0,07 r. Ở màn nhạc: tâm `490,222`, r = 292, tràn ra ngoài màn.
+Vẽ theo bán kính `r`: đĩa `#1a1530`; ba vành `#3a3158` ở 0,88 r, 0,76 r, 0,64 r, nét 0,018 r; nhãn giữa 0,5 r chia hai màu theo đường lượn; lỗ giữa 0,07 r. Ở màn nhạc: tâm `490,164`, r = 292, tràn ra ngoài màn.
+
+### Nút ở màn nhạc
+
+Năm nút 100×100, tâm y = 652: xáo trộn x = 84, bài trước 212, phát/dừng 360 (nền sáng), bài sau 508, lặp một bài 636. Xáo trộn và lặp mờ 50 % khi tắt.
+
+- Kéo hoặc chạm thanh tiến độ để tua: vùng chạm cao 56, thả tay mới tua.
+- "Bài trước" sau 3 giây đầu thì nghe lại từ đầu bài.
+- Hết bài thì sang bài kế; đang bật lặp thì phát lại bài đó.
+- Lệnh đi qua `demo_music()`. Khi có trình phát thật thì thay ở đây.
 
 ### Icon
 

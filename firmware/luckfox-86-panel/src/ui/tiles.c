@@ -13,6 +13,11 @@
 
 home_data_t home_data;
 
+int music_played(void)
+{
+    return (int)((home_data.music.paused ? home_data.music.paused : time(NULL)) - home_data.music.start);
+}
+
 static lv_obj_t *area, *count_tile, *count_lbl;
 static home_data_t shown;
 static bool fresh;

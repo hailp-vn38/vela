@@ -12,12 +12,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SONGS 2
+#define SONGS 4
 #define SCENES 9
 
 static const struct { const char *title, *artist; uint32_t color, accent; int length; } SONG[SONGS] = {
     { "Đêm trên vịnh", "Sóng Đêm", 0xc23a3f, 0xffc15a, 256 },
     { "Gió mùa về", "Mây Trắng", 0x1c6b80, 0xf2e3c4, 214 },
+    { "Phố không ngủ", "Đèn Vàng", 0x6a3f9c, 0xff8d5c, 188 },
+    { "Hạ về", "Nắng Sớm", 0x23785d, 0xffd65e, 231 },
 };
 
 static bool enabled;
@@ -46,6 +48,9 @@ static void play_song(int n, int played)
     lv_strcpy(home_data.music.title, SONG[song].title);
     lv_strcpy(home_data.music.artist, SONG[song].artist);
 }
+
+/* Xáo trộn: bài bất kỳ khác bài đang phát */
+static int next_song(void) { return song + (home_data.music.shuffle ? 1 + rand() % (SONGS - 1) : 1); }
 
 static void count_down(int left, int total)
 {
@@ -112,7 +117,7 @@ static void stop(void)
 static void tick(lv_timer_t *t)
 {
     (void)t;
-    if (home_data.music.on && !home_data.music.paused && time(NULL) - home_data.music.start >= home_data.music.length) play_song(song + 1, 0);
+    if (home_data.music.on && !home_data.music.paused && music_played() >= home_data.music.length) play_song(home_data.music.repeat ? song : next_song(), 0);
     if (playing < 0) return;
     uint32_t ms = lv_tick_elaps(started);
     voice_state_t s = voice_get(NULL, 0);
@@ -126,13 +131,21 @@ static void tick(lv_timer_t *t)
     } else if (s == VOICE_SPEAKING && ms >= 4600 + 270 * (uint32_t)words(SCENE[playing].reply)) stop();
 }
 
-void demo_music(bool next)
+void demo_music(music_cmd_t cmd, int at)
 {
     if (!enabled || !home_data.music.on) return;
-    if (next) { play_song(song + 1, 0); return; }
     time_t now = time(NULL);
-    if (home_data.music.paused) home_data.music.start += now - home_data.music.paused;
-    home_data.music.paused = home_data.music.paused ? 0 : now;
+    switch (cmd) {
+    case MUSIC_NEXT: play_song(next_song(), 0); break;
+    case MUSIC_PREV: play_song(music_played() > 3 ? song : song + SONGS - 1, 0); break;      /* đang giữa bài: nghe lại từ đầu */
+    case MUSIC_SHUFFLE: home_data.music.shuffle = !home_data.music.shuffle; break;
+    case MUSIC_REPEAT: home_data.music.repeat = !home_data.music.repeat; break;
+    case MUSIC_SEEK: home_data.music.start = (home_data.music.paused ? home_data.music.paused : now) - at; break;
+    case MUSIC_PAUSE:
+        if (home_data.music.paused) home_data.music.start += now - home_data.music.paused;
+        home_data.music.paused = home_data.music.paused ? 0 : now;
+        break;
+    }
 }
 
 void demo_event(char what)
