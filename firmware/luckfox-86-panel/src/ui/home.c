@@ -89,6 +89,7 @@ static void tick(lv_timer_t *t)
     pins_update();
 }
 
+static void open_weather(lv_event_t *e) { (void)e; weather_open(); }
 static void open_settings(lv_event_t *e) { (void)e; screen_open(&screen_settings); }
 
 /* ---- khung vuốt ---- */
@@ -167,6 +168,12 @@ static void create(lv_obj_t *screen)
     lv_obj_set_size(wifi_name, 230, FONT_BODY->line_height);
     temp_lbl = ink(text_at(root, fonts_make(42), C_TEXT, 0, 56, ""));
     sky_lbl = ink(text_at(root, FONT_BODY, C_TEXT, 0, 52, ""));
+    lv_obj_t *part[] = { temp_lbl, sky_lbl };
+    for (int i = 0; i < 2; i++) {             /* chạm nhiệt độ hoặc mô tả để mở màn thời tiết */
+        lv_obj_add_flag(part[i], LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_set_ext_click_area(part[i], 20);
+        lv_obj_add_event_cb(part[i], open_weather, LV_EVENT_CLICKED, NULL);
+    }
     mic_btn = wake_mic(root, 544);
     header_btn(root, 624, 0, "cog-outline", open_settings);
     time_lbl = ink(text_at(root, fonts_make(206), C_TEXT, 32, 246, ""));

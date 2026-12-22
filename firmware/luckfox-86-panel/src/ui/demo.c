@@ -1,6 +1,7 @@
 #include "demo.h"
 #include "alert.h"
 #include "answer.h"
+#include "forecast.h"
 #include "home.h"
 #include "home_data.h"
 #include "model.h"
@@ -27,14 +28,6 @@ static int song, next, playing = -1;
 static uint32_t started;
 
 /* ---- dữ liệu mẫu ---- */
-
-static void weather(int temp, sky_t sky, const char *text)
-{
-    home_data.weather.on = true;
-    home_data.weather.temp = temp;
-    home_data.weather.sky = sky;
-    lv_strcpy(home_data.weather.text, text);
-}
 
 static void play_song(int n, int played)
 {
@@ -192,9 +185,9 @@ void demo_init(const char *what)
 {
     if (!what) return;
     enabled = true;
-    if (strstr(what, "mua")) weather(19, SKY_RAIN, "Mưa nhỏ");
-    if (strstr(what, "may")) weather(22, SKY_CLOUDY, "Nhiều mây");
-    if (strstr(what, "nang")) weather(27, SKY_CLEAR, "Trời nắng");
+    if (strstr(what, "mua")) forecast_demo(19, SKY_RAIN);
+    if (strstr(what, "may")) forecast_demo(22, SKY_CLOUDY);
+    if (strstr(what, "nang")) forecast_demo(27, SKY_CLEAR);
     if (strstr(what, "nhac")) play_song(0, 100);
     if (strstr(what, "tin")) { home_data.news.on = true; home_data.news.count = 12; }
     if (strstr(what, "viec")) {

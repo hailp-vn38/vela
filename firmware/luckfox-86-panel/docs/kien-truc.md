@@ -11,6 +11,7 @@ Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên 
 | Thu | `src/audio/mic.c` | đọc `arecord`, chờ từ đánh thức hoặc nén Opus |
 | Phát | `src/audio/speaker.c` | giải nén Opus, ghi vào `aplay` |
 | Wi-Fi (hai luồng) | `src/platform/wifi.c` | một luồng quét và kết nối, một luồng ghi sự kiện của `wpa_supplicant` |
+| Thời tiết | `src/net/weather.c` | lấy dự báo từ Open-Meteo mỗi 30 phút, tìm nơi theo tên |
 
 Giao diện và phần thoại chỉ gặp nhau ở `src/voice/voice.h`:
 

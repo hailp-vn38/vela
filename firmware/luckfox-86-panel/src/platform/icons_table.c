@@ -58,6 +58,7 @@ static const struct { const char *name, *utf8; unsigned cp; } T[] = {
     {"lightning-bolt", "\xf3\xb1\x90\x8b", 0xF140B},
     {"lock", "\xf3\xb0\x8c\xbe", 0xF033E},
     {"lock-open", "\xf3\xb0\x8c\xbf", 0xF033F},
+    {"magnify", "\xf3\xb0\x8d\x89", 0xF0349},
     {"map-marker", "\xf3\xb0\x8d\x8e", 0xF034E},
     {"microphone", "\xf3\xb0\x8d\xac", 0xF036C},
     {"microphone-off", "\xf3\xb0\x8d\xad", 0xF036D},

@@ -9,6 +9,9 @@ typedef struct {
 } screen_t;
 
 extern const screen_t screen_home, screen_music, screen_settings, screen_wifi, screen_server;
+extern const screen_t screen_weather, screen_place;
+void place_open(const screen_t *from);        /* màn chọn nơi; from: màn quay về, NULL = màn chính */
+void weather_open(void);                      /* màn thời tiết; chưa chọn nơi thì mở màn chọn nơi */
 extern const screen_t screen_pick;             /* chọn ghim, xem pins.h */
 extern const screen_t screen_hello, screen_code, screen_done;      /* thiết lập ban đầu, xem setup.h */
 

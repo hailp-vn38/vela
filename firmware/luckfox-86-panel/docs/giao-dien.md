@@ -8,6 +8,7 @@
 - Thiết lập ban đầu và màn chờ: [`giao-dien/thiet-lap-cho.html`](giao-dien/thiet-lap-cho.html), mở kèm `?m=<tên màn>`, ví dụ `?m=wifi`.
 - Đến giờ nhắc và báo lỗi: [`giao-dien/nhac-loi.html`](giao-dien/nhac-loi.html), cũng mở kèm `?m=<tên màn>`, ví dụ `?m=nhac`.
 - Ba màn vuốt ngang: [`giao-dien/ba-man.html`](giao-dien/ba-man.html), kéo thử được bằng chuột.
+- Màn thời tiết: [`giao-dien/thoi-tiet.html`](giao-dien/thoi-tiet.html), kéo thử được bằng chuột.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
 - Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
 - Tên bài hát, lời nhắc, nhiệt độ, tên mạng trong ảnh đều là dữ liệu mẫu.
@@ -42,9 +43,9 @@ Màn chính ở giữa. Vuốt sang phải mở màn ứng dụng, vuốt sang t
 
 **Ứng dụng:** mỗi ứng dụng một nhà, tường ghi thông tin đang có.
 
-- Chưa có dữ liệu thì không có nhà. Hẹn giờ và Cài đặt luôn có.
+- Chưa có dữ liệu thì không có nhà. Thời tiết, Hẹn giờ và Cài đặt luôn có.
 - Dãy trước tối đa ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa.
-- Nhạc và Cài đặt mở màn riêng. Thời tiết và Lời nhắc về màn chính, Hẹn giờ sang màn ghim. Tin tức chưa mở được gì.
+- Nhạc, Thời tiết và Cài đặt mở màn riêng. Lời nhắc về màn chính, Hẹn giờ sang màn ghim. Tin tức chưa mở được gì.
 
 **Ghim:** lưới 4×4, ô 157×155.
 
@@ -54,6 +55,30 @@ Màn chính ở giữa. Vuốt sang phải mở màn ứng dụng, vuốt sang t
 - Mục đã ghim mà chưa có dữ liệu thì ẩn. Lựa chọn lưu ở khóa `pins`.
 
 Mở màn khác rồi quay về thì vẫn ở màn vừa rời. Màn chờ bật lên thì đưa về màn chính.
+
+### Thời tiết
+
+| Trước khi mưa | Đang mưa | Đêm |
+| --- | --- | --- |
+| ![](giao-dien/anh/48-thoi-tiet-sap-mua.png) | ![](giao-dien/anh/53-thoi-tiet-dang-mua.png) | ![](giao-dien/anh/49-thoi-tiet-dem.png) |
+
+| Kéo tới 17:00 | Chọn nơi | Chưa lấy được |
+| --- | --- | --- |
+| ![](giao-dien/anh/50-thoi-tiet-keo-gio.png) | ![](giao-dien/anh/51-chon-noi.png) | ![](giao-dien/anh/52-thoi-tiet-chua-co.png) |
+
+- Dãy đồi là đường nhiệt độ 24 giờ tới, mép trái là bây giờ. Vệt mưa nằm đúng giờ có mưa, càng dày càng chắc mưa.
+- Kéo ngang trên đồi: mặt trời đi theo ngón tay, số và màu trời đổi theo giờ đó. Thả tay thì về hiện tại.
+- Mặt nước là bảy ngày, số trên cao nhất, số dưới thấp nhất.
+- Mở từ nhà "Thời tiết", ô ghim, hoặc chạm nhiệt độ ở màn chính. Chưa chọn nơi thì vào thẳng trang chọn nơi.
+- Đổi nơi: chạm bánh răng hoặc tên nơi ở màn thời tiết, hoặc ô "Nơi ở" trong Cài đặt. Chọn xong thì về màn vừa mở. "Nơi khác" mở bàn phím và tìm bằng geocoding của Open-Meteo, gõ không dấu được, hiện tối đa năm nơi.
+- Mất mạng quá một giờ thì ghi giờ lấy cạnh tên nơi, quá 24 giờ thì bỏ số cũ. Chưa lấy được lần nào thì hiện màn báo.
+
+**Nguồn: Open-Meteo.** Không cần khóa, gọi được bằng HTTP thường nên không thêm TLS. Một lần gọi có số từng giờ và theo ngày cho tám ngày; "hiện tại" là số của giờ này. Lấy lại mỗi 30 phút, hỏng thì thử lại sau 30 giây. Đã gọi thử ngày 22/12/2026.
+
+- Chỉ coi là mưa khi mã thời tiết là mưa **và** xác suất từ 30 %. Mã của ngày lấy theo giờ xấu nhất: hôm thử, Hà Nội báo mưa phùn trong khi xác suất cao nhất chỉ 10 %.
+- Tạnh 1–2 giờ giữa hai lần mưa thì vẫn tính là một đợt.
+- Gói miễn phí chỉ cho dùng phi thương mại, dưới 10.000 lần gọi mỗi ngày, và phải ghi nguồn (CC BY 4.0). Trang chọn nơi có dòng ghi nguồn.
+- Tọa độ của nơi đã chọn được gửi tới Open-Meteo, không mã hóa.
 
 ### Nhạc, cài đặt, và khi tắt "Alexa"
 
@@ -325,7 +350,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Màn chính, header riêng | `home.c` | xong, thay `chat.c` |
 | Khung vuốt, ba chấm | `home.c`, dùng cuộn có sẵn của LVGL | xong |
 | Cảnh kéo dài hai bên | `pano.c` | xong |
-| Phố ứng dụng | `apps.c` | xong; chỉ Hẹn giờ và Cài đặt có dữ liệu thật |
+| Phố ứng dụng | `apps.c` | xong; Thời tiết, Hẹn giờ và Cài đặt có dữ liệu thật |
 | Màn ghim, chọn ghim | `pins.c`; cột mức `gauge.c` dùng chung với Cài đặt | xong; nút nhạc mới chạy trong demo |
 | Cảnh nền, mưa, chọn cảnh | `scene.c`; ảnh nhúng thẳng từ `docs/giao-dien/nen/` | xong |
 | Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `home_data.h` | xong, chưa có nguồn dữ liệu thật |
@@ -349,13 +374,13 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | --- | --- |
 | Giờ, ngày, tên Wi-Fi, âm lượng, độ sáng, chữ ASR và lời đáp | có sẵn |
 | Lời nhắc | server có, firmware chưa nhận. Bản đồng bộ chỉ có giờ, **không có nội dung**, và chỉ gửi trong phiên thoại |
-| Thời tiết | chưa có nguồn cho panel, có demo |
+| Thời tiết | xong, lấy từ Open-Meteo: `net/weather.c`, `forecast.c`, `weather_screen.c`, `place_screen.c`. Câu trả lời bằng giọng nói vẫn do server lo, có thể lệch số |
 | Hẹn giờ | đặt được ở màn ghim, chưa đặt bằng giọng nói, chưa có tiếng chuông |
 | Tin tức | server có, firmware chưa nhận; mới có số tin trong demo |
 | Nhạc | chưa có nguồn phát, có demo |
 | Đổi âm lượng, mở màn, hẹn giờ bằng giọng nói | server có Device MCP, firmware chưa hỗ trợ |
 
-Theo nguyên tắc 5, phần chưa có dữ liệu thì ẩn. Vì vậy có thể dựng giao diện trước, nối dữ liệu sau. Chưa có thời tiết thì chọn cảnh theo giờ, coi như trời quang, và ẩn nhiệt độ.
+Theo nguyên tắc 5, phần chưa có dữ liệu thì ẩn. Vì vậy có thể dựng giao diện trước, nối dữ liệu sau. Chưa chọn nơi hoặc chưa lấy được thời tiết thì chọn cảnh theo giờ, coi như trời quang, và ẩn nhiệt độ.
 
 ## 7. Thứ tự làm
 
@@ -378,7 +403,7 @@ Chụp màn hình sim và bo: xem [phat-trien.md](phat-trien.md#chụp-màn-hìn
 | --- | --- |
 | Ngắt lời khi máy đang nói. Micro tắt lúc loa phát nên không gọi "Alexa" được | chạm bất kỳ đâu trên màn hình (đang làm vậy) |
 | Trạng thái `VOICE_CONNECTING` | Orb màu nghe, dòng nhỏ ghi "Đang kết nối" (đang làm vậy) |
-| Lối vào màn Wi-Fi và server | chạm ô Wi-Fi, ô Server trong Cài đặt (đang làm vậy) |
+| Lối vào màn Wi-Fi, server và chọn nơi | chạm ô Wi-Fi, ô Server, ô "Nơi ở" trong Cài đặt (đang làm vậy) |
 | Mở lại từ đánh thức khi đã tắt | nói qua nút micro, hoặc chạm ô "Alexa" trong Cài đặt (đang làm vậy) |
 | Lời nhắc thật | server tự đọc lời nhắc qua phiên thoại, nhưng panel chưa có kênh để server gọi dậy khi rảnh. Chạm tắt lúc đang đọc phải báo `reminder.played`, nếu không server sẽ nhắc lại |
 | Vuốt ngang | chưa đo trên bo; mỗi khung vẽ lại cả màn, là thao tác nặng nhất hiện nay |

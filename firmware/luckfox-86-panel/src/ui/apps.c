@@ -1,4 +1,5 @@
 #include "apps.h"
+#include "forecast.h"
 #include "home.h"
 #include "home_data.h"
 #include "pins.h"
@@ -16,7 +17,7 @@ typedef enum { GABLE, STEPS, ARCH, SHED } roof_t;
 
 static void open_music(void) { screen_open(&screen_music); }
 static void open_settings(void) { screen_open(&screen_settings); }
-static void show_home(void) { home_show(PAGE_HOME); }       /* thời tiết, lời nhắc nằm ngay trên màn chính */
+static void show_home(void) { home_show(PAGE_HOME); }       /* lời nhắc nằm ngay trên màn chính */
 static void open_timer(void)
 {
     if (pins_has_timer()) home_show(PAGE_PINS);
@@ -25,7 +26,7 @@ static void open_timer(void)
 
 static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t shape; void (*open)(void); } APP[COUNT] = {
     { "Nhạc", "music", 0xc23a3f, 0xfff3e2, 0x8f2730, GABLE, open_music },
-    { "Thời tiết", "weather-pouring", 0x8fd3ff, DARK, 0x5b9cc7, STEPS, show_home },
+    { "Thời tiết", "weather-pouring", 0x8fd3ff, DARK, 0x5b9cc7, STEPS, weather_open },
     { "Lời nhắc", "bell", 0xffc15a, DARK, 0xd9943a, ARCH, show_home },
     { "Hẹn giờ", "timer-sand", 0x7fe0b8, DARK, 0x4b9c80, SHED, open_timer },
     { "Tin tức", "newspaper-variant", 0xfff3e2, DARK, 0xd8c3a5, GABLE, NULL },
@@ -41,7 +42,10 @@ static bool status(int i, char *text, size_t cap)
     text[0] = 0;
     switch (i) {
     case 0: lv_strlcpy(text, home_data.music.title, cap); return home_data.music.on;
-    case 1: lv_snprintf(text, cap, "%d° %s", home_data.weather.temp, home_data.weather.text); return home_data.weather.on;
+    case 1:
+        if (home_data.weather.on) lv_snprintf(text, cap, "%d° %s", home_data.weather.temp, home_data.weather.text);
+        else lv_strlcpy(text, forecast_place(text, cap) ? "Chưa có số" : "Chọn nơi", cap);
+        return true;
     case 2: lv_strlcpy(text, home_data.reminder.at, cap); return home_data.reminder.on;
     case 3: countdown_text(text, cap); return true;
     case 4: lv_snprintf(text, cap, "%d tin mới", home_data.news.count); return home_data.news.on;

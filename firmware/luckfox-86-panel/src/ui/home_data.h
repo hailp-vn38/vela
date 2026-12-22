@@ -1,5 +1,5 @@
 /* Dữ liệu cho màn chính. Phần chưa có nguồn thì để trống và màn chính tự ẩn nó.
- * Chỉ đọc/ghi trên luồng LVGL. Hiện chỉ có dữ liệu mẫu của chế độ demo (demo.c). */
+ * Chỉ đọc/ghi trên luồng LVGL. Thời tiết do forecast.c điền; còn lại chỉ có dữ liệu mẫu của chế độ demo (demo.c). */
 #ifndef HOME_DATA_H
 #define HOME_DATA_H
 #include "scene.h"

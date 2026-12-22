@@ -136,7 +136,7 @@ Bảng phân vùng trong SDK: `env` 32 KB, `idblock` 512 KB, `uboot` 256 KB, `bo
 - Địa chỉ MAC của `eth0` được ghi vào `/data/ethaddr.txt` để giữ cố định [S].
 - Múi giờ ở `/etc/TZ`, RTC chạy giờ UTC [Đ].
 - Console có FIQ debugger: gõ `fiq` để vào, rồi `ps`, `bt`, `kmsg` hoặc `reset`. Vẫn dùng được khi hệ thống đã treo [Đ].
-- **Phân giải tên miền chưa chắc chắn.** Repo tham khảo ghi binary tĩnh glibc không phân giải được tên miền trên bo. Bản build của dự án phân giải được trong container uClibc ARM, chưa thử trên bo. Nên nhập IP của server.
+- **Phân giải tên miền chưa chắc chắn.** Repo tham khảo ghi binary tĩnh glibc không phân giải được tên miền trên bo. Bản build của dự án phân giải được trong container uClibc ARM, chưa thử trên bo. Nên nhập IP của server. Màn thời tiết phải tra tên miền của Open-Meteo, nên phụ thuộc việc này.
 
 ## Relay và RS485
 

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html và ba-man.html (cần Chrome và mạng để tải font icon). Dùng:
+# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html và thoi-tiet.html (cần Chrome và mạng để tải font icon). Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
 set -u
@@ -13,6 +13,7 @@ one() {
     case "$2" in m=*) page=thiet-lap-cho.html ;; esac
     case "$1" in anh/3[1-9]*|anh/4*|nen/nl-*) page=nhac-loi.html ;; esac
     case "$1" in anh/4[3-9]*|nen/doi*) page=ba-man.html ;; esac
+    case "$1" in anh/4[7-9]*|anh/5*) page=thoi-tiet.html ;; esac
     case "$1" in nen/thuyen) size=90,90 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; esac
     out="$p.png"
     "$CHROME" --headless=new --user-data-dir="$p" --hide-scrollbars --force-device-scale-factor=1 --window-size=$size --default-background-color=00000000 \
@@ -75,6 +76,13 @@ anh/43-ung-dung p=0
 anh/44-ghim p=2
 anh/45-chon-ghim p=2&pick
 anh/46-dang-vuot x=380
+anh/47-thoi-tiet-ngay n=hcm&h=9
+anh/48-thoi-tiet-sap-mua n=hcm&h=33
+anh/49-thoi-tiet-dem n=hn&h=19
+anh/50-thoi-tiet-keo-gio n=hn&h=9&k=8
+anh/51-chon-noi noi
+anh/52-thoi-tiet-chua-co chua
+anh/53-thoi-tiet-dang-mua n=hue&h=39
 anh/do-chinh canh=dusk&tatwake&do
 anh/do-nhac man=music&do
 anh/do-cai-dat man=set&do

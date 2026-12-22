@@ -17,7 +17,7 @@ add_subdirectory(third_party/opus EXCLUDE_FROM_ALL)
 target_compile_options(opus PRIVATE -w)
 find_package(Threads REQUIRED)
 
-set(CORE_SRC src/net/tcp.c src/net/http.c src/net/ws.c src/audio/mic.c src/audio/speaker.c
+set(CORE_SRC src/net/tcp.c src/net/http.c src/net/ws.c src/net/weather.c src/audio/mic.c src/audio/speaker.c
   src/voice/protocol.c src/voice/device.c src/voice/model.c src/voice/session.c src/platform/storage.c)
 set(WARN -Wall -Wextra -Wno-format-truncation -Wno-missing-field-initializers)
 set_source_files_properties(${CORE_SRC} PROPERTIES COMPILE_OPTIONS "${WARN}")
@@ -58,7 +58,7 @@ if(PLATFORM STREQUAL "test")
   add_executable(test_wake_word tests/test_wake_word.c)
   target_link_libraries(test_wake_word PRIVATE wake_word)
   target_compile_definitions(core PRIVATE WAKE_QUIET_S=1)
-  foreach(t protocol session)
+  foreach(t protocol session weather)
     add_executable(test_${t} tests/test_${t}.c)
     target_link_libraries(test_${t} PRIVATE core)
   endforeach()

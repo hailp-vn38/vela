@@ -91,6 +91,7 @@ static void draw_left(lv_event_t *e)
 static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_enabled()); pins_update(); }
 static void rest(lv_event_t *e) { (void)e; screensaver_show(); }
 static void open_music(lv_event_t *e) { (void)e; screen_open(&screen_music); }
+static void open_weather(lv_event_t *e) { (void)e; weather_open(); }
 static void go_home(lv_event_t *e) { (void)e; home_show(PAGE_HOME); }
 static void pause_music(lv_event_t *e) { (void)e; demo_music(MUSIC_PAUSE, 0); }
 static void next_music(lv_event_t *e) { (void)e; demo_music(MUSIC_NEXT, 0); }
@@ -166,7 +167,7 @@ static void music_tile(int k)
 
 static void info_tile(pin_t p, int k)
 {
-    lv_obj_t *o = tile(k, 2, 1, PIN[p].color, DARK, p == NEWS ? NULL : go_home, 0);
+    lv_obj_t *o = tile(k, 2, 1, PIN[p].color, DARK, p == NEWS ? NULL : p == WEATHER ? open_weather : go_home, 0);
     square(o, PIN[p].icon, PIN[p].name);
     line[p] = text_line(o, 28, 57);
     lv_obj_set_x(line[p], 92);
