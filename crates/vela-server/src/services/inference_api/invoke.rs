@@ -4,12 +4,11 @@ use super::{
     Caller, InferenceApi, InferenceError,
     catalog::ApiModel,
     stream::{InferenceStream, UsageRecorder},
-    watchdog::Watchdog,
 };
 use crate::{
     providers::{
         gateway_model::{gateway_model_config, gateway_model_snapshot},
-        llm::{LlmError, LlmRequest, UsageSource},
+        llm::{LlmError, LlmRequest, UsageSource, watchdog::Watchdog},
     },
     services::provider::runtime::RuntimeError,
 };

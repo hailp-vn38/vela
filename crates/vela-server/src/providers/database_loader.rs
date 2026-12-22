@@ -520,10 +520,10 @@ fn materialize_one_from_source(
             };
             loaded.runtimes.llm.insert(
                 row.key.clone(),
-                Arc::new(LlmRuntime::new_with_admission(
+                Arc::new(LlmRuntime::new_with_limits(
                     Arc::clone(&provider),
                     quota.unwrap_or_else(|| CapacityPlan::new(config).admission(CapacityKind::Llm)),
-                    timeout,
+                    orchestrator::RequestLimits::uniform(timeout),
                 )),
             );
             loaded.providers.llm.insert(row.key.clone(), provider);

@@ -13,17 +13,7 @@ pub async fn gateway_model_entries(
     database: &crate::database::Database,
     orch_cfg: &OrchestratorSectionConfig,
 ) -> Vec<ResolvedLlmProvider> {
-    let Ok(models) = GatewayModels::new(Some(database.pool().clone()))
-        .list()
-        .await
-    else {
-        return Vec::new();
-    };
-    models
-        .iter()
-        .filter(|model| model.settings.enabled)
-        .map(|model| gateway_model_entry(model, orch_cfg))
-        .collect()
+    entries_where_enabled(database, orch_cfg, true).await
 }
 
 /// The entries of the disabled rows of `llm_gateway_models`. Routing never sees them; the web lists
@@ -32,15 +22,34 @@ pub async fn disabled_gateway_entries(
     database: &crate::database::Database,
     orch_cfg: &OrchestratorSectionConfig,
 ) -> Vec<ResolvedLlmProvider> {
-    let Ok(models) = GatewayModels::new(Some(database.pool().clone()))
+    entries_where_enabled(database, orch_cfg, false).await
+}
+
+/// The entries of the rows whose switch is `enabled`. A failed read logs and yields none.
+async fn entries_where_enabled(
+    database: &crate::database::Database,
+    orch_cfg: &OrchestratorSectionConfig,
+    enabled: bool,
+) -> Vec<ResolvedLlmProvider> {
+    let models = match GatewayModels::new(Some(database.pool().clone()))
         .list()
         .await
-    else {
-        return Vec::new();
+    {
+        Ok(models) => models,
+        Err(error) => {
+            tracing::warn!(
+                subsystem = "agent_settings",
+                event = "gateway_models_read_failed",
+                enabled,
+                error = %error,
+                "could not read the LLM Gateway models"
+            );
+            return Vec::new();
+        }
     };
     models
         .iter()
-        .filter(|model| !model.settings.enabled)
+        .filter(|model| model.settings.enabled == enabled)
         .map(|model| gateway_model_entry(model, orch_cfg))
         .collect()
 }

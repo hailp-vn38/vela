@@ -170,9 +170,9 @@ pub fn validate_agent_overrides_with_skills(
     Ok(())
 }
 
-/// Validates a settings mutation against `current`. Provider refs carried over unchanged whose
-/// provider has left the catalog (deleted or disabled) are skipped: runtime resolution already
-/// falls back past them, so they must not block unrelated saves. New refs are checked as usual.
+/// Validates a settings mutation against `current`. Provider refs carried over unchanged are not
+/// checked again, whatever their provider's state: runtime resolution already falls back past a
+/// ref it cannot use, so it must not block unrelated saves. New refs are checked as usual.
 pub fn validate_settings_change(
     current: &PersistedBackgroundSettings,
     orchestrator_provider: &str,
@@ -186,7 +186,7 @@ pub fn validate_settings_change(
     // validated, against the routing catalog.
     let is_unchanged = |next: &str, previous: Option<&str>| previous == Some(next);
     let global_ref = |next: &str, previous: &str| {
-        if is_unchanged(next, Some(previous)) {
+        if next == previous {
             DEFAULT_ORCHESTRATOR_PROVIDER_REF.to_owned()
         } else {
             next.to_owned()

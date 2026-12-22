@@ -16,7 +16,14 @@ use crate::{
 pub(super) async fn gateway_catalog(
     database: &Database,
 ) -> Result<(Vec<(ProviderRef, bool)>, HashSet<String>), ()> {
-    let catalog = database.gateway_health_catalog().await.map_err(|_| ())?;
+    let catalog = database.gateway_health_catalog().await.map_err(|error| {
+        tracing::warn!(
+            subsystem = "provider_health",
+            event = "gateway_catalog_read_failed",
+            error = %error,
+            "could not read the LLM Gateway models for Provider Health"
+        );
+    })?;
     let providers = catalog
         .rows
         .into_iter()

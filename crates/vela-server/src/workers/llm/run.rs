@@ -10,7 +10,10 @@ use tokio_util::sync::CancellationToken;
 
 use super::{LlmFailureReason, LlmRuntimeEvent};
 use crate::{
-    providers::{LlmError, LlmEvent, LlmProvider, llm::LlmRequest},
+    providers::{
+        LlmError, LlmEvent, LlmProvider,
+        llm::{LlmRequest, watchdog::Watchdog},
+    },
     workers::WorkerIdentity,
 };
 
@@ -68,28 +71,23 @@ fn failed(
 
 /// Records a text or tool call as progress: `idle` counts from it, and the first one fixes the
 /// time to first token.
-fn note_progress(
-    last_progress_at: &mut Option<Instant>,
-    ttft_ms: &mut Option<u64>,
-    started_at: Instant,
-) {
-    *last_progress_at = Some(Instant::now());
+fn note_progress(watchdog: &mut Watchdog, ttft_ms: &mut Option<u64>) {
+    watchdog.record_event();
     if ttft_ms.is_none() {
-        *ttft_ms = Some(started_at.elapsed().as_millis() as u64);
+        *ttft_ms = Some(watchdog.started_at().elapsed().as_millis() as u64);
     }
 }
 
 /// Hands a progress event to the session. The session holds events back while its speech output
 /// is full, so the send can wait for as long as the session does not read. The wait is bounded by
-/// `max_total_at` and is not upstream silence, so `idle` does not apply to it.
+/// `max_total` and is not upstream silence, so `idle` does not apply to it.
 async fn hand_over(
     route: &mpsc::Sender<LlmRuntimeEvent>,
     event: LlmRuntimeEvent,
     identity: &WorkerIdentity,
-    started_at: Instant,
-    max_total_at: Instant,
+    watchdog: &Watchdog,
 ) -> Result<(), LlmRuntimeEvent> {
-    match tokio::time::timeout_at(max_total_at, route.send(event)).await {
+    match tokio::time::timeout_at(watchdog.max_total_at(), route.send(event)).await {
         Ok(Ok(())) => Ok(()),
         Ok(Err(_session_gone)) => Err(LlmRuntimeEvent::Cancelled {
             identity: identity.clone(),
@@ -98,7 +96,7 @@ async fn hand_over(
             identity,
             LlmFailureReason::TimedOut,
             Phase::Stream,
-            started_at,
+            watchdog.started_at(),
         )),
     }
 }
@@ -114,12 +112,11 @@ pub(super) async fn run_operation(
     route: mpsc::Sender<LlmRuntimeEvent>,
     limits: RequestLimits,
 ) -> LlmRuntimeEvent {
-    let started_at = Instant::now();
-    let first_byte_at = started_at + limits.first_byte;
-    let max_total_at = started_at + limits.max_total;
+    let mut watchdog = Watchdog::start(limits);
+    let started_at = watchdog.started_at();
     let opened = tokio::select! {
         _ = cancellation.cancelled() => return LlmRuntimeEvent::Cancelled { identity },
-        opened = tokio::time::timeout_at(first_byte_at.min(max_total_at), provider.stream(request)) => opened,
+        opened = tokio::time::timeout_at(watchdog.deadline(), provider.stream(request)) => opened,
     };
     let mut stream = match opened {
         Err(_elapsed) => {
@@ -142,17 +139,12 @@ pub(super) async fn run_operation(
     };
     let mut ttft_ms: Option<u64> = None;
     let mut tool_calls: u64 = 0;
-    // The time of the latest text or tool call; `None` until the first one.
-    let mut last_progress_at: Option<Instant> = None;
     loop {
         // Before any progress the next event is due by `first_byte`, then by `idle` after each
         // progress. Nothing is due past `max_total`.
-        let due = last_progress_at
-            .map_or(first_byte_at, |at| at + limits.idle)
-            .min(max_total_at);
         let item = tokio::select! {
             _ = cancellation.cancelled() => return LlmRuntimeEvent::Cancelled { identity },
-            item = tokio::time::timeout_at(due, stream.next()) => item,
+            item = tokio::time::timeout_at(watchdog.deadline(), stream.next()) => item,
         };
         let Ok(item) = item else {
             return failed(
@@ -169,25 +161,21 @@ pub(super) async fn run_operation(
                     identity: identity.clone(),
                     text,
                 };
-                if let Err(terminal) =
-                    hand_over(&route, event, &identity, started_at, max_total_at).await
-                {
+                if let Err(terminal) = hand_over(&route, event, &identity, &watchdog).await {
                     return terminal;
                 }
-                note_progress(&mut last_progress_at, &mut ttft_ms, started_at);
+                note_progress(&mut watchdog, &mut ttft_ms);
             }
             Some(Ok(LlmEvent::ToolCall(call))) => {
                 let event = LlmRuntimeEvent::ToolCall {
                     identity: identity.clone(),
                     call,
                 };
-                if let Err(terminal) =
-                    hand_over(&route, event, &identity, started_at, max_total_at).await
-                {
+                if let Err(terminal) = hand_over(&route, event, &identity, &watchdog).await {
                     return terminal;
                 }
                 tool_calls = tool_calls.saturating_add(1);
-                note_progress(&mut last_progress_at, &mut ttft_ms, started_at);
+                note_progress(&mut watchdog, &mut ttft_ms);
             }
             Some(Ok(LlmEvent::Finished)) => {
                 let duration_ms = started_at.elapsed().as_millis() as u64;

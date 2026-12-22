@@ -8,7 +8,6 @@ pub(crate) mod invoke;
 pub(crate) mod keys;
 pub(crate) mod stream;
 pub(crate) mod usage;
-mod watchdog;
 
 use crate::database::Database;
 use crate::providers::llm::LlmError;

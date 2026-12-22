@@ -8,6 +8,7 @@ pub(crate) mod opencode_free;
 #[cfg(feature = "qualification-providers")]
 pub mod qualification;
 pub(crate) mod timeout;
+pub(crate) mod watchdog;
 
 pub use llm_types::{
     ChatMessage, GenerationOverrides, LLM_CAPABILITY_TAGS, LlmCapabilityTag, LlmDiagnosticMedia,

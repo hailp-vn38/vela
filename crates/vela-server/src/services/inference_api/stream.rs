@@ -2,9 +2,9 @@
 //! until it ends (C1), cuts the call when the row's Request Limits pass (ADR 0132), and records the
 //! call's usage exactly once, whether it succeeded, failed or was dropped (C2).
 
-use super::{usage::InferenceUsageLedger, watchdog::Watchdog};
+use super::usage::InferenceUsageLedger;
 use crate::{
-    providers::llm::{LlmError, LlmEvent, LlmEventStream, TokenUsage},
+    providers::llm::{LlmError, LlmEvent, LlmEventStream, TokenUsage, watchdog::Watchdog},
     services::{llm_usage::UsageOutcome, provider::runtime::ResourceLease},
     workers::ProviderCapacityPermit,
 };

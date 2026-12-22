@@ -230,19 +230,11 @@ impl LlmRuntime {
         assert!(capacity > 0);
         assert!(voice_reserved_capacity > 0 && voice_reserved_capacity <= capacity);
         assert!(!timeout.is_zero());
-        Self::new_with_admission(
+        Self::new_with_limits(
             provider,
             ProviderRuntimeAdmission::new(capacity, voice_reserved_capacity),
-            timeout,
+            RequestLimits::uniform(timeout),
         )
-    }
-
-    pub(crate) fn new_with_admission(
-        provider: Arc<dyn LlmProvider>,
-        admission: ProviderRuntimeAdmission,
-        timeout: Duration,
-    ) -> Self {
-        Self::new_with_limits(provider, admission, RequestLimits::uniform(timeout))
     }
 
     /// Builds a runtime whose operations run under their own Request Limits.
