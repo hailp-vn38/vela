@@ -4,7 +4,7 @@ Flow thu thập tin RSS, dịch tiêu đề và mở chi tiết bài trong admin
 
 ## Boundary
 
-- **Vào:** vòng lịch `run_schedule` đến giờ `refresh_times` (theo `timezone`), Admin bấm **Làm mới ngay** (`POST /api/admin/news/refresh`), hoặc Admin mở một bài (`GET /api/admin/news/articles/{id}`).
+- **Vào:** vòng lịch `run_schedule` đến giờ `refresh_times` (theo `timezone`), Admin bấm **Làm mới ngay** (`POST /api/admin/news/refresh`), Admin mở một bài (`GET /api/admin/news/articles/{id}`), hoặc thiết bị lấy tin chọn sẵn và ảnh (`GET /voice/news`, `/voice/news/photos/{id}`, [ADR 0176](../adr/0176-news-for-devices.md)).
 - **Ra:** bài mới trong `news.sqlite`, tiêu đề đã dịch, Markdown chi tiết (cache 7 ngày), một dòng `runs` cho mỗi lượt.
 - **Không gồm:** ghi vào wiki, đẩy thông báo cho thiết bị, chạy phân tán.
 
@@ -42,4 +42,5 @@ flowchart TD
 - `crates/news/tests/prefetch.rs`: tải sẵn, trạng thái, số lần thử, tóm tắt.
 - `crates/news/tests/`: thu thập, lịch, chi tiết bài, chặn địa chỉ.
 - `crates/vela-server/src/app/admin/news/tests.rs`: auth, danh sách/lọc, chi tiết/404, refresh, CRUD, scheduler dừng khi tắt.
+- `crates/vela-server/src/app/transport/news_tests.rs`: thiết bị lấy tin, thiết bị lạ bị từ chối.
 - `crates/vela-server/src/services/news/*_tests.rs`: browser role News và adapter LLM.

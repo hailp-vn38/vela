@@ -5,13 +5,14 @@ use quick_xml::{
     Reader,
     events::{BytesStart, Event},
 };
-use reqwest::{Client, StatusCode, redirect::Policy};
+use reqwest::{Client, Response, StatusCode, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::{NewsError, address};
 
 const MAX_REDIRECTS: usize = 10;
+const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -48,6 +49,36 @@ impl FeedClient {
     }
 
     pub(crate) async fn fetch(&self, raw_url: &str) -> Result<Vec<FeedItem>, NewsError> {
+        let (response, url) = self.get(raw_url).await?;
+        let body = response
+            .text()
+            .await
+            .map_err(|_| NewsError::Feed("response body could not be read".into()))?;
+        let mut items = parse(&body, &url)?;
+        for item in &mut items {
+            item.url = address::checked_http_url(&item.url, self.allow_private_hosts).await?;
+        }
+        Ok(items)
+    }
+
+    pub(crate) async fn fetch_bytes(&self, raw_url: &str) -> Result<Vec<u8>, NewsError> {
+        let (mut response, _) = self.get(raw_url).await?;
+        let mut body = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| NewsError::Feed("response body could not be read".into()))?
+        {
+            if body.len() + chunk.len() > MAX_IMAGE_BYTES {
+                return Err(NewsError::Feed("image is too large".into()));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(body)
+    }
+
+    /// Follows redirects, checking every address on the way.
+    async fn get(&self, raw_url: &str) -> Result<(Response, Url), NewsError> {
         let validated = address::checked_http_url(raw_url, self.allow_private_hosts).await?;
         let mut url = Url::parse(&validated).map_err(|_| NewsError::InvalidUrl)?;
 
@@ -78,15 +109,7 @@ impl FeedClient {
             if !response.status().is_success() {
                 return Err(NewsError::FeedStatus(response.status().as_u16()));
             }
-            let body = response
-                .text()
-                .await
-                .map_err(|_| NewsError::Feed("response body could not be read".into()))?;
-            let mut items = parse(&body, &url)?;
-            for item in &mut items {
-                item.url = address::checked_http_url(&item.url, self.allow_private_hosts).await?;
-            }
-            return Ok(items);
+            return Ok((response, url));
         }
         Err(NewsError::Feed("too many redirects".into()))
     }

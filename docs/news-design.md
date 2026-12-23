@@ -1,6 +1,6 @@
 # Thiết kế News — tổng hợp tin tức
 
-Quyết định: [ADR 0168](adr/0168-news-crate-and-on-demand-article-detail.md), [ADR 0175](adr/0175-news-content-fetched-ahead.md). Tracker: [`.scratch/news/`](../.scratch/news/spec.md).
+Quyết định: [ADR 0168](adr/0168-news-crate-and-on-demand-article-detail.md), [ADR 0175](adr/0175-news-content-fetched-ahead.md), [ADR 0176](adr/0176-news-for-devices.md). Tracker: [`.scratch/news/`](../.scratch/news/spec.md).
 
 ## 1. Mục tiêu v1
 
@@ -29,6 +29,8 @@ tokio::spawn(news.clone().run_schedule(cancel));   // chạy đến khi bị h�
 news.articles(&ArticleQuery { topic, source, q, page }) -> ArticlePage
 news.article(id).await -> ArticleDetail       // chi tiết theo ngôn ngữ đích, cache 7 ngày
 news.article_without_translating(id).await     // như trên nhưng không chờ dịch
+news.headlines() -> Headlines                  // tin chọn sẵn cho thiết bị, theo chủ đề
+news.article_photo(id).await                   // ảnh 720×316, byte lam-lục-đỏ; None khi không dùng được
 news.refresh()                                 // trả về ngay; đang chạy thì gộp vào lượt đó
 news.latest_run() -> Option<RunSummary>
 news.sources() -> Sources<'_>                  // list / add / update / remove / test_feed(url)
@@ -211,7 +213,7 @@ Các nguồn tiếng Việt để `translate = auto` (không dịch khi ngôn ng
 
 ## 8. REST (vela-server)
 
-Mọi route nằm dưới `/api/admin/` và cần đăng nhập admin như các route admin khác.
+Route cho trang quản trị nằm dưới `/api/admin/` và cần đăng nhập admin như các route admin khác. Hai route cho thiết bị ở [mục 8.1](#81-cho-thiết-bị).
 
 | Method | Đường dẫn | Ý nghĩa |
 | --- | --- | --- |
@@ -225,13 +227,24 @@ Mọi route nằm dưới `/api/admin/` và cần đăng nhập admin như các 
 | GET/PUT | `/api/admin/news/settings` | Giờ làm mới, múi giờ, ngôn ngữ đích, bật/tắt LLM, provider LLM, số ngày giữ bài |
 | GET | `/api/admin/news/llm-providers` | Các LLM chat trong config và bảng `providers` của database, theo catalog đã nạp vào model gateway (`key` là provider ref, `name`, `model`, `is_default`) |
 
-Các route News đều yêu cầu Admin Web Token. CRUD nguồn, chủ đề và settings là ngoại lệ có chủ đích với `If-Match`/`admin_audit_events`: chúng ghi vào `news.sqlite` riêng, không thể commit cùng transaction với control-plane DB; dữ liệu này không chứa credential hay quyền truy cập. Khi có nhiều client sửa đồng thời, lần ghi sau cùng thắng. Dữ liệu News không nằm trong backup của control plane; xem ADR 0168.
+Các route News dưới `/api/admin/` đều yêu cầu Admin Web Token. CRUD nguồn, chủ đề và settings là ngoại lệ có chủ đích với `If-Match`/`admin_audit_events`: chúng ghi vào `news.sqlite` riêng, không thể commit cùng transaction với control-plane DB; dữ liệu này không chứa credential hay quyền truy cập. Khi có nhiều client sửa đồng thời, lần ghi sau cùng thắng. Dữ liệu News không nằm trong backup của control plane; xem ADR 0168.
 
 `POST /refresh` trả `503 news_scheduler_unavailable` nếu background scheduler chưa chạy hoặc server đang dừng. Nếu được nhận, body có `run_id` của lượt hiện hành hoặc `null` cho lượt đang được khởi động.
 
 Admin Web poll mỗi giây tối đa 10 phút. Nếu lượt vẫn chạy, UI mở lại nút và báo trạng thái; bấm lại sẽ theo dõi tiếp lượt hiện hành, còn collection vẫn tiếp tục trên server.
 
 Route chi tiết bài cần timeout phía server lớn hơn 90 giây nếu router có timeout chung ngắn hơn.
+
+### 8.1 Cho thiết bị
+
+Header `Device-Id` của thiết bị đã đăng ký và đang bật, không cần token ([ADR 0176](adr/0176-news-for-devices.md)).
+
+| Method | Đường dẫn | Ý nghĩa |
+| --- | --- | --- |
+| GET | `/voice/news` | `{fetched_at, topics: [{slug, name, items: [{id, title, summary, source, published_at, discovered_at, has_image}]}]}`; giờ là giây Unix |
+| GET | `/voice/news/photos/{id}` | 720×316×3 byte lam, lục, đỏ |
+
+Lỗi trả `{"error": {"code": ...}}`: 400 `invalid_device_identity`, 403 `device_not_admitted`, 404 `not_found` hoặc `no_photo`, 502 `news_upstream_failed`, 503.
 
 ## 9. Page admin web
 

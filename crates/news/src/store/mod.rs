@@ -1,5 +1,8 @@
 mod defaults;
 mod detail;
+mod headlines;
+
+pub use headlines::{Headline, HeadlineTopic, Headlines};
 
 use std::{path::Path, sync::Mutex, time::Duration};
 
@@ -439,7 +442,7 @@ impl Store {
             params![query.topic, query.source, q, target_language],
             |row| row.get(0),
         )?;
-        let mut statement = connection.prepare(
+        let mut statement = connection.prepare(&format!(
             "SELECT a.id, a.source_id, s.name, t.slug, a.url_canon, a.title,
                     CASE WHEN a.title_translated_lang = ?4 THEN COALESCE(a.title_translated, a.title)
                          ELSE a.title END,
@@ -453,9 +456,9 @@ impl Store {
                AND (?2 IS NULL OR s.id = ?2)
                AND (?3 IS NULL OR a.title LIKE '%' || ?3 || '%'
                     OR (a.title_translated_lang = ?4 AND a.title_translated LIKE '%' || ?3 || '%'))
-             ORDER BY COALESCE(a.published_at, '') DESC, a.discovered_at DESC, a.id DESC
-             LIMIT ?5 OFFSET ?6",
-        )?;
+             ORDER BY {NEWEST_FIRST}
+             LIMIT ?5 OFFSET ?6"
+        ))?;
         let rows = statement.query_map(
             params![
                 query.topic,
@@ -757,6 +760,12 @@ fn topic_by_id(connection: &Connection, id: i64) -> Result<NewsTopic, NewsError>
         .optional()?
         .ok_or_else(|| NewsError::NotFound(format!("topic {id}")))
 }
+
+/// When an article came out, in Unix seconds: feeds mix time zones, and some give no time at all.
+const PUBLISHED_AT: &str =
+    "MIN(COALESCE(unixepoch(a.published_at), a.discovered_at), a.discovered_at)";
+const NEWEST_FIRST: &str =
+    "MIN(COALESCE(unixepoch(a.published_at), a.discovered_at), a.discovered_at) DESC, a.id DESC";
 
 const SELECT_SOURCES: &str = "
 SELECT id, name, rss_url, topic_id, language, enabled, translate,

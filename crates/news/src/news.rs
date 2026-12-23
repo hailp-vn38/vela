@@ -16,8 +16,8 @@ use crate::{
     clock::{Clock, SystemClock},
     collect,
     feed::FeedClient,
-    schedule,
-    store::{RunStats, RunSummary, Store},
+    image, schedule,
+    store::{Headlines, RunStats, RunSummary, Store},
 };
 
 #[derive(Clone)]
@@ -138,6 +138,25 @@ impl News {
     pub fn articles(&self, query: &ArticleQuery) -> Result<ArticlePage, NewsError> {
         let settings = self.settings()?;
         self.inner.store.articles(query, &settings.target_language)
+    }
+
+    /// The newest articles of each topic, short enough for a Device screen.
+    pub fn headlines(&self) -> Result<Headlines, NewsError> {
+        self.inner
+            .store
+            .headlines(&self.settings()?.target_language)
+    }
+
+    /// The article's photo as [`crate::PHOTO_WIDTH`] × [`crate::PHOTO_HEIGHT`] pixels of blue,
+    /// green, red bytes. `None` when the article has no photo wide enough.
+    pub async fn article_photo(&self, id: i64) -> Result<Option<Vec<u8>>, NewsError> {
+        let Some(url) = self.inner.store.image_url(id)? else {
+            return Ok(None);
+        };
+        let bytes = self.inner.feed_client.fetch_bytes(&url).await?;
+        tokio::task::spawn_blocking(move || image::crop(bytes))
+            .await
+            .map_err(|_| NewsError::Feed("image could not be decoded".into()))?
     }
 
     pub fn latest_run(&self) -> Result<Option<RunSummary>, NewsError> {

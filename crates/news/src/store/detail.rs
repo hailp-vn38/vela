@@ -2,7 +2,7 @@
 
 use rusqlite::params;
 
-use super::Store;
+use super::{NEWEST_FIRST, Store};
 use crate::NewsError;
 
 const MAX_FETCH_ATTEMPTS: i64 = 3;
@@ -68,14 +68,14 @@ impl Store {
     /// Articles to fetch ahead of reading, newest first.
     pub(crate) fn pending_details(&self, discovered_since: i64) -> Result<Vec<i64>, NewsError> {
         let connection = self.connection.lock().expect("news database lock poisoned");
-        let mut statement = connection.prepare(
+        let mut statement = connection.prepare(&format!(
             "SELECT a.id FROM articles a
              JOIN sources s ON s.id = a.source_id
              WHERE s.enabled = 1 AND s.fetch_detail = 1 AND a.discovered_at >= ?1
                AND (a.detail_status = 'pending'
                     OR (a.detail_status = 'failed' AND a.detail_attempts < ?2))
-             ORDER BY COALESCE(a.published_at, '') DESC, a.discovered_at DESC, a.id DESC",
-        )?;
+             ORDER BY {NEWEST_FIRST}"
+        ))?;
         let rows = statement.query_map([discovered_since, MAX_FETCH_ATTEMPTS], |row| row.get(0))?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
@@ -83,7 +83,7 @@ impl Store {
     /// Fully fetched articles in another language without a summary in `target_language`.
     pub(crate) fn pending_summaries(&self, target_language: &str) -> Result<Vec<i64>, NewsError> {
         let connection = self.connection.lock().expect("news database lock poisoned");
-        let mut statement = connection.prepare(
+        let mut statement = connection.prepare(&format!(
             "SELECT a.id FROM articles a
              JOIN sources s ON s.id = a.source_id
              JOIN article_details d ON d.article_id = a.id
@@ -91,8 +91,8 @@ impl Store {
                AND lower(s.language) != lower(?1)
                AND a.detail_status = 'ready'
                AND (a.ai_summary IS NULL OR COALESCE(a.ai_summary_lang, '') != ?1)
-             ORDER BY COALESCE(a.published_at, '') DESC, a.discovered_at DESC, a.id DESC",
-        )?;
+             ORDER BY {NEWEST_FIRST}"
+        ))?;
         let rows = statement.query_map([target_language], |row| row.get(0))?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
