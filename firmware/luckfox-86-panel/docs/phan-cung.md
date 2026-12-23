@@ -83,7 +83,7 @@ Nút RECOVERY và RESET nằm trên bo mạch, phải mở vỏ mới bấm đư
 - **Loa:** `LINEOUT` của codec → ampli LM4890 → cổng J2. Chân tắt của ampli được kéo cứng lên 3,3 V, nên **không có GPIO tắt tiếng**: ampli luôn chạy, có thể nghe tiếng xì nhỏ khi im lặng [S; phần tiếng xì là ?].
 - **Micro:** một micro MEMS vào `MIC0`, tức kênh trái, nuôi bằng `MICBIAS` của codec. `MIC1` không nối [S].
 - Wiki gọi cổng MX1.25 là cổng mở rộng micro. Sơ đồ cho thấy đó là đầu ra loa. **Không cắm micro vào J2.**
-- Không có tín hiệu loa đưa ngược về kênh thu thứ hai [S], nên khử tiếng vọng phải lấy tham chiếu bằng phần mềm.
+- Mạch không đưa tín hiệu loa ngược về kênh thu thứ hai, nhưng I2S của SoC có loopback số (`I2STDM Digital Loopback Mode`) làm được việc này [S]. Chưa thử trên bo, xem [am-thanh-song-cong.md](am-thanh-song-cong.md).
 
 ### ALSA
 

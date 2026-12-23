@@ -166,7 +166,7 @@ Phản hồi MCP phải cấp phát theo độ dài, vì bộ đệm trong `send
 ## 5. Những chỗ dễ sai
 
 1. **Nghỉ màn phải hoãn.** Đang thoại thì `talk.c` chặn màn chờ, và lúc phiên đóng lại gọi `screensaver_hide()`. Tool chỉ đặt cờ; `device_panel.c` gọi `screensaver_show()` sau khi phiên đã về `VOICE_IDLE` và `talk.c` đã xử lý xong.
-2. **Đừng đặt kiểu trả kết quả là "không đọc" cho panel.** Khi đó server không gửi `tts:start`, và panel đứng ở "Đang nghĩ" tới khi có câu mới hoặc hết 90 giây. "Đọc nguyên kết quả" cũng bị như vậy khi tool lỗi. Giữ mặc định: LLM diễn đạt rồi đọc.
+2. **Đừng đặt kiểu trả kết quả là "không đọc" cho panel.** Khi đó server không gửi `tts:start`, và panel đứng ở "Đang nghĩ" tới khi có câu mới hoặc hết 60 giây. "Đọc nguyên kết quả" cũng bị như vậy khi tool lỗi. Giữ mặc định: LLM diễn đạt rồi đọc.
 3. **Một tool sai làm mất tất cả.** Trùng tên hoặc thiếu `inputSchema` thì server bỏ cả danh sách. Test phải kiểm toàn bộ bảng.
 4. **Kiểm tham số ở firmware.** LLM có thể truyền sai kiểu hoặc ngoài khoảng dù schema đã ghi. Tên hẹn giờ cắt đúng ranh giới UTF-8 cho vừa 64 byte, bằng `utf8_append`.
 5. **Tắt từ đánh thức** có tác dụng sau khi phiên kết thúc. Lời đáp phải nói rõ cách gọi lại là chạm nút micro.

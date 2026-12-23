@@ -45,6 +45,7 @@ tests/run.sh                                      # test lõi thoại với serv
 | [docs/huong-dan-su-dung.md](docs/huong-dan-su-dung.md) | cho người dùng: mọi tính năng, cách dùng, câu nói mẫu |
 | [docs/phan-cung.md](docs/phan-cung.md) | thông số, bảng chân, đầu nối, nguồn, âm thanh, mạng, cảnh báo |
 | [docs/kien-truc.md](docs/kien-truc.md) | các luồng, phiên thoại, âm thanh, hiển thị, dữ liệu lưu trên bo |
+| [docs/am-thanh-song-cong.md](docs/am-thanh-song-cong.md) | thiết kế (chưa làm): thu và phát cùng lúc, khử vọng, đánh thức khi có nhạc |
 | [docs/giao-dien.md](docs/giao-dien.md) | giao diện đã chốt: ảnh các màn, kích thước, màu, Orb, phần nào đã triển khai |
 | [docs/tool-thiet-bi.md](docs/tool-thiet-bi.md) | tool để trợ lý điều khiển panel bằng giọng nói: danh sách, luồng gọi, chỗ dễ sai |
 | [docs/phat-trien.md](docs/phat-trien.md) | môi trường, vòng lặp làm việc, biến môi trường, thêm màn, chụp màn hình bo |
@@ -64,7 +65,7 @@ Giao thức: [websocket-protocol-v1](../../docs/reference/websocket-protocol-v1.
 
 - Chỉ `ws://` và `http://`, chưa có TLS: dùng trong mạng LAN tin cậy.
 - Chưa khử tiếng vọng (AEC), nên micro tắt khi loa đang phát. Muốn ngắt lời thì chạm nút.
-- Phiên tự kết thúc sau 90 giây không ai nói, để micro không mở mãi.
+- Phiên tự kết thúc sau 60 giây không ai nói, để micro không mở mãi.
 - Từ đánh thức chỉ có "Alexa", model luyện bằng tiếng Anh: đọc kiểu Việt ("a lếch xa") thường không nhận. Chỉ nghe lúc rảnh, không ngắt lời được.
 - Đặt lời nhắc bằng giọng nói cần server; đã đặt rồi thì panel tự reo, không cần mạng. Bo phải có giờ đúng: lắp pin CR1220 nếu hay mất điện cùng lúc mất mạng.
 - Chưa tự cập nhật.

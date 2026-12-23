@@ -24,7 +24,7 @@
 #include <unistd.h>
 
 #define NET_TIMEOUT_MS   5000
-#define QUIET_LIMIT_S    90       /* không ai nói gì: tự kết thúc, không để micro mở mãi */
+#define QUIET_LIMIT_S    60       /* không ai nói gì: tự kết thúc, không để micro mở mãi */
 #ifndef WAKE_QUIET_S               /* test đặt ngắn lại */
 #define WAKE_QUIET_S     15       /* được đánh thức mà chưa nghe ra câu nào: nhiều khả năng là nhầm */
 #endif

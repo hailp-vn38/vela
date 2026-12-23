@@ -45,7 +45,7 @@ chạm hoặc "Alexa" ─► POST /voice/ota/ ─► WebSocket ─► hello ─�
 - Địa chỉ WebSocket và token do phản hồi OTA cấp mỗi lần mở phiên. Thiết bị chưa được duyệt nhận mã sáu chữ số thay cho địa chỉ.
 - Hai cách nhận mã, tùy cài đặt trên server: OTA trả thẳng mã, hoặc server mở phiên rồi gửi dòng `stt` "Mã kết nối: …". Gặp mã thì luồng phiên giữ trạng thái `LINK_CODE`, tự hỏi lại mỗi 3 giây tới khi thiết bị được nhận. Màn Server gọi `voice_check(true)` để thử địa chỉ vừa nhập.
 - Trong lúc chờ mã, panel không nghe từ đánh thức.
-- Không ai nói trong 90 giây (`QUIET_LIMIT_S`) thì phiên tự kết thúc. Phiên mở bằng từ đánh thức mà 15 giây chưa có câu nào (`WAKE_QUIET_S`) thì kết thúc, coi như nhận nhầm.
+- Không ai nói trong 60 giây (`QUIET_LIMIT_S`) thì phiên tự kết thúc. Phiên mở bằng từ đánh thức mà 15 giây chưa có câu nào (`WAKE_QUIET_S`) thì kết thúc, coi như nhận nhầm.
 - `poll` chờ đồng thời socket và một pipe đánh thức. Nút chạm, gói micro mới và loa phát xong đều ghi vào pipe này.
 
 Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websocket-protocol-v1.md). Đăng ký thiết bị: [device-enrollment-and-admission](../../../docs/guides/device-enrollment-and-admission.md).
@@ -90,7 +90,7 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
   - `player_ms()`: vị trí trong bài tới mili giây.
   - `player_seek_ms()`: tua tới đúng đầu một câu.
 - `player_hold()`: phiên thoại và chuông báo giữ loa, nhạc im và loa đóng hẳn. Hết người giữ thì phát tiếp.
-- **Đang phát nhạc thì micro tắt**, vì hai chiều phải cùng tần số và chưa có khử vọng. Nút micro tự hiện ra để chạm.
+- **Đang phát nhạc thì micro tắt**, vì hai chiều phải cùng tần số và chưa có khử vọng. Nút micro tự hiện ra để chạm. Thiết kế để vẫn nghe được "Alexa": [am-thanh-song-cong.md](am-thanh-song-cong.md).
 - Nhờ mở nhạc trong phiên thoại thì đọc xong câu trả lời là hết phiên, để nhạc có loa. Có nhạc đang chờ mà không ai nói trong 15 giây thì phiên cũng kết thúc.
 - Giao diện chỉ gặp nhạc ở `src/ui/music_data.c` và `src/ui/library.c`.
 
