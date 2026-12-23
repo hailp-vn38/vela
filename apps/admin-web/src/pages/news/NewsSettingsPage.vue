@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownRight, ArrowLeft, ChevronDown, Clock3, Languages, Plus, Radio, Rss, Tags, Trash2 } from '@lucide/vue'
+import { ArrowDownRight, ArrowLeft, ChevronDown, Clock3, Languages, Plus, Radio, Rss, Tags, Trash2, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
@@ -15,7 +15,6 @@ const activeSourceCount = computed(() => sources.value.filter(source => source.e
 const topicNames = computed(() => new Map(topics.value.map(topic => [topic.id, topic.name])))
 const settings = ref<NewsSettings>({ refresh_times: [], timezone: 'UTC', target_language: 'en', llm_enabled: false, llm_provider: '', retention_days: 90 })
 const llmProviders = ref<NewsLlmProvider[]>([])
-const refreshTimesText = ref('')
 const loading = ref(true)
 const savingSettings = ref(false)
 const error = ref('')
@@ -55,7 +54,6 @@ async function load() {
     topics.value = topicList
     settings.value = currentSettings
     llmProviders.value = providerList
-    refreshTimesText.value = currentSettings.refresh_times.join(', ')
     sourceDraft.topic_id = topicList[0]?.id ?? 0
   } catch (cause) {
     if (!controller.signal.aborted) error.value = String(cause)
@@ -169,7 +167,7 @@ async function saveSettings() {
   error.value = ''
   try {
     const saved = await newsApi.updateSettings({
-      refresh_times: refreshTimesText.value.split(',').map(value => value.trim()).filter(Boolean),
+      refresh_times: [...new Set(settings.value.refresh_times)].filter(Boolean).sort(),
       timezone: settings.value.timezone,
       target_language: settings.value.target_language,
       llm_enabled: settings.value.llm_enabled,
@@ -177,7 +175,6 @@ async function saveSettings() {
       retention_days: settings.value.retention_days,
     })
     settings.value = saved
-    refreshTimesText.value = saved.refresh_times.join(', ')
   } catch (cause) {
     error.value = String(cause)
   } finally {
@@ -332,7 +329,16 @@ onBeforeUnmount(() => controller?.abort())
         <form data-testid="news-settings-form" @submit.prevent="saveSettings">
           <div class="news-policy-fields">
             <p id="news-settings-schedule-hint">{{ t('news.scheduleDescription') }}</p>
-            <label class="news-label">{{ t('news.refreshTimes') }}<input v-model="refreshTimesText" data-testid="news-refresh-times" aria-describedby="news-settings-schedule-hint" :placeholder="t('news.refreshTimesHint')" class="news-field" /></label>
+            <div class="news-label" role="group" aria-labelledby="news-refresh-times-label" aria-describedby="news-settings-schedule-hint">
+              <span id="news-refresh-times-label">{{ t('news.refreshTimes') }}</span>
+              <div class="news-times">
+                <div v-for="(_, index) in settings.refresh_times" :key="index" class="news-time">
+                  <input v-model="settings.refresh_times[index]" type="time" required :data-testid="`news-refresh-time-${index}`" :aria-label="`${t('news.refreshTimes')} ${index + 1}`" class="news-field" />
+                  <button type="button" :data-testid="`news-refresh-time-remove-${index}`" :disabled="settings.refresh_times.length === 1" :aria-label="`${t('news.removeRefreshTime')} ${settings.refresh_times[index]}`" @click="settings.refresh_times.splice(index, 1)"><X :size="15" aria-hidden="true" /></button>
+                </div>
+                <Button type="button" variant="outline" data-testid="news-refresh-time-add" @click="settings.refresh_times.push('')"><Plus :size="15" aria-hidden="true" />{{ t('news.addRefreshTime') }}</Button>
+              </div>
+            </div>
             <label class="news-label">{{ t('news.timezone') }}<input v-model="settings.timezone" data-testid="news-timezone" class="news-field" /></label>
           </div>
           <fieldset class="news-translation">

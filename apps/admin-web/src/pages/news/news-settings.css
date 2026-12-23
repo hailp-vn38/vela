@@ -297,11 +297,45 @@
   text-overflow: ellipsis;
 }
 
+.news-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+}
+
+.news-time {
+  position: relative;
+}
+
+.news-time .news-field {
+  padding-inline-end: 2.25rem;
+}
+
+.news-time button {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: grid;
+  width: 2.25rem;
+  place-items: center;
+  border-radius: 0.4375rem;
+  color: var(--muted-foreground);
+}
+
+.news-time button:hover:not(:disabled) {
+  color: var(--destructive);
+}
+
+.news-time button:disabled {
+  opacity: 0.35;
+}
+
 .news-field::placeholder {
   color: var(--muted-foreground);
 }
 
 .news-field:focus-visible,
+.news-time button:focus-visible,
 .news-source-entry > summary:focus-visible,
 .news-check input:focus-visible {
   outline: 2px solid var(--ring);

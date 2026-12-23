@@ -65,7 +65,13 @@ describe('NewsSettingsPage.vue', () => {
     await flushPromises()
     expect(newsApi.updateTopic).toHaveBeenCalledWith(5, expect.objectContaining({ name: 'World News' }))
 
-    await wrapper.get('[data-testid="news-refresh-times"]').setValue('07:30')
+    await wrapper.get('[data-testid="news-refresh-time-remove-0"]').trigger('click')
+    expect(wrapper.get('[data-testid="news-refresh-time-0"]').element).toHaveProperty('value', '18:00')
+    expect(wrapper.get('[data-testid="news-refresh-time-remove-0"]').attributes('disabled')).toBeDefined()
+    for (const [index, time] of [[1, '07:30'], [2, '18:00']] as const) {
+      await wrapper.get('[data-testid="news-refresh-time-add"]').trigger('click')
+      await wrapper.get(`[data-testid="news-refresh-time-${index}"]`).setValue(time)
+    }
     await wrapper.get('[data-testid="news-timezone"]').setValue('Asia/Ho_Chi_Minh')
     await wrapper.get('[data-testid="news-llm-enabled"]').setValue(false)
     expect(wrapper.get('[data-testid="news-llm-provider"]').text()).toContain('Backup · small')
@@ -76,7 +82,7 @@ describe('NewsSettingsPage.vue', () => {
     await retention.setValue('3')
     await wrapper.get('[data-testid="news-settings-form"]').trigger('submit')
     await flushPromises()
-    expect(newsApi.updateSettings).toHaveBeenCalledWith({ refresh_times: ['07:30'], timezone: 'Asia/Ho_Chi_Minh', target_language: 'vi', llm_enabled: false, llm_provider: 'backup', retention_days: 3 })
+    expect(newsApi.updateSettings).toHaveBeenCalledWith({ refresh_times: ['07:30', '18:00'], timezone: 'Asia/Ho_Chi_Minh', target_language: 'vi', llm_enabled: false, llm_provider: 'backup', retention_days: 3 })
 
     wrapper.unmount()
   })
