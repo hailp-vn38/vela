@@ -26,6 +26,7 @@ void music_search_show(void);                 /* hiện kết quả của player
 void place_open(const screen_t *from);        /* màn chọn nơi; from: màn quay về, NULL = màn chính */
 void weather_open(void);                      /* màn thời tiết; chưa chọn nơi thì mở màn chọn nơi */
 extern const screen_t screen_briefing;
+extern const screen_t screen_news, screen_news_page;           /* chồng báo; một tin, mở bằng news_open() ở news_parts.h */
 void briefing_open(void);                     /* bản tin buổi sáng: mở màn và nhờ server đọc */
 extern const screen_t screen_pick;             /* chọn ghim, xem pins.h */
 extern const screen_t screen_hello, screen_code, screen_done;      /* thiết lập ban đầu, xem setup.h */

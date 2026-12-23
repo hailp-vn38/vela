@@ -6,4 +6,6 @@
 int http_post_json(const url_t *u, const char *headers, const char *body, char *out, size_t cap, int timeout_ms);
 /* GET; kết quả như trên. */
 int http_get(const char *host, int port, const char *path, char *out, size_t cap, int timeout_ms);
+/* GET thân nhị phân: thêm headers như trên, độ dài thân ghi vào len. cap phải chừa chỗ cho phần đầu HTTP */
+int http_get_data(const char *host, int port, const char *path, const char *headers, char *out, size_t cap, size_t *len, int timeout_ms);
 #endif

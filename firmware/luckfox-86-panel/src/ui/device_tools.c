@@ -107,7 +107,7 @@ static char *set_brightness(const cJSON *args)
 /* Các màn trợ lý được mở; id có trong bảng của device_panel.c */
 static const struct { const char *id, *name; } SCREEN[] = {
     { "home", "màn chính" }, { "apps", "màn ứng dụng" }, { "pins", "màn ghim" }, { "weather", "màn thời tiết" }, { "timer", "màn hẹn giờ" },
-    { "calendar", "màn lịch" }, { "reminder", "màn lời nhắc" }, { "music", "màn nhạc" }, { "settings", "màn cài đặt" } };
+    { "calendar", "màn lịch" }, { "reminder", "màn lời nhắc" }, { "music", "màn nhạc" }, { "news", "màn tin tức" }, { "settings", "màn cài đặt" } };
 #define SCREENS (sizeof(SCREEN) / sizeof(*SCREEN))
 
 static void add_screens(cJSON *schema)

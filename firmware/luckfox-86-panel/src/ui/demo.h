@@ -6,7 +6,7 @@
 #include "library.h"
 #include <stdbool.h>
 
-/* what: các từ mua|may|nang, nhac, viec | viec1..viec7 (số lời nhắc), hengio | hengio2 | hengio3, tin, loa | loamat | loakhong (loa Bluetooth, xem speakers.h), cau1..cau9 (diễn ngay câu đó),
+/* what: các từ mua|may|nang, nhac, viec | viec1..viec7 (số lời nhắc), hengio | hengio2 | hengio3, tin | tinx<chủ đề><tin> (mở một tin, vd tinx01) | tinnghe (đang đọc), loa | loamat | loakhong (loa Bluetooth, xem speakers.h), cau1..cau9 (diễn ngay câu đó),
  * reo | reodai (đến giờ nhắc), hetgio, toigio (hết giờ hẹn, đến giờ nhắc sau 3 giây), baothuc (báo thức sau 3 giây), loi1..loi7 (báo lỗi, thứ tự như voice_fault_t), cách nhau bằng dấu phẩy */
 void demo_init(const char *what);
 bool demo_on(void);

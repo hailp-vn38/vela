@@ -28,5 +28,6 @@ HOME=$HOME/pins ./build-test/test_pin_grid
 HOME=$HOME/reminder ./build-test/test_reminder
 HOME=$HOME/briefing ./build-test/test_briefing
 sleep 0.5
+VELA_SERVER=127.0.0.1:$PORT ./build-test/test_news || { cat build-test/mock.log; exit 1; }
 VELA_SERVER=127.0.0.1:$PORT ./build-test/test_session || { cat build-test/mock.log; exit 1; }
 ! grep VIOLATION build-test/mock.log

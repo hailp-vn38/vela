@@ -23,6 +23,7 @@ static void open_music(void) { screen_open(&screen_explore); }
 static void open_reminder(void) { screen_open(&screen_reminder); }
 static void open_calendar(void) { screen_open(&screen_calendar); }
 static void open_timer(void) { screen_open(&screen_timer); }
+static void open_news(void) { screen_open(&screen_news); }
 
 static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t shape; void (*open)(void); } APP[COUNT] = {
     { "Nhạc", "music", 0xc23a3f, 0xfff3e2, 0x8f2730, GABLE, open_music },
@@ -30,7 +31,7 @@ static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t 
     { "Lịch", "calendar-month", 0xff8d5c, DARK, 0xc9623a, GABLE, open_calendar },
     { "Lời nhắc", "bell", 0xffc15a, DARK, 0xd9943a, ARCH, open_reminder },
     { "Hẹn giờ", "timer-sand", 0x7fe0b8, DARK, 0x4b9c80, SHED, open_timer },
-    { "Tin tức", "newspaper-variant", 0xfff3e2, DARK, 0xd8c3a5, GABLE, NULL },
+    { "Tin tức", "newspaper-variant", 0xfff3e2, DARK, 0xd8c3a5, GABLE, open_news },
     { "Cài đặt", "cog", 0xa78bff, DARK, 0x7259c9, STEPS, system_open },
 };
 
@@ -61,7 +62,7 @@ static bool status(int i, char *text, size_t cap)
         return true;
     }
     case 4: countdown_text(countdown_next(), text, cap); return true;
-    case 5: lv_snprintf(text, cap, "%d tin mới", home_data.news.count); return home_data.news.on;
+    case 5: lv_strlcpy(text, home_data.news.text, cap); return home_data.news.on;
     default: return true;
     }
 }

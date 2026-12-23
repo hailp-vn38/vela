@@ -14,9 +14,15 @@ typedef struct { uint32_t id; bool from_user; char text[TEXT_MAX]; } voice_line_
 void voice_start(void);
 /* Chạm nút: rảnh → bắt đầu phiên; đang đọc → ngắt lời; đang nghe → kết thúc phiên */
 void voice_tap(void);
-#define SPEAK_MAX 1024                        /* byte; server nhận tối đa 1024 ký tự */
+#define SPEAK_MAX 2048                        /* byte; server nhận tối đa 1024 ký tự */
 /* Lúc rảnh: mở phiên và nhờ server đọc nguyên văn text, đọc xong thì nghe tiếp một lúc. Không đọc được thì thôi, không báo lỗi */
 void voice_speak(const char *text);
+/* Lúc rảnh: đọc lần lượt n đoạn trong một phiên, hết thì đóng phiên chứ không nghe. Không đọc được thì báo lỗi như khi gọi. false: đang bận */
+#define READ_MAX 16
+bool voice_read(char (*text)[SPEAK_MAX], int n);
+int voice_reading(void);                      /* đang đọc đoạn thứ mấy, -1 = không đọc */
+void voice_read_skip(void);
+void voice_read_stop(void);
 bool voice_wake_enabled(void);                /* rảnh thì nghe từ đánh thức; mặc định bật, lưu ở "wake_word" */
 void voice_set_wake(bool on);
 uint32_t voice_version(void);

@@ -49,6 +49,9 @@ static void sync_lines(bool new_turn, bool keep)
     }
 }
 
+/* Màn tin tức có nút và chữ riêng lúc đọc: chỉ cho mượn Orb, không che, không chắn chạm */
+static bool reading(void) { return voice_reading() >= 0 && !alert_active(); }
+
 static void sync_state(voice_state_t s)
 {
     bool was = state != VOICE_IDLE, on = s != VOICE_IDLE;
@@ -57,11 +60,11 @@ static void sync_state(voice_state_t s)
     sync_lines(new_turn, s == VOICE_LISTENING && !cut);
     if (new_turn) cut = false;
     state = s;
+    show(you, on && !reading());
+    show(caption, on && !reading());
     lv_label_set_text(you, s == VOICE_CONNECTING ? "Đang kết nối" : s == VOICE_LISTENING ? "" : asked);
     if (was == on) return;
     screensaver_hide();
-    show(you, on);
-    show(caption, on);
     if (on) show(cover, true);
 }
 
@@ -69,7 +72,9 @@ static void sync_state(voice_state_t s)
 static void sync_cover(void)
 {
     static int shown_opa;
-    int opa = state == VOICE_IDLE || answer_active() || (screen_is(&screen_briefing) && !alert_active()) ? 0 : home_main() && !alert_active() ? 89 : 214;
+    if (reading()) lv_obj_remove_flag(cover, LV_OBJ_FLAG_CLICKABLE);
+    else lv_obj_add_flag(cover, LV_OBJ_FLAG_CLICKABLE);
+    int opa = state == VOICE_IDLE || answer_active() || reading() || (screen_is(&screen_briefing) && !alert_active()) ? 0 : home_main() && !alert_active() ? 89 : 214;
     if (opa == shown_opa) return;
     shown_opa = opa;
     animate(cover, set_opa, lv_obj_get_style_bg_opa(cover, 0), opa, 250);

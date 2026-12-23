@@ -8,4 +8,5 @@ void model_fault(voice_fault_t f, const char *text);     /* FAULT_NONE, "": xóa
 void model_link(voice_link_t l, const char *text);
 void model_add(bool from_user, const char *text);
 void model_append(const char *text);          /* nối vào dòng cuối */
+void model_read(int at);                      /* xem voice_reading() */
 #endif

@@ -28,7 +28,7 @@ Trạng thái ngày 22/12/2026: **đủ 16 tool đã có mã**. Đã qua `tests/
 | Relay 1, 2 | phần cứng có, firmware chưa dùng | Để sau (mục 8) |
 | RS485 | phần cứng có | Không: chưa biết nối với thiết bị nào |
 | Lời nhắc, tối đa 16 cái, lặp lại theo thứ | `reminder_add`, `_put`, `_skip`, `_remove` | Có, không dùng `server_create_reminder`… của server |
-| Tin tức | server có dữ liệu, panel chưa nhận | Không: thuộc về server |
+| Tin tức | panel lấy từ server để hiện và đọc | Không: thuộc về server |
 | Kết thúc hội thoại | server có `handle_exit_intent` | Không làm lại |
 
 **Không bao giờ đưa cho trợ lý:** đổi hoặc quên Wi-Fi, đổi địa chỉ server, khởi động lại, cài firmware, chạy lệnh. Các việc này có thể làm mất kết nối hoặc lộ mật khẩu, và Device MCP không có bước xác nhận.
@@ -42,7 +42,7 @@ Tên theo kiểu `self.*` của firmware ESP32, để cấu hình theo tên trê
 | `self.get_device_status` | không | giữ nguyên |
 | `self.audio_speaker.set_volume` | `volume` 0–100 **hoặc** `delta` −100…100 | mức màu dâng, số phần trăm |
 | `self.screen.set_brightness` | `brightness` 5–100 **hoặc** `delta` −100…100 | như trên, màu cột độ sáng |
-| `self.screen.open` | `screen`: `home`, `apps`, `pins`, `weather`, `timer`, `calendar`, `reminder`, `settings` | chuyển màn |
+| `self.screen.open` | `screen`: `home`, `apps`, `pins`, `weather`, `timer`, `calendar`, `reminder`, `music`, `news`, `settings` | chuyển màn |
 | `self.screen.sleep` | không | màn chờ, sau khi hết phiên |
 | `self.timer.start` | `seconds` 1–10800, `name` (tùy chọn) | số phút lớn, tên hẹn giờ |
 | `self.timer.update` | `id` 1–3 (tùy chọn), `add_seconds` và/hoặc `paused` | thời gian còn lại |

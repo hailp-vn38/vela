@@ -5,6 +5,7 @@
 #include "forecast.h"
 #include "gestures.h"
 #include "hal.h"
+#include "news_parts.h"
 #include "home_data.h"
 #include "quiet.h"
 #include "reminder.h"
@@ -32,9 +33,11 @@ int main(void)
     gestures_init();
     backlight_init();
     forecast_init();
+    news_parts_init();
     if (!getenv("VELA_DEMO")) reminder_load();        /* demo có lời nhắc mẫu, không đụng tới lời nhắc thật */
     music_init();
     demo_init(getenv("VELA_DEMO"));
+    if (!getenv("VELA_DEMO")) news_start();
     hal_debug_init();
 
     const char *open = getenv("VELA_OPEN");           /* mở thẳng một màn để thử, tên ở device_panel.c */

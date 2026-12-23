@@ -6,6 +6,7 @@
 #include "forecast.h"
 #include "home.h"
 #include "home_data.h"
+#include "news_parts.h"
 #include "reminder.h"
 #include "screens.h"
 #include "speaker.h"
@@ -209,6 +210,50 @@ int demo_level(void)
     return (int)(35 + 60 * fabsf(sinf(t / 170) * sinf(t / 410)));
 }
 
+/* Bốn chủ đề; ảnh là cây cầu qua vịnh, dùng chung cho mọi tin có ảnh */
+static void demo_news(void)
+{
+    static const struct { int topic, minutes; const char *title, *source, *summary; bool photo; } PAPER[] = {
+        { 3, 25, "Thông xe cây cầu dây văng nối hai bờ vịnh", "Báo Sáng", "Cầu dài 2,1 km, có làn riêng cho xe đạp, rút thời gian qua vịnh từ 40 phút xuống còn 5 phút. Trong tuần đầu cầu chỉ cho xe dưới 16 chỗ lưu thông.", true },
+        { 3, 130, "Học sinh nghỉ Tết bảy ngày, nhiều trường cho mượn sách mang về", "Vịnh Xanh", "Thư viện mở cửa thêm hai buổi trước kỳ nghỉ.", false },
+        { 0, 42, "Chip mới cho đồng hồ chỉ cần sạc một lần mỗi tháng", "Trang Kỹ Thuật", "Nhóm nghiên cứu cho biết con chip giảm điện năng lúc nghỉ xuống còn một phần mười, đủ để đồng hồ chạy bốn tuần.", true },
+        { 0, 190, "Bộ công cụ mã nguồn mở giúp trường học tự dựng trạm đo thời tiết, chia sẻ số liệu với nhau qua mạng và dự báo mưa cho từng khu phố", "Trang Kỹ Thuật", "", true },
+        { 1, 65, "Chợ đầu mối mở thêm ca đêm để kịp hàng Tết", "Báo Sáng", "Lượng rau quả về chợ tăng khoảng một phần ba so với tháng trước.", true },
+        { 2, 80, "Hai mươi nước ven biển thống nhất bản đồ chung về các rạn san hô cần bảo vệ", "Tin Thế Giới", "Bản đồ là cơ sở để các nước phối hợp tuần tra.", true },
+    };
+    static const char *const TOPIC[] = { "Công nghệ & Kỹ thuật", "Tài chính & Kinh tế", "Chính trị & Thế giới", "Thông tin trong nước" };
+    static const int ORDER[] = { 3, 0, 1, 2 };
+    news_t *n = calloc(1, sizeof(*n));
+    uint8_t *px = malloc(NEWS_PHOTO_SIZE);
+    time_t now = time(NULL);
+    n->fetched = now - 20 * 60;
+    for (int t = 0; t < 4; t++) {
+        news_topic_t *to = &n->topic[n->count++];
+        to->color = ORDER[t];
+        lv_strlcpy(to->name, TOPIC[ORDER[t]], sizeof(to->name));
+        for (unsigned i = 0; i < sizeof(PAPER) / sizeof(*PAPER); i++) {
+            if (PAPER[i].topic != ORDER[t]) continue;
+            news_item_t *a = &to->item[to->count++];
+            a->id = i + 1;
+            a->at = now - PAPER[i].minutes * 60;
+            a->found = now;
+            a->photo = PAPER[i].photo;
+            lv_strlcpy(a->title, PAPER[i].title, sizeof(a->title));
+            lv_strlcpy(a->source, PAPER[i].source, sizeof(a->source));
+            lv_strlcpy(a->summary, PAPER[i].summary, sizeof(a->summary));
+        }
+    }
+    for (int y = 0; y < NEWS_PHOTO_H; y++) for (int x = 0; x < NEWS_PHOTO_W; x++) {
+        int side = abs(x % 270 - 219 % 270), sun = (x - 588) * (x - 588) + (y - 76) * (y - 76);
+        uint32_t c = y >= 245 ? 0x2b70ab : y >= 197 && y < 215 ? 0x1a1530 : side < 9 && y > 46 && x > 90 && x < 600 ? 0xc23a3f : sun < 42 * 42 ? 0xfff3e2 : 0x8fd3ff;
+        for (int k = 0; k < 3; k++) px[(y * NEWS_PHOTO_W + x) * 3 + k] = (uint8_t)(c >> 8 * k);
+    }
+    news_demo(n, px);
+    news_reload();
+    free(px);
+    free(n);
+}
+
 void demo_init(const char *what)
 {
     if (!what) return;
@@ -219,7 +264,12 @@ void demo_init(const char *what)
     if (strstr(what, "nang")) forecast_demo(27, SKY_CLEAR);
     if (strstr(what, "nhac")) play_song(0, 100);
     speakers_demo(what);
-    if (strstr(what, "tin")) { home_data.news.on = true; home_data.news.count = 12; }
+    const char *paper = strstr(what, "tin");
+    if (paper) {
+        demo_news();
+        if (paper[3] == 'x') news_open(paper[4] - '0', paper[5] - '0');
+        if (paper[3] == 'n') news_listen();
+    }
     if (strstr(what, "viec")) {
         int n = atoi(strstr(what, "viec") + 4);
         demo_reminders(n ? n : 4);

@@ -84,7 +84,7 @@ const screen_t screen_briefing = { .create = create, .destroy = destroy, .ring =
 
 void briefing_open(void)
 {
-    char place[64], text[SPEAK_MAX];
+    char place[64], text[1024];                 /* server nhận tối đa 1024 ký tự */
     int hour;
     const wx_t *w = forecast_get(&hour);
     if (!forecast_place(place, sizeof(place))) w = NULL;

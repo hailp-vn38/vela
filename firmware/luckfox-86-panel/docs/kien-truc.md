@@ -101,6 +101,12 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 - `voice_speak()` mở phiên rồi gửi `direct_speech`: server đọc nguyên văn, không qua LLM. Panel khai báo `features.direct_tts`, nên lệnh `/speak` của trang quản trị cũng dùng được khi panel đang có phiên.
 - Giờ dạng `18:00` được đổi thành "18 giờ" trước khi gửi. Lời dài nhất vẫn dưới giới hạn 1024 ký tự của server.
 
+### Tin tức
+
+- `src/net/news.c`: một luồng nền hỏi `/voice/news` mỗi 10 phút, hỏng thì thử lại sau 30 giây, và tải ảnh cho tối đa ba tin giao diện sắp hiện. Server đã cắt và giải mã ảnh, panel chỉ việc vẽ ([ADR 0176](../../../docs/adr/0176-news-for-devices.md)).
+- `src/ui/news_screen.c` là chồng báo, `news_page.c` là một tin, `news_parts.c` giữ bản chép tin, màu và phần vẽ chung. Đang mở một tin thì bản chép đứng yên, để tin không đổi dưới tay người đọc.
+- `voice_read()` đọc nhiều đoạn trong một phiên, mỗi đoạn một `direct_speech` cách nhau ít nhất 1,1 giây vì server chỉ nhận một lời mỗi giây. Đọc xong thì đóng phiên, không nghe tiếp. Màn tin theo `voice_reading()` để lật trang.
+
 ### Không làm phiền
 
 `src/platform/quiet.c` giữ trạng thái, gọi được từ mọi luồng. `alert.c` hỏi `quiet_on()` lúc lời nhắc tới giờ, `chime.c` hỏi trước khi kêu "ting". Không hạ âm lượng, vì `chime_ring()` luôn kêu ít nhất mức 30 %.

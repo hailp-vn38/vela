@@ -85,8 +85,19 @@ Trợ lý không đổi được Wi-Fi hay địa chỉ server, không khởi đ
 
 Tắt báo thức trong khoảng 4 đến 11 giờ sáng thì bản tin mở ra: ngày, ngày âm, thời tiết và tối đa ba lời nhắc còn lại trong ngày. Trợ lý đọc bản tin, rồi nghe tiếp 15 giây để bạn hỏi thêm. Không nối được server thì chỉ hiện chữ.
 
-- Bản tin chưa có tin tức, và chưa chọn được bài nhạc báo thức.
+- Bản tin buổi sáng chưa đọc tin tức, và chưa chọn được bài nhạc báo thức.
 - Panel mất điện mà lỡ báo thức quá 30 phút thì chỉ hiện như lời nhắc thường.
+
+## Tin tức
+
+Mở bằng nhà **Tin tức** ở màn ứng dụng, hoặc nói "mở tin tức". Server lấy tin lúc 7:00 và 19:00, panel hỏi lại server mỗi 10 phút.
+
+- **Chồng báo:** mỗi chủ đề một tờ, ghi tin mới nhất. Chạm một tờ để xem các tin của chủ đề đó.
+- **Một tin:** vuốt ngang để đổi tin. Chạm góc giấy gấp để sang tin sau, hết chủ đề thì sang chủ đề kế.
+- **Nghe:** chạm **Nghe** ở chồng báo để nghe hai tin mới nhất của mỗi chủ đề, hoặc chạm nút loa để nghe từ tin đang xem tới hết chủ đề. Có nút **Dừng** và **Tin sau**. Rời màn thì ngừng đọc.
+- Dòng nhỏ màu đỏ dưới chữ "Tin tức" nghĩa là tin đã cũ: server lỡ một lượt lấy tin.
+
+Panel chỉ có tiêu đề và tóm tắt, không có toàn văn. Chọn nguồn, chủ đề và giờ lấy tin ở trang quản trị.
 
 ## Lời nhắc
 
@@ -191,7 +202,6 @@ Lỗi khác, xem log và cứu bo: [go-loi.md](go-loi.md).
 ## Chưa có
 
 - Gọi "Alexa" khi đang phát nhạc, và ngắt lời bằng giọng nói. Đã có [thiết kế](am-thanh-song-cong.md).
-- Tin tức: panel chưa nhận dữ liệu từ server.
 - Kết nối mã hóa tới server: chỉ dùng trong mạng nhà tin cậy.
 - Điều khiển relay và RS485: phần cứng có, firmware chưa dùng.
 

@@ -14,6 +14,7 @@ static char link_text[256];
 static voice_line_t lines[VOICE_LOG];
 static int head, count;
 static uint32_t version, next_id;
+static int read_at = -1;
 
 uint32_t voice_version(void)
 {
@@ -48,6 +49,21 @@ int voice_lines(voice_line_t *out)
     for (int i = 0; i < n; i++) out[i] = lines[(head + i) % VOICE_LOG];
     pthread_mutex_unlock(&mu);
     return n;
+}
+
+int voice_reading(void)
+{
+    pthread_mutex_lock(&mu);
+    int i = read_at;
+    pthread_mutex_unlock(&mu);
+    return i;
+}
+
+void model_read(int at)
+{
+    pthread_mutex_lock(&mu);
+    if (read_at != at) { read_at = at; version++; }
+    pthread_mutex_unlock(&mu);
 }
 
 voice_state_t model_current(void) { return voice_get(NULL, 0); }

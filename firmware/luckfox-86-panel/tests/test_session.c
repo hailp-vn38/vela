@@ -123,6 +123,47 @@ static void music(void)
     check(!both_open, "micro và loa không mở cùng lúc khi có nhạc");
 }
 
+static void reach_read(int want, const char *what)
+{
+    for (int i = 0; i < 1000; i++) { if (voice_reading() == want) return; usleep(5000); }
+    check(0, what);
+}
+
+/* Đọc liền nhiều đoạn; mock báo VIOLATION nếu hai lời cách nhau dưới một giây */
+static void reading(void)
+{
+    static char text[3][SPEAK_MAX] = { "Tin một.", "Tin hai dài.", "Tin ba." };
+    static voice_line_t lines[VOICE_LOG];
+    int before = chimes;
+    setenv("VELA_DEVICE_ID", "read", 1);
+    voice_read_skip();
+    voice_read_stop();
+    usleep(50000);
+    check(voice_get(NULL, 0) == VOICE_IDLE, "không đọc thì bỏ qua, dừng không làm gì");
+    check(voice_read(text, 3) && voice_reading() == 0, "bắt đầu đọc");
+    check(!voice_read(text, 3), "đang đọc thì không nhận thêm");
+    reach_read(1, "hết đoạn đầu thì sang đoạn hai");
+    reach(VOICE_SPEAKING, "đọc đoạn hai");
+    check(!mic_open, "giữa hai đoạn không mở micro");
+    voice_read_skip();
+    reach_read(2, "bỏ qua thì sang đoạn ba");
+    reach_read(-1, "hết đoạn cuối thì xong");
+    reach(VOICE_IDLE, "đọc xong thì đóng phiên, không nghe tiếp");
+    int n = voice_lines(lines);
+    check(n && !strcmp(lines[n - 1].text, "Tin ba."), "đọc đúng đoạn cuối");
+
+    check(voice_read(text + 1, 2), "đọc lần nữa");
+    reach(VOICE_THINKING, "chờ server đọc");
+    voice_read_skip();
+    reach_read(1, "bỏ qua lúc chưa đọc: ngắt ngay khi server bắt đầu");
+    voice_read_stop();
+    reach(VOICE_IDLE, "dừng đọc");
+    check(voice_reading() == -1 && chimes == before && !mic_open && !out_open, "dừng thì loa và micro đều đóng");
+    usleep(50000);
+    check(voice_get(NULL, 0) == VOICE_IDLE, "dừng rồi không tự mở phiên mới");
+    unsetenv("VELA_DEVICE_ID");
+}
+
 int main(void)
 {
     static voice_line_t lines[VOICE_LOG];
@@ -220,6 +261,12 @@ int main(void)
     voice_speak("x");
     usleep(300000);
     reach(VOICE_IDLE, "không nối được thì thôi");
+    unsetenv("VELA_DEVICE_ID");
+
+    reading();
+    setenv("VELA_DEVICE_ID", "noread", 1);
+    static char one[1][SPEAK_MAX] = { "x" };
+    voice_read(one, 1); expect_notice(FAULT_REFUSED, "không đọc được tin");
     unsetenv("VELA_DEVICE_ID");
 
     mic_broken = 1;

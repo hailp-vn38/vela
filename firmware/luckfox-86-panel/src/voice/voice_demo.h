@@ -8,4 +8,5 @@ void voice_demo_ask(const char *text);        /* người dùng vừa nói xong 
 void voice_demo_reply(const char *text);
 void voice_demo_stop(void);
 void voice_demo_fault(voice_fault_t f, const char *text);
+void voice_demo_read(int at);                  /* như voice_read() đang đọc đoạn at; -1 = xong */
 #endif

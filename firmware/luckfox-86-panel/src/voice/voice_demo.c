@@ -20,4 +20,11 @@ void voice_demo_reply(const char *text)
 }
 
 void voice_demo_stop(void) { model_state(VOICE_IDLE); }
+
+void voice_demo_read(int at)
+{
+    model_read(at);
+    model_state(at < 0 ? VOICE_IDLE : VOICE_SPEAKING);
+}
+
 void voice_demo_fault(voice_fault_t f, const char *text) { model_fault(f, text); }

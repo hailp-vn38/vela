@@ -145,7 +145,7 @@ static void screens(void)
     CHECK(!strcmp(opened, "reminder"));
     OK("screen.open", "{\"screen\":\"calendar\"}", "màn lịch");
     char *list = device_tools_list();
-    CHECK(strstr(list, "\"enum\":[\"home\",\"apps\",\"pins\",\"weather\",\"timer\",\"calendar\",\"reminder\",\"music\",\"settings\"]"));
+    CHECK(strstr(list, "\"enum\":[\"home\",\"apps\",\"pins\",\"weather\",\"timer\",\"calendar\",\"reminder\",\"music\",\"news\",\"settings\"]"));
     free(list);
     BAD("screen.open", "{\"screen\":\"wifi\"}", "screen phải là");
     BAD("screen.open", "{}", "screen phải là");

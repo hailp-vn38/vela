@@ -15,7 +15,7 @@
 - Màn lời nhắc: [`giao-dien/loi-nhac.html`](giao-dien/loi-nhac.html), chạm thử được bằng chuột.
 - Khám phá và danh sách nhạc: [`giao-dien/kham-pha.html`](giao-dien/kham-pha.html), kéo và chạm thử được bằng chuột.
 - Lời bài hát: [`giao-dien/loi-bai-hat.html`](giao-dien/loi-bai-hat.html), kéo và chạm thử được bằng chuột.
-- Tin tức (chưa chốt): [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html), chạm và vuốt thử được bằng chuột.
+- Tin tức: [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html), chạm và vuốt thử được bằng chuột.
 - Loa Bluetooth: [`giao-dien/loa.html`](giao-dien/loa.html), kéo và chạm thử được bằng chuột.
 - Chuyển màn: [`giao-dien/chuyen-man.html`](giao-dien/chuyen-man.html), chạm thử được bằng chuột.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
@@ -54,7 +54,7 @@ Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên ph�
 
 - Chưa có dữ liệu thì không có nhà. Thời tiết, Lời nhắc, Hẹn giờ và Cài đặt luôn có; Lịch có khi panel đã biết giờ.
 - Dãy trước tối đa ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa. Dãy sau có bốn nhà thì tường hẹp lại, từ 222 còn 164 px.
-- Nhạc, Thời tiết, Lịch, Lời nhắc, Hẹn giờ và Cài đặt mở màn riêng. Tin tức chưa mở được gì.
+- Nhạc, Thời tiết, Lịch, Lời nhắc, Hẹn giờ, Tin tức và Cài đặt mở màn riêng.
 - Nhà Cài đặt mở thẳng [Hệ thống](#hệ-thống). Cài đặt nhanh mở bằng nút bánh răng ở màn chính.
 
 **Ghim:** lưới 4×4, ô 157×155.
@@ -284,7 +284,7 @@ Phần kỹ thuật phải thử trên bo trước khi nối loa thật:
 
 ### Tin tức
 
-**Mới là mẫu, chưa chốt, chưa có trong firmware.** Mẫu bấm thử: [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html). Tin, tên báo và hình trong ảnh là mẫu tự đặt; bản thật dùng ảnh của bài báo.
+Đã có trong firmware, trong `src/ui/news_screen.c` và `news_page.c`. Mẫu bấm thử: [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html). Ảnh dưới đây chụp từ mẫu. Tin, tên báo và hình trong ảnh là mẫu tự đặt; bản thật dùng ảnh của bài báo.
 
 | Chồng báo | Một tin | Đang đọc |
 | --- | --- | --- |
@@ -305,11 +305,11 @@ Phần kỹ thuật phải thử trên bo trước khi nối loa thật:
 - **Chồng báo:** mỗi chủ đề một tờ, một màu, ghi tin mới nhất. Chủ đề có tin mới nhất nằm trên, kèm ảnh. Từ năm chủ đề thì kéo dọc.
 - **Màu** theo thứ tự chủ đề trên server: `#8fd3ff`, `#7fe0b8`, `#b73d63`, `#ffc15a`, `#a78bff`, `#ff8d5c`, rồi lặp lại. Từ 22h đến 6h dùng màu tối cùng tông, ảnh giảm còn nửa độ sáng.
 - **Một tin:** tối đa tám tin mỗi chủ đề. Vuốt ngang để đổi tin. Góc giấy gấp cũng sang tin sau; ở tin cuối, góc mang màu của chủ đề kế tiếp và mở chủ đề đó.
-- **Chữ:** tiêu đề cỡ 40, tối đa bốn dòng; không có ảnh thì cỡ 56 hoặc 44. Tóm tắt lấp phần còn lại, thừa thì cắt.
+- **Chữ:** tiêu đề cỡ 40, tối đa bốn dòng; không có ảnh thì cỡ 56 hoặc 42. Tóm tắt lấp phần còn lại, thừa thì cắt.
 - **Ảnh:** 720×316, phần cắt bỏ lấy 20 % ở trên và 80 % ở dưới để không mất đầu người. Ảnh hẹp hơn 480 px thì dùng bố cục không ảnh.
 - **Nghe:** ở chồng báo thì đọc hai tin mới nhất của mỗi chủ đề; ở một tin thì đọc từ tin đó tới hết chủ đề. Màn tự lật theo tin đang đọc. Nền chuyển sang màu tối để Orb nổi lên, tóm tắt ẩn đi vì đã có giọng đọc.
-- **Nhà ở màn ứng dụng** ghi "12 tin mới": số tin server lấy về sau lần cuối mở màn này. Mở rồi thì ghi "Lấy lúc 19:00".
-- **Không có toàn văn.** Lần đầu lấy và dịch một bài có thể mất tới 90 giây, và chữ dài khó đọc trên tường. Chọn nguồn và chủ đề vẫn làm ở trang quản trị.
+- **Nhà ở màn ứng dụng** ghi "12 tin mới": số tin đang có trên panel mà server lấy về sau lần cuối mở màn này. Mở rồi thì ghi "Lấy lúc 19:00".
+- **Không có toàn văn.** Chữ dài khó đọc trên tường, và bài tiếng Anh vẫn phải chờ dịch khi mở. Chọn nguồn và chủ đề vẫn làm ở trang quản trị.
 
 #### Khảo sát dữ liệu ngày 23/12/2026
 
@@ -322,13 +322,10 @@ Database tin trên máy phát triển: 601 tin, 14 nguồn, bốn chủ đề, k
 | Cỡ ảnh | phần lớn 720–1200 px; BBC 240, Guardian 140 | hai nguồn này dùng bố cục không ảnh |
 | Loại ảnh | JPEG, PNG, WebP; có tệp 7 MB | server phải thu nhỏ trước khi gửi |
 
-Việc phải làm trước khi dựng màn này:
+Vì vậy server chọn tin và thu nhỏ ảnh sẵn cho panel ([ADR 0176](../../../docs/adr/0176-news-for-devices.md)):
 
-1. **Đường lấy tin cho panel.** Hiện chỉ có `/api/admin/news/*` dành cho trang quản trị. Cần một địa chỉ cho thiết bị đã được duyệt, trả tin đã chọn sẵn theo chủ đề và ảnh đã thu nhỏ.
-2. **Dịch tóm tắt.** Server mới dịch tiêu đề. 213 tin tiếng Anh có tiêu đề tiếng Việt nhưng tóm tắt vẫn là tiếng Anh. Chưa dịch thì panel ẩn tóm tắt.
-3. **Thứ tự tin.** Server xếp theo chuỗi `published_at`, nên giờ `+07:00` và `+00:00` lẫn vào nhau, còn 98 tin Tuổi Trẻ không có giờ đăng thì xuống cuối. Cần so theo thời điểm thật, thiếu thì dùng `discovered_at`.
-4. **Trộn nguồn.** Lấy lần lượt từng nguồn, để một nguồn đăng nhiều không chiếm hết tám tin.
-5. **Đọc tin** dùng `voice_speak()` như [bản tin buổi sáng](#báo-thức-và-bản-tin-buổi-sáng), mỗi tin một yêu cầu. Ước chừng 15–20 giây một tin. Hiện `voice_speak()` mở phiên mới mỗi lần gọi và đọc xong thì nghe tiếp, nên phải sửa để đọc liền nhiều tin.
+- Tin xếp theo thời điểm đăng thật, thiếu thì dùng lúc server lấy về. Các nguồn lần lượt, nên một nguồn đăng nhiều không chiếm hết tám tin.
+- Tóm tắt là đoạn RSS nếu đã đúng tiếng Việt, không thì đoạn mở đầu của bản tóm tắt, tối đa 320 ký tự. Bài chưa có thì panel ẩn tóm tắt.
 
 ### Hệ thống
 
@@ -671,7 +668,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Lời nhắc | xong, đặt bằng giọng nói qua [tool cho trợ lý](tool-thiet-bi.md#lời-nhắc), không dùng lời nhắc của server |
 | Thời tiết | xong, lấy từ Open-Meteo: `net/weather.c`, `forecast.c`, `weather_screen.c`, `place_screen.c`. Câu trả lời bằng giọng nói vẫn do server lo, có thể lệch số |
 | Hẹn giờ | đặt được ở màn hẹn giờ, màn ghim và bằng giọng nói; hết giờ có chuông |
-| Tin tức | server có, firmware chưa nhận; mới có số tin trong demo |
+| Tin tức | xong, lấy từ vela-server: `net/news.c`, `news_screen.c`, `news_page.c` |
 | Loa Bluetooth | mới có giao diện, dữ liệu mẫu |
 | Khám phá và danh sách nhạc | xong, trừ nhóm Đã nghe |
 | Đổi âm lượng, mở màn, hẹn giờ bằng giọng nói | xong, qua [tool cho trợ lý](tool-thiet-bi.md) |
