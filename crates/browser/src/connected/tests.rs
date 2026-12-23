@@ -26,6 +26,7 @@ use crate::{Browser, BrowserRole, SessionRequest, WaitUntil};
 struct FakeState {
     host_headers: Mutex<Vec<String>>,
     connections: AtomicUsize,
+    closed_connections: AtomicUsize,
     schema_probes: AtomicUsize,
     disposed_contexts: Mutex<Vec<String>>,
     methods: Mutex<Vec<String>>,
@@ -42,11 +43,11 @@ struct FakeServer {
 }
 
 async fn fake_server(close_first_after_setup: bool) -> FakeServer {
-    fake_server_with_lp(close_first_after_setup, true, true).await
+    fake_server_with_lp(close_first_after_setup, true, false).await
 }
 
 async fn fake_server_with(close_first_after_setup: bool, schema_supported: bool) -> FakeServer {
-    fake_server_with_lp(close_first_after_setup, schema_supported, true).await
+    fake_server_with_lp(close_first_after_setup, schema_supported, false).await
 }
 
 async fn fake_server_with_lp(
@@ -59,6 +60,7 @@ async fn fake_server_with_lp(
     let state = Arc::new(FakeState {
         host_headers: Mutex::new(Vec::new()),
         connections: AtomicUsize::new(0),
+        closed_connections: AtomicUsize::new(0),
         schema_probes: AtomicUsize::new(0),
         disposed_contexts: Mutex::new(Vec::new()),
         methods: Mutex::new(Vec::new()),
@@ -108,7 +110,10 @@ async fn websocket(
 ) -> impl IntoResponse {
     record_host(&state, &headers);
     let connection_number = state.connections.fetch_add(1, Ordering::SeqCst);
-    upgrade.on_upgrade(move |socket| serve_cdp(socket, state, connection_number))
+    upgrade.on_upgrade(move |socket| async move {
+        serve_cdp(socket, Arc::clone(&state), connection_number).await;
+        state.closed_connections.fetch_add(1, Ordering::SeqCst);
+    })
 }
 
 fn record_host(state: &FakeState, headers: &HeaderMap) {
@@ -145,6 +150,20 @@ async fn serve_cdp(mut socket: WebSocket, state: Arc<FakeState>, connection_numb
             {
                 return;
             }
+            continue;
+        }
+        // Lightpanda refuses a second context on the same connection.
+        if state.lp_supported
+            && session_number > 0
+            && command["method"] == "Target.createBrowserContext"
+        {
+            let response = json!({
+                "id": command["id"],
+                "error": {"code": -32000, "message": "Cannot have more than one browser context at a time"}
+            });
+            let _ = socket
+                .send(Message::Text(response.to_string().into()))
+                .await;
             continue;
         }
         if !state.lp_supported && command["method"] == "LP.version" {
@@ -259,7 +278,7 @@ async fn connected_browser_discovers_rewrites_host_cleans_contexts_and_caches_ca
             lifecycle_events: true,
             storage_cookies: true,
             network_cookies: true,
-            lp: true,
+            lp: false,
         }
     );
     drop(connected);
@@ -334,10 +353,28 @@ async fn connected_browser_detects_lp_even_when_schema_is_unavailable() {
     let session = browser.open_session(request()).await.unwrap();
     assert_eq!(session.page_status().await.unwrap(), Default::default());
     session.close().await;
+    server.stop().await;
+}
 
-    let connected = browser.state.lock().await;
-    assert!(connected.as_ref().unwrap().capabilities.lp);
-    drop(connected);
+#[tokio::test]
+async fn lightpanda_sessions_run_side_by_side_and_release_their_connections() {
+    let server = fake_server_with_lp(false, false, true).await;
+    let browser = ConnectedBrowser::new(&server.endpoint).unwrap();
+
+    let first = browser.open_session(request()).await.unwrap();
+    let second = browser.open_session(request()).await.unwrap();
+    assert_eq!(server.state.connections.load(Ordering::SeqCst), 2);
+    first.close().await;
+    second.close().await;
+    drop((first, second));
+
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while server.state.closed_connections.load(Ordering::SeqCst) < 2 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("closed sessions should release their connections");
     server.stop().await;
 }
 

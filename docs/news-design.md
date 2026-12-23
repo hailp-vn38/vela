@@ -171,6 +171,7 @@ Chạy cạnh vòng lịch: lúc khởi động, sau mỗi lượt thu thập v�
 
 - Role `News` giống `Crawl`: không cookie, `allowed_hosts` rỗng (policy chỉ cho `allowed_hosts` ở `SiteAuth`).
 - `PageSource` của vela mở session role `News`, `navigate` với `WaitUntil::Load`, kiểm status và địa chỉ (mục 3.2, 4.1), lấy Markdown, rồi đóng session.
+- Lightpanda chỉ cho một browser context trên mỗi kết nối CDP, nên mỗi session dùng một kết nối riêng và đóng khi xong. Không mở được session là lỗi của browser (`PageError::Unavailable`), không tính vào bài.
 - Không chặn tài nguyên bằng `block_resources`: cơ chế đó bật `Fetch.enable`, chưa kiểm chứng trên Lightpanda. Thay vào đó session gọi `LP.configureLoading` tắt ảnh và media (method có kiểu `limit_loading()`).
 - Lightpanda có domain CDP riêng `LP` (mã nguồn `src/server/cdp/domains/lp.zig`, nhánh main):
   - `LP.getMarkdown { nodeId? }` → `{ markdown }`, mặc định cả document.

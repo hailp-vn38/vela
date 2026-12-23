@@ -76,8 +76,10 @@ impl PageSource for NewsPageSource {
             }),
         )
         .await
-        .map_err(|_| page_timeout())?
-        .map_err(page_error)?;
+        .map_err(|_| BrowserError::Timeout)
+        .and_then(|session| session)
+        // No page was requested yet, so the browser is at fault, not the article.
+        .map_err(|error| PageError::Unavailable(error.to_string()))?;
 
         let result = timeout_at(deadline, async {
             session.limit_loading().await.map_err(page_error)?;

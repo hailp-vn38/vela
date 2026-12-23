@@ -102,10 +102,13 @@ impl ConnectedBrowser {
 
         cleanup_browser_contexts(&connection).await?;
         let capabilities = probe_capabilities(&connection).await;
-        *state = Some(ConnectedState {
-            connection: Arc::clone(&connection),
-            capabilities,
-        });
+        // Lightpanda allows one browser context per connection, so each session keeps its own.
+        if !capabilities.lp {
+            *state = Some(ConnectedState {
+                connection: Arc::clone(&connection),
+                capabilities,
+            });
+        }
         Ok((connection, capabilities))
     }
 
