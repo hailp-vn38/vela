@@ -193,6 +193,7 @@ Dữ liệu lấy từ YouTube Music, tải sẵn từ lúc panel khởi động
 - Chạm bìa để mở danh sách; ở Thịnh hành thì phát luôn bài đó. Nút tròn phát ngay mà không cần mở.
 - Bốn nhóm: Gợi ý, Thịnh hành, Nghệ sĩ, Đã nghe. Nhóm nào trống thì ẩn. Panel chưa ghi lại bài đã nghe, nên Đã nghe chỉ hiện ở demo.
 - Chưa tải xong thì hiện hai bìa trống. Tải hỏng thì có nút thử lại, và panel tự thử lại mỗi 30 giây. Quá 6 giờ thì tải bản mới khi không ở màn này.
+- Nút làm mới ở x = 532 tải lại các nhóm; micro ở x = 440. Biểu tượng quay trong lúc tải, các bìa cũ vẫn dùng được. Có bản mới thì kệ về bìa đầu; hỏng thì dòng phụ báo "Chưa làm mới được, kiểm tra Wi-Fi".
 - Mở bằng nhà Nhạc ở màn ứng dụng, hoặc `VELA_OPEN=music-explore`. Nút kính lúp mở màn tìm bài.
 - Gợi ý dùng ảnh bìa thật, nền lấy màu từ ảnh. Nghệ sĩ là đĩa có ảnh ở giữa. Bìa ở Thịnh hành là số thứ hạng. Bảy bìa vẽ sẵn (`assets/nen/bia-*.png`) chỉ dùng ở demo.
 - **Danh sách:** chạm một bài để phát. Bài đang phát có nền sáng. Cuộn thì phần đầu thu lại còn tên.

@@ -12,7 +12,7 @@
 #define STRIP 110                             /* chỉ vẽ phần đĩa có thể ló ra */
 #define MAX_ALBUMS 10
 
-static lv_obj_t *page, *empty[2], *tabs, *pill[SHELVES], *item[MAX_ALBUMS], *strip[MAX_ALBUMS], *title, *sub, *play, *play_icon, *mic_btn;
+static lv_obj_t *page, *empty[2], *tabs, *pill[SHELVES], *item[MAX_ALBUMS], *strip[MAX_ALBUMS], *title, *sub, *play, *play_icon, *mic_btn, *renew_icon;
 static lv_timer_t *timer;
 static int shelf, picked, pos;                /* giữ lại khi rời màn; pos: vị trí kệ */
 static unsigned version;                      /* của library_version() đang hiện */
@@ -20,6 +20,7 @@ static library_state_t state;
 static bool low;                              /* không có nhạc: mọi thứ hạ xuống lấp chỗ thanh đang phát */
 static struct { int x, pos, last, speed; bool moved; } finger;
 
+static bool asked;                            /* vừa bấm làm mới, chưa có kết quả */
 static const album_t *waiting;                /* đã bấm phát, đang tải các bài */
 
 /* ---- kệ đĩa ---- */
@@ -151,6 +152,33 @@ static void press_play(lv_event_t *e)
 static void back(lv_event_t *e) { (void)e; screen_open(&screen_home); }
 static void find(lv_event_t *e) { (void)e; screen_open(&screen_music_search); }
 
+static void renew(lv_event_t *e)
+{
+    (void)e;
+    if (library_load_state() == LIBRARY_LOADING) return;
+    asked = true;
+    library_load();
+}
+
+static void turn(void *icon, int32_t v) { lv_obj_set_style_transform_rotation(icon, v, 0); }
+
+/* Biểu tượng làm mới quay trong lúc tải; bấm mà hỏng thì báo ở dòng phụ, các kệ cũ vẫn còn */
+static void show_renew(void)
+{
+    library_state_t now = library_load_state();
+    bool turning = lv_anim_get(renew_icon, turn);
+    if (now == LIBRARY_LOADING && !turning) {
+        lv_anim_t *a = animate(renew_icon, turn, 0, 3600, 1000);
+        if (a) lv_anim_set_repeat_count(a, LV_ANIM_REPEAT_INFINITE);
+    } else if (now != LIBRARY_LOADING && turning) {
+        lv_anim_delete(renew_icon, turn);
+        turn(renew_icon, 0);
+    }
+    if (!asked || now != LIBRARY_FAILED) return;
+    asked = false;
+    if (state == LIBRARY_READY) lv_label_set_text(sub, "Chưa làm mới được, kiểm tra Wi-Fi");
+}
+
 static void layout(void)
 {
     low = !home_data.music.on;
@@ -199,7 +227,8 @@ static void follow(void)
     if (version == library_version()) return;
     version = library_version();
     int n = library_shelf[shelf].count ? shelf : 0;
-    if (picked >= library_shelf[n].count) pos = 0;
+    if (asked || picked >= library_shelf[n].count) pos = 0;
+    asked = false;
     pick_shelf(n);
 }
 
@@ -217,6 +246,7 @@ static void tick(lv_timer_t *t)
     (void)t;
     wake_mic_update(mic_btn);
     follow();
+    show_renew();
     show_waiting();
     if (minibar_update() == low && !lv_indev_get_active_obj()) layout();
 }
@@ -230,7 +260,10 @@ static void create(lv_obj_t *root)
     header_btn(page, 8, 8, "chevron-left", back);
     ink(text_at(page, fonts_make(34), MUSIC_INK, 92, 63, "Khám phá"));
     header_btn(page, 624, 8, "magnify", find);
-    mic_btn = wake_mic(page, 532);
+    renew_icon = lv_obj_get_child(header_btn(page, 532, 8, "refresh", renew), 0);
+    lv_obj_set_style_transform_pivot_x(renew_icon, lv_pct(50), 0);
+    lv_obj_set_style_transform_pivot_y(renew_icon, lv_pct(50), 0);
+    mic_btn = wake_mic(page, 440);
     lv_obj_set_y(mic_btn, 8);                 /* thẳng hàng với nút bên cạnh */
 
     tabs = box(page, 720, 56, MUSIC_DARK);
@@ -263,6 +296,7 @@ static void create(lv_obj_t *root)
     library_tick();                           /* mở ngay lúc khởi động: kệ chưa kịp chuẩn bị */
     empty[0] = empty[1] = NULL;
     waiting = NULL;
+    asked = false;
     low = !home_data.music.on;
     pos = picked < 0 ? 0 : picked * ONE;
     version = library_version();

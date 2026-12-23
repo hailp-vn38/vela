@@ -87,6 +87,13 @@ static void fill_shelves(void)
     library_shelf[3].count = 0;               /* Đã nghe: chưa ghi lại */
 }
 
+library_state_t library_load_state(void)
+{
+    if (demo_on()) return LIBRARY_READY;
+    catalog_state_t s = catalog_state();
+    return s == CATALOG_FAILED ? LIBRARY_FAILED : s == CATALOG_READY ? LIBRARY_READY : LIBRARY_LOADING;
+}
+
 library_state_t library_state(void)
 {
     if (demo_on() || version) return LIBRARY_READY;
@@ -97,6 +104,7 @@ unsigned library_version(void) { return version; }
 
 void library_load(void)
 {
+    if (demo_on()) return;
     loaded_at = lv_tick_get();
     catalog_load();
 }

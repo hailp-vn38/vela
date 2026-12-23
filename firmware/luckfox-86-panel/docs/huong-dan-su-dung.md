@@ -121,7 +121,7 @@ Khởi động lại panel thì **mất** hẹn giờ.
 
 ![Khám phá](giao-dien/anh/90-kham-pha.png)
 
-- **Khám phá:** kéo ngang để xem bìa, chạm bìa để mở danh sách, chạm nút tròn để phát ngay. Kính lúp để tìm bài.
+- **Khám phá:** kéo ngang để xem bìa, chạm bìa để mở danh sách, chạm nút tròn để phát ngay. Kính lúp để tìm bài, mũi tên tròn để làm mới gợi ý.
 - **Dừng, phát tiếp:** nút tròn ở ô nhạc trên màn chính, hoặc trong màn nhạc.
 - **Lời bài hát:** chạm nút Lời hoặc chạm đĩa ở màn nhạc. Kéo để xem trước. Bài có mốc thời gian thì chạm một câu để hát từ câu đó. Kéo con thuyền để tua.
 - **Bằng giọng nói:** nhạc bắt đầu khi cuộc trò chuyện kết thúc.

@@ -28,9 +28,10 @@ extern const song_t library_song[];
 extern const album_t *const library_first;    /* danh sách demo phát lúc đầu */
 
 typedef enum { LIBRARY_LOADING, LIBRARY_READY, LIBRARY_FAILED } library_state_t;
-library_state_t library_state(void);
+library_state_t library_state(void);        /* đã có bản nào rồi thì luôn READY */
+library_state_t library_load_state(void);   /* của lần tải gần nhất */
 unsigned library_version(void);               /* đổi mỗi khi các kệ có nội dung mới */
-void library_load(void);
+void library_load(void);                      /* tải lại; bản cũ còn dùng tới khi có bản mới. Demo thì không làm gì */
 void library_tick(void);                      /* gọi định kỳ; demo thì không làm gì */
 
 const album_t *library_open(const album_t *a);         /* mở danh sách; con trỏ trả về dùng được tới lần mở sau */
