@@ -20,7 +20,6 @@
 typedef enum { GABLE, STEPS, ARCH, SHED } roof_t;
 
 static void open_music(void) { screen_open(&screen_explore); }
-static void open_settings(void) { screen_open(&screen_settings); }
 static void open_reminder(void) { screen_open(&screen_reminder); }
 static void open_calendar(void) { screen_open(&screen_calendar); }
 static void open_timer(void) { screen_open(&screen_timer); }
@@ -32,7 +31,7 @@ static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t 
     { "Lời nhắc", "bell", 0xffc15a, DARK, 0xd9943a, ARCH, open_reminder },
     { "Hẹn giờ", "timer-sand", 0x7fe0b8, DARK, 0x4b9c80, SHED, open_timer },
     { "Tin tức", "newspaper-variant", 0xfff3e2, DARK, 0xd8c3a5, GABLE, NULL },
-    { "Cài đặt", "cog", 0xa78bff, DARK, 0x7259c9, STEPS, open_settings },
+    { "Cài đặt", "cog", 0xa78bff, DARK, 0x7259c9, STEPS, system_open },
 };
 
 static lv_obj_t *street, *live[COUNT];

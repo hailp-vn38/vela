@@ -53,6 +53,7 @@ Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên ph�
 - Chưa có dữ liệu thì không có nhà. Thời tiết, Lời nhắc, Hẹn giờ và Cài đặt luôn có; Lịch có khi panel đã biết giờ.
 - Dãy trước tối đa ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa. Dãy sau có bốn nhà thì tường hẹp lại, từ 222 còn 164 px.
 - Nhạc, Thời tiết, Lịch, Lời nhắc, Hẹn giờ và Cài đặt mở màn riêng. Tin tức chưa mở được gì.
+- Nhà Cài đặt mở thẳng [Hệ thống](#hệ-thống). Cài đặt nhanh mở bằng nút bánh răng ở màn chính.
 
 **Ghim:** lưới 4×4, ô 157×155.
 
@@ -68,7 +69,7 @@ Mở màn khác rồi quay về thì vẫn ở màn vừa rời. Màn chờ bậ
 
 Màn mới nở thành đĩa tròn từ chỗ chạm trong 650 ms. Quay lại thì đĩa thu về đúng chỗ đó trong 500 ms.
 
-- Quanh đĩa có hai vòng dày 90 px, lấy màu tường và mái của nhà ứng dụng tương ứng. Màn không có màu riêng thì dùng màu tím của Cài đặt.
+- Quanh đĩa có hai vòng dày 90 px, lấy màu tường và mái của nhà ứng dụng tương ứng. Hệ thống dùng màu xanh nước. Màn không có màu riêng thì dùng màu tím của Cài đặt.
 - Chỉ chạy khi mở bằng cách chạm. Mở bằng giọng nói hoặc màn tự chuyển thì đổi thẳng.
 - Trong lúc chuyển thì không nhận chạm. Có lệnh đổi màn khác thì bỏ hiệu ứng, sang luôn màn đó.
 - Vuốt giữa ba màn chính không dùng hiệu ứng này.

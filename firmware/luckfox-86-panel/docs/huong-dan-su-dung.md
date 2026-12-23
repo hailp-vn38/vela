@@ -157,6 +157,8 @@ Số liệu lấy lại mỗi 30 phút từ Open-Meteo. Tọa độ nơi đã ch
 
 ## Cài đặt
 
+Chạm bánh răng ở màn chính để mở. Nhà "Cài đặt" ở màn ứng dụng mở thẳng **Hệ thống**.
+
 Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", [không làm phiền](#không-làm-phiền), nơi ở và **Hệ thống**. Trong Hệ thống:
 
 | Nhóm | Có gì |
