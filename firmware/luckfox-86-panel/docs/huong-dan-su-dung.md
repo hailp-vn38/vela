@@ -16,7 +16,7 @@ Các tính năng dưới đây đã chạy trên bản sim (máy tính), **chưa
 | [Thời tiết](#thời-tiết) | 24 giờ tới và bảy ngày | chạm nhiệt độ ở màn chính | "Chiều nay có mưa không?" |
 | [Lịch](#lịch) | dương, âm, ngày lễ | chạm dòng ngày ở màn chính | "Rằm tháng này là ngày nào?" |
 | [Âm lượng, độ sáng](#cài-đặt) | chỉnh từng mức | màn ghim hoặc Cài đặt | "Nhỏ tiếng lại" |
-| [Màn chờ](#màn-chờ) | đồng hồ lớn, đèn nền giảm | ô "Nghỉ" ở màn ghim | "Tắt màn hình" |
+| [Màn chờ](#màn-chờ) | đồng hồ lớn, đèn nền giảm | ô "Nghỉ" ở màn ghim (phải tự ghim) | "Tắt màn hình" |
 
 "Nhà" là các ngôi nhà ở màn ứng dụng. Các câu nói chỉ là ví dụ, nói cách khác cũng được.
 
@@ -46,7 +46,7 @@ Server cũng phải được cấu hình cho panel truy cập, xem [README](../R
 - **Vuốt 2 ngón** lên, xuống, trái, phải: mở ứng dụng đã chọn cho hướng đó ở **Hệ thống → Cử chỉ 2 ngón**. Ban đầu cả bốn hướng đều trống.
 - **Màn chính:** chạm dòng ngày để mở lịch, chạm nhiệt độ để mở thời tiết. Có nhạc, lời nhắc hoặc hẹn giờ thì có ô riêng, chạm để mở.
 - **Màn ứng dụng:** mỗi ngôi nhà là một ứng dụng. Nhà nào chưa có dữ liệu thì không hiện.
-- **Màn ghim:** kéo dọc hai cột để chỉnh âm lượng, độ sáng. Chạm 5, 10, 15 hoặc 30 phút để hẹn giờ ngay. Giữ lâu trên một ô hoặc chỗ trống để chọn mục muốn ghim.
+- **Màn ghim:** kéo dọc hai cột để chỉnh âm lượng, độ sáng. Chạm 5, 10, 15 hoặc 30 phút để hẹn giờ ngay. Chạm dấu cộng để ghim thêm. Giữ lâu để sửa: chạm một ô để bỏ, chạm "Xong" khi sửa xong.
 
 ## Nói chuyện với trợ lý
 

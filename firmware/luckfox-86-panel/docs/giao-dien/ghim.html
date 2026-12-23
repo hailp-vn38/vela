@@ -1,0 +1,54 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu thêm, bỏ ghim</title>
+<!-- Mở bằng trình duyệt rồi bấm thử. Xuất ảnh: ?s kèm m=xem|sua|bo|them (màn). -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+@font-face{font-family:M;src:url(../../fonts/Montserrat-Medium.ttf)}
+*{box-sizing:border-box;margin:0}body{background:#fff;font:500 16px/1.4 M,sans-serif;color:#333;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px}
+body.shot{padding:0;display:block}.shot #tip{display:none}.shot #fit{border-radius:0;width:720px;height:720px}
+#fit{width:min(96vw,88vh,720px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:16px;touch-action:none}
+#p{position:absolute;left:0;top:0;width:720px;height:720px;transform-origin:0 0;overflow:hidden;user-select:none;font-size:24px;line-height:1.2;color:#fff3e2;background:#1a1530}
+.a{position:absolute;white-space:nowrap}i{line-height:1;display:block}i::before{font-size:inherit!important;line-height:1!important}
+.r{position:absolute;border-radius:28px;overflow:hidden}.c{display:flex;align-items:center;justify-content:center}[data-b]{cursor:pointer}[data-b]:active{opacity:.7}
+</style><div id="fit"><div id="p"></div></div><div id="tip">Chạm dấu cộng để thêm. Giữ lâu trên một ô để sửa: chạm một ô để bỏ, chạm Xong hoặc chỗ trống để thôi.</div>
+<script>
+const P=document.getElementById('p'),Q=new URLSearchParams(location.search);if(Q.has('s'))document.body.classList.add('shot');
+let K=1;const F=document.getElementById('fit'),size=()=>{K=F.clientWidth/720;P.style.transform=`scale(${K})`};new ResizeObserver(size).observe(F);size();
+const D='#1a1530',W='#fff3e2',OFF='#30294f',I=(n,z)=>`<i class="mdi mdi-${n}" style="font-size:${z}px"></i>`;
+// tên, icon, màu, rộng, cao, chữ khi xem
+const T={vol:['Âm lượng','volume-high','#8fd3ff',1,4],bri:['Độ sáng','brightness-6','#ffc15a',1,4],timer:['Hẹn nhanh','timer-sand','#7fe0b8',2,2],alexa:['Alexa','microphone','#8fd3ff',1,1],
+ rest:['Nghỉ màn','weather-night','#a78bff',1,1],music:['Nhạc','music','#ff7a7f',2,1],weather:['Thời tiết','weather-pouring','#8fd3ff',2,1,'19° Mưa nhỏ'],remind:['Lời nhắc','bell','#ffc15a',2,1,'Chưa có'],
+ quiet:['Im lặng','moon-waning-crescent','#a78bff',1,1],cal:['Lịch','calendar-month','#ff8d5c',1,1],explore:['Khám phá','playlist-music','#ff7a7f',1,1],cog:['Hệ thống','cog','#a78bff',1,1]};
+let at={vol:0,bri:1,timer:2,alexa:10,music:14},mode='xem',cell=0,gone=null;     // at: hàng*4 + cột của góc trái trên
+const cells=(id,k)=>{const [,,,w,h]=T[id],o=[];if(k<0||k%4+w>4||(k>>2)+h>4)return null;for(let r=0;r<h;r++)for(let c=0;c<w;c++)o.push(k+r*4+c);return o};
+const used=()=>new Set(Object.entries(at).flatMap(([id,k])=>cells(id,k)));
+// chỗ đặt có chứa ô vừa chạm; ưu tiên chính ô đó làm góc trái trên
+const place=id=>{const u=used(),[,,,w,h]=T[id];for(let r=0;r<h;r++)for(let c=0;c<w;c++){if(cell%4<c)continue;const k=cell-c-r*4,o=cells(id,k);if(o&&o.every(x=>!u.has(x)))return k}return -1};
+const WHY=(w,h)=>h==4?'Cần 1 cột trống':h==2?'Cần 2×2 ô trống':'Cần 2 ô ngang';
+const edit=()=>mode=='sua',pos=(k,w,h)=>{const [y,p,g]=edit()?[136,140,12]:[22,169,14];return `left:${24+k%4*171.67}px;top:${y+(k>>2)*p}px;width:${w*171.67-14.67}px;height:${h*p-g}px;`};
+const btn=(b,x,w,t,bg,k)=>`<div class="r c" data-b="${b}" style="left:${x}px;top:28px;width:${w}px;height:84px;border-radius:30px;background:${bg};color:${k};font-size:30px">${t}</div>`;
+const title=t=>`<div class="a" style="left:40px;top:34px;font-size:60px;line-height:72px;letter-spacing:-2px">${t}</div>`;
+const face=(ic,n)=>`<div class="a" style="left:20px;top:${edit()?14:20}px">${I(ic,52)}</div><div class="a" style="left:22px;bottom:18px">${n}</div>`;
+function tile(id,k){const [n,ic,c,w,h,live]=T[id],s=pos(k,w,h);
+ if(edit())return `<div class="r" data-b="bo:${id}" style="${s}background:${c};color:${D}">${face(ic,n)}<div class="a c" style="right:12px;top:12px;width:44px;height:44px;border-radius:22px;background:${D};color:${W}">${I('minus',32)}</div></div>`;
+ if(h==4){const v=id=='vol'?60:80;return `<div class="r" style="${s}background:${OFF}"><div class="a" style="left:0;right:0;bottom:0;height:${v}%;background:${c}"></div><div class="a" style="left:0;right:0;top:24px;text-align:center;font-size:46px">${v}%</div><div class="a c" style="left:0;right:0;bottom:26px;color:${D}">${I(ic,56)}</div></div>`}
+ if(id=='timer')return [5,10,15,30].map((m,i)=>`<div class="r" style="${pos(k+i%2+(i>>1)*4,1,1)}background:${c};color:${D}"><div class="a" style="left:20px;top:8px;font-size:80px;line-height:96px;letter-spacing:-3px">${m}</div><div class="a" style="left:22px;bottom:18px">phút</div></div>`).join('');
+ if(id=='music')return `<div class="r" style="${s}background:#c23a3f"><div class="a" style="left:22px;top:22px;font-size:28px">Đêm trên vịnh</div><div class="a" style="left:20px;bottom:18px;display:flex;gap:34px">${I('pause',60)}${I('skip-next',60)}</div></div>`;
+ const dark=id=='rest'||id=='quiet';
+ return `<div class="r" style="${s}background:${dark?OFF:c};color:${dark?W:D}">${face(ic,n)}${live?`<div class="a" style="left:92px;top:29px;font-size:28px">${live}</div>`:''}</div>`}
+function draw(){let h='';
+ if(mode=='them'){h=title('Thêm gì?')+btn('ve',546,150,'Thôi',OFF,W);
+  Object.keys(T).filter(id=>!(id in at)).map(id=>[id,place(id)]).sort((a,b)=>(a[1]<0)-(b[1]<0)).forEach(([id,k],i)=>{const [n,ic,c,w,hh]=T[id],ok=k>=0;
+   h+=`<div class="r" ${ok?`data-b="them:${id}"`:''} style="left:${24+i%3*229}px;top:${136+(i/3|0)*144}px;width:214px;height:130px;background:${ok?c:OFF};color:${ok?D:W}${ok?'':';opacity:.6'}"><div class="a" style="left:20px;top:14px">${I(ic,ok?52:36)}</div><div class="a" style="left:22px;bottom:${ok?14:42}px;font-size:26px">${n}</div>${ok?'':`<div class="a" style="left:22px;bottom:14px;font-size:22px">${WHY(w,hh)}</div>`}</div>`})
+ }else{const u=used();
+  if(edit())h=(gone?`<div class="a" style="left:40px;top:52px;font-size:30px">Đã bỏ ${T[gone[0]][0]}</div>`+btn('hoan',336,196,'Hoàn tác',OFF,W):title('Sửa ghim'))+btn('xong',546,150,'Xong','#ffc15a',D);
+  h=`<svg class="a" width="720" height="720"><rect width="720" height="720" fill="#38296b"/><rect y="418" width="720" height="302" fill="#33265f"/><path fill="#4a2a68" d="M0 470V300Q120 250 260 290Q420 240 560 300Q660 320 720 352V470Z"/><path d="M0 720V654H640Q690 654 720 666V720Z" fill="#2a1f4d"/></svg>`+(edit()?`<div class="a" style="inset:0;background:#1a1530be"></div>`+h:'');
+  for(let k=0;k<16;k++)if(!u.has(k))h+=`<div class="r c" data-b="cong:${k}" style="${pos(k,1,1)}background:#1a15305a;border:3px solid #fff3e259;color:#fff3e2b3">${I('plus',56)}</div>`;
+  for(const id in at)h+=tile(id,at[id]);
+  if(!edit())h+=`<div class="a" style="left:0;right:0;top:704px;display:flex;gap:10px;justify-content:center">${[26,8,8].map((w,i)=>`<b style="width:${w}px;height:8px;border-radius:4px;background:${W};opacity:${i?.35:.95}"></b>`).join('')}</div>`}
+ P.innerHTML=h}
+let from='xem',held=0,hold;
+const ACT={cong:k=>{from=mode;cell=+k;gone=null;mode='them'},them:id=>{at[id]=place(id);mode='sua'},ve:()=>mode=from,bo:id=>{gone=[id,at[id]];delete at[id]},hoan:()=>{at[gone[0]]=gone[1];gone=null},xong:()=>{gone=null;mode='xem'}};
+P.onpointerdown=()=>{held=0;if(mode=='xem')hold=setTimeout(()=>{held=1;gone=null;mode='sua';draw()},400)};P.onpointerup=P.onpointercancel=()=>clearTimeout(hold);
+P.onclick=e=>{if(held){held=0;return}const b=e.target.closest('[data-b]');if(!b){if(mode=='sua'&&!e.target.closest('.r')){ACT.xong();draw()}return}const [a,x]=b.dataset.b.split(':');ACT[a](x);draw()};
+const m=Q.get('m');if(m=='sua')mode='sua';if(m=='bo'){mode='sua';ACT.bo('music')}if(m=='them')ACT.cong(11);if(m=='rong'){ACT.bo('music');ACT.cong(14)}draw();
+</script></html>

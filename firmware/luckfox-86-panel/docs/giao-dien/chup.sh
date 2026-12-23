@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, thoi-tiet.html, hen-gio.html, loi-nhac.html, lich.html, he-thong.html, kham-pha.html, loi-bai-hat.html và loa.html (cần Chrome và mạng để tải font icon). Dùng:
+# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, ghim.html, thoi-tiet.html, hen-gio.html, loi-nhac.html, lich.html, he-thong.html, kham-pha.html, loi-bai-hat.html và loa.html (cần Chrome và mạng để tải font icon). Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
 set -u
@@ -14,6 +14,7 @@ one() {
     case "$2" in m=*) page=thiet-lap-cho.html ;; esac
     case "$1" in anh/3[1-9]*|anh/4*|nen/nl-*) page=nhac-loi.html ;; esac
     case "$1" in anh/4[3-9]*|nen/doi*) page=ba-man.html ;; esac
+    case "$1" in anh/4[45]*) page=ghim.html ;; esac
     case "$1" in anh/4[7-9]*|anh/5*) page=thoi-tiet.html ;; esac
     case "$1" in anh/5[4-9]*|anh/6*|nen/hg-*) page=hen-gio.html ;; esac
     case "$1" in anh/6[2-9]*) page=loi-nhac.html ;; esac
@@ -82,8 +83,10 @@ anh/40-loi-bi-ngat m=dut
 anh/41-loi-tren-nhac m=dutnhac
 anh/42-loi-micro m=mic
 anh/43-ung-dung p=2
-anh/44-ghim p=0
-anh/45-chon-ghim p=0&pick
+anh/44-ghim m=xem
+anh/44-ghim-sua m=sua
+anh/44-ghim-bo m=bo
+anh/45-chon-ghim m=them
 anh/46-dang-vuot x=380
 anh/47-thoi-tiet-ngay n=hcm&h=9
 anh/48-thoi-tiet-sap-mua n=hcm&h=33

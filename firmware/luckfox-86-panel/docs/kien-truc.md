@@ -140,6 +140,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/quiet_nightly` | không làm phiền mỗi đêm, 22 giờ đến 6 giờ: 1 bật, 0 tắt | 0 |
 | `/data/idle_seconds` | số giây chờ trước màn chờ, 15–600; 0 là không nghỉ | 60 |
 | `/data/gesture_up`, `_down`, `_left`, `_right` | ứng dụng mở khi vuốt 2 ngón: số thứ tự trong bảng `APP` của `apps.c`, -1 là không | -1 |
+| `/data/pin_cells` | các mục ở màn ghim, dạng `mục:ô` (bảng `PIN` của `pin_grid.c`), `-` là đã bỏ hết | `0:0 1:1 2:2 3:10 5:14` |
 | `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
 | `/data/reminders` | lời nhắc, một dòng JSON | – |
 | `/data/music/` | phiên ẩn danh của YouTube Music và ảnh bìa, tự tạo | – |

@@ -8,6 +8,7 @@
 - Thiết lập ban đầu và màn chờ: [`giao-dien/thiet-lap-cho.html`](giao-dien/thiet-lap-cho.html), mở kèm `?m=<tên màn>`, ví dụ `?m=wifi`.
 - Đến giờ nhắc và báo lỗi: [`giao-dien/nhac-loi.html`](giao-dien/nhac-loi.html), cũng mở kèm `?m=<tên màn>`, ví dụ `?m=nhac`.
 - Ba màn vuốt ngang: [`giao-dien/ba-man.html`](giao-dien/ba-man.html), kéo thử được bằng chuột.
+- Thêm, bỏ ghim: [`giao-dien/ghim.html`](giao-dien/ghim.html), chạm và giữ thử được bằng chuột.
 - Màn thời tiết: [`giao-dien/thoi-tiet.html`](giao-dien/thoi-tiet.html), kéo thử được bằng chuột.
 - Màn hẹn giờ: [`giao-dien/hen-gio.html`](giao-dien/hen-gio.html), kéo thử được bằng chuột.
 - Màn lịch: [`giao-dien/lich.html`](giao-dien/lich.html), vuốt thử được bằng chuột.
@@ -26,7 +27,7 @@
 2. **Cả màn hình trả lời bằng hình.** Lời đáp đã có giọng đọc, chữ chỉ là phụ đề nhỏ.
 3. **Orb chỉ hiện khi đang thoại**, nổi trên mọi màn, không nằm trong khung. Lúc rảnh không có Orb.
 4. **Chỉ dùng màu phẳng.** Màn 18 bit sẽ lộ sọc nếu dùng dải chuyển màu.
-5. **Không có dữ liệu thì ẩn**, không hiện ô trống.
+5. **Không có dữ liệu thì ẩn**, không hiện ô trống. Trừ màn ghim: mục người dùng tự ghim luôn đứng đúng chỗ, chưa có dữ liệu thì ghi "Chưa phát", "Chưa có".
 
 ## 2. Các màn
 
@@ -59,9 +60,16 @@ Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên ph�
 
 - Hai cột kéo dọc để đổi mức; kéo ngang trên cột vẫn là vuốt màn.
 - Chạm 5, 10, 15 hoặc 30 phút là đếm ngay. Đang đếm thì bốn ô gộp thành một, chạm để mở màn hẹn giờ.
-- Giữ lâu trên một ô hoặc chỗ trống (trừ hai cột) để mở trang [chọn ghim](giao-dien/anh/45-chon-ghim.png). Hết chỗ trong lưới thì không ghim thêm được.
-- Mục đã ghim mà chưa có dữ liệu thì ẩn. Lựa chọn lưu ở khóa `pins`.
-- Ô "Im lặng" bật tắt không làm phiền, không ghim sẵn vì lưới mặc định đã kín. Trang chọn ghim nay có bốn hàng, ô cao 130; ảnh `45` là bản cũ.
+- Ô trống có dấu cộng. Chạm vào thì mở trang chọn; mục được chọn nằm ngay chỗ vừa chạm, rồi về lưới ở trạng thái đang sửa.
+- **Sửa:** giữ lâu 0,4 giây ở bất kỳ đâu thì mỗi ô hiện dấu trừ ngay tại chỗ. Trên hai cột phải giữ yên khoảng 0,8 giây, để ngập ngừng trước khi kéo không bị tính là giữ. Chạm một ô để bỏ; bỏ nhầm thì có "Hoàn tác". Chạm "Xong", chạm chỗ trống hoặc vuốt sang màn khác là thôi sửa.
+- Trang chọn chỉ liệt kê mục chưa ghim. Mục không vừa chỗ thì xếp sau, mờ đi và ghi lý do, ví dụ "Cần 2 ô ngang".
+- Bỏ một mục thì các ô khác đứng yên. Chưa kéo thả để đổi chỗ được: bỏ rồi thêm ở ô khác.
+- Mặc định có âm lượng, độ sáng, hẹn nhanh, Alexa và nhạc, chừa một ô trống để thấy dấu cộng. Ghim thêm được: nghỉ màn, im lặng, thời tiết, lời nhắc, lịch, khám phá, hệ thống.
+- Vị trí lưu ở khóa `pin_cells`. Panel đã chọn ghim từ bản trước thì giữ nguyên lựa chọn cũ (khóa `pins`), trừ ô Tin tức đã bỏ vì chưa có nguồn tin.
+
+| Đang sửa | Vừa bỏ một mục | Chọn mục |
+| --- | --- | --- |
+| ![](giao-dien/anh/44-ghim-sua.png) | ![](giao-dien/anh/44-ghim-bo.png) | ![](giao-dien/anh/45-chon-ghim.png) |
 
 Mở màn khác rồi quay về bằng nút quay lại thì vẫn ở màn vừa rời. Màn chờ bật lên thì đưa về màn chính.
 
@@ -583,7 +591,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Chuyển màn, vào và ra màn chờ | `bloom.c`, gọi từ `screens.c` và `screensaver.c`; giữ ba ảnh cả màn, khoảng 6 MB, tới khi chạy xong | xong, chưa đo trên bo |
 | Cảnh kéo dài hai bên | `pano.c` | xong |
 | Phố ứng dụng | `apps.c` | xong; Thời tiết, Hẹn giờ và Cài đặt có dữ liệu thật |
-| Màn ghim, chọn ghim | `pins.c`; cột mức `gauge.c` dùng chung với Cài đặt | xong |
+| Màn ghim, chọn ghim | `pins.c`, `pin_pick.c`, vị trí các ô `pin_grid.c`; cột mức `gauge.c` dùng chung với Cài đặt | xong |
 | Cảnh nền, mưa, chọn cảnh | `scene.c`; ảnh nhúng thẳng từ `assets/nen/` | xong |
 | Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `home_data.h` | xong, chưa có nguồn dữ liệu thật |
 | Lớp thoại, phụ đề | `talk.c`, `orb.c` | xong |
