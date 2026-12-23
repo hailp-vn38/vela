@@ -143,12 +143,35 @@ fn normalize_tool_parameters(params: &Value) -> Value {
         {
             cloned.insert("properties".to_owned(), json!({}));
         }
-        return Value::Object(cloned);
+        let mut schema = Value::Object(cloned);
+        convert_nullable_types(&mut schema);
+        return schema;
     }
     json!({
         "type": "object",
         "properties": {},
     })
+}
+
+/// Gemini's `type` holds one type, so `["T", "null"]` is sent as `T` with `nullable`.
+fn convert_nullable_types(schema: &mut Value) {
+    let Some(obj) = schema.as_object_mut() else {
+        return;
+    };
+    let single_type = match obj.get("type").and_then(Value::as_array).map(Vec::as_slice) {
+        Some([kind, null] | [null, kind]) if null == "null" => Some(kind.clone()),
+        _ => None,
+    };
+    if let Some(kind) = single_type {
+        obj.insert("type".to_owned(), kind);
+        obj.insert("nullable".to_owned(), json!(true));
+    }
+    if let Some(properties) = obj.get_mut("properties").and_then(Value::as_object_mut) {
+        properties.values_mut().for_each(convert_nullable_types);
+    }
+    if let Some(items) = obj.get_mut("items") {
+        convert_nullable_types(items);
+    }
 }
 
 fn push_or_merge_parts(contents: &mut Vec<Value>, role: &str, mut parts: Vec<Value>) {
@@ -696,3 +719,7 @@ fn has_finish_reason(value: &Value) -> bool {
             })
         })
 }
+
+#[cfg(test)]
+#[path = "gemini_tests.rs"]
+mod tests;
