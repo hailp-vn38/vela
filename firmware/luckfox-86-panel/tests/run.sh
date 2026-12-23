@@ -11,6 +11,7 @@ export VELA_MUSIC_PLAYER="$PWD/tests/fake_music_player.py"      # không gọi Y
 ./build-test/test_weather
 ./build-test/test_countdown
 ./build-test/test_lunar
+./build-test/test_fingers
 ./build-test/test_wake_word
 if [ "$(uname)" = Linux ]; then ./build-test/test_pcm_board; ./build-test/test_wifi; fi      # aplay, arecord, wpa_cli giả
 PORT=${PORT:-18473}

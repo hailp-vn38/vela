@@ -63,7 +63,20 @@ Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên ph�
 - Mục đã ghim mà chưa có dữ liệu thì ẩn. Lựa chọn lưu ở khóa `pins`.
 - Ô "Im lặng" bật tắt không làm phiền, không ghim sẵn vì lưới mặc định đã kín. Trang chọn ghim nay có bốn hàng, ô cao 130; ảnh `45` là bản cũ.
 
-Mở màn khác rồi quay về thì vẫn ở màn vừa rời. Màn chờ bật lên thì đưa về màn chính.
+Mở màn khác rồi quay về bằng nút quay lại thì vẫn ở màn vừa rời. Màn chờ bật lên thì đưa về màn chính.
+
+**Về thẳng màn chính:** ở mọi màn khác, đặt ngón tay trong 32 px sát đáy rồi vuốt lên 80 px. Luôn về màn giữa, không dừng ở màn ghim hay màn ứng dụng.
+
+- Vạch kem 120×5 ở giữa đáy, độ đục 45 %, là gợi ý.
+- Chạm trong dải đó vẫn tới nút bên dưới, tính lúc nhả tay. Kéo bắt đầu từ dải đó thì không cuộn và không đổi mức của màn.
+- Không có ở ba màn chính và lúc thiết lập ban đầu. Lớp thoại, lời nhắc, chuông, báo lỗi và màn chờ nằm trên nên cũng không nhận cú vuốt này.
+
+**Vuốt 2 ngón** theo bốn hướng để mở ứng dụng, chọn ở [Hệ thống](#hệ-thống) → Cử chỉ 2 ngón. Mặc định cả bốn hướng đều trống.
+
+- Cả hai ngón phải cùng đi 90 px về một phía. Chụm, xòe, vuốt chéo, một ngón đứng yên hoặc ba ngón thì không tính. Mỗi cú chỉ mở một lần, muốn vuốt tiếp phải nhấc hết tay.
+- Ngón thứ hai chạm vào thì hủy thao tác một ngón đang dở.
+- Màn chờ đang bật thì vuốt là thoát và mở luôn ứng dụng. Có lớp thoại, lời nhắc, chuông, báo lỗi, hoặc đang thiết lập ban đầu thì không mở.
+- **Chưa thử trên bo:** cần xem driver GT911 có báo đủ hai ngón không. Thử trên sim: giữ Shift rồi kéo chuột.
 
 ### Chuyển màn
 
@@ -264,7 +277,7 @@ Phần kỹ thuật phải thử trên bo trước khi nối loa thật:
 
 Mẫu bấm thử: [`giao-dien/he-thong.html`](giao-dien/he-thong.html).
 
-| Cả năm tầng | Mạng | Trợ lý |
+| Tất cả các tầng | Mạng | Trợ lý |
 | --- | --- | --- |
 | ![](giao-dien/anh/80-he-thong.png) | ![](giao-dien/anh/81-he-thong-mang.png) | ![](giao-dien/anh/82-he-thong-tro-ly.png) |
 
@@ -272,7 +285,8 @@ Mẫu bấm thử: [`giao-dien/he-thong.html`](giao-dien/he-thong.html).
 | --- | --- | --- |
 | ![](giao-dien/anh/83-he-thong-man-hinh.png) | ![](giao-dien/anh/84-he-thong-noi-o.png) | ![](giao-dien/anh/86-he-thong-dang-giu.png) |
 
-- Mỗi nhóm là một tầng nước, càng sâu càng tối. Chạm để mở, chạm lần nữa để đóng. Mở một tầng thì bốn tầng kia còn 62 px, vẫn chạm được, nên không phải cuộn.
+- Mỗi nhóm là một tầng nước, càng sâu càng tối. Chạm để mở, chạm lần nữa để đóng. Mở một tầng thì năm tầng kia còn 49 px, vẫn chạm được, nên không phải cuộn. Các ảnh trên là bản cũ, chưa có tầng Cử chỉ 2 ngón.
+- **Cử chỉ 2 ngón:** bốn ô cho bốn hướng. Chạm một ô để chọn ứng dụng hoặc "Không", chọn xong thì về lại bốn ô.
 - Nút quay lại đóng tầng đang mở trước, rồi mới về màn trước. Từ màn Wi-Fi, Server hay chọn nơi quay về thì tầng vừa rời vẫn mở.
 - Trạng thái server là kết quả của lần nối gần nhất, màn này không tự gọi server. Chưa nối lần nào thì chỉ ghi "Server".
 - "Tiếng ting khi nối" chỉ tắt tiếng báo phiên thoại. Chuông hẹn giờ và lời nhắc vẫn kêu.
@@ -564,6 +578,8 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | --- | --- | --- |
 | Màn chính, header riêng | `home.c` | xong, thay `chat.c` |
 | Khung vuốt, ba chấm | `home.c`, dùng cuộn có sẵn của LVGL | xong |
+| Vuốt 2 ngón mở ứng dụng | `gestures.c`; đếm ngón và nhận hướng ở `src/platform/fingers.c` | xong trên sim; chưa thử trên bo |
+| Vuốt từ đáy về màn chính | `screens.c` | xong; chưa thử độ nhạy sát mép trên bo |
 | Chuyển màn, vào và ra màn chờ | `bloom.c`, gọi từ `screens.c` và `screensaver.c`; giữ ba ảnh cả màn, khoảng 6 MB, tới khi chạy xong | xong, chưa đo trên bo |
 | Cảnh kéo dài hai bên | `pano.c` | xong |
 | Phố ứng dụng | `apps.c` | xong; Thời tiết, Hẹn giờ và Cài đặt có dữ liệu thật |

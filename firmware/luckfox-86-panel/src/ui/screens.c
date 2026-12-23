@@ -3,12 +3,17 @@
 #include "answer.h"
 #include "bloom.h"
 #include "fault.h"
+#include "home.h"
+#include "setup.h"
 #include "theme.h"
+#include "widgets.h"
 
 #define OPEN_MS 650
 #define BACK_MS 500
+#define EDGE 32                               /* dải sát đáy nhận cú vuốt về màn chính */
+#define PULL 80                               /* kéo lên chừng này thì về */
 
-static lv_obj_t *root;
+static lv_obj_t *root, *edge;
 static const screen_t *current;
 
 /* Đường đã đi từ màn chính tới màn đang mở, mỗi màn kèm chỗ đã chạm để mở nó */
@@ -37,6 +42,7 @@ static void open_async(void *next)
     lv_obj_clean(root);
     current = next;
     current->create(root);
+    show(edge, current != &screen_home && !setup_running());
     if (!before) return;
     const uint32_t *ring = top->ring[0] ? top->ring : PURPLE;
     bloom_start(before, &(bloom_t){ .at = at, .ring = { ring[0], ring[1] }, .ms = back ? BACK_MS : OPEN_MS, .open = !back });
@@ -57,6 +63,42 @@ void screen_back(void) { screen_open(path[LV_MAX(depth - 1, 0)].screen); }
 
 bool screen_is(const screen_t *s) { return current == s; }
 
+/* Dải `edge` nằm trên mọi màn nên ngón tay đặt vào đó không kéo nhầm thứ bên dưới; chỉ chạm thì chuyển lại cho object ở chỗ ấy */
+static void edge_touch(lv_event_t *e)
+{
+    static lv_point_t from;
+    static bool moved;
+    lv_point_t p;
+    lv_indev_t *finger = lv_indev_active();
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_indev_get_point(finger, &p);
+    int up = from.y - p.y, side = LV_ABS(p.x - from.x);
+    if (code == LV_EVENT_PRESSED) { from = p; moved = false; }
+    else if (code == LV_EVENT_PRESSING) {
+        if (LV_ABS(up) > 10 || side > 10) moved = true;
+        if (up < PULL || up < side) return;
+        home_show(PAGE_HOME);
+        lv_indev_wait_release(finger);
+    } else if (code == LV_EVENT_SHORT_CLICKED && !moved) {
+        static const lv_event_code_t TAP[] = { LV_EVENT_PRESSED, LV_EVENT_RELEASED, LV_EVENT_SHORT_CLICKED, LV_EVENT_CLICKED };
+        lv_obj_t *o = lv_indev_search_obj(root, &p);
+        for (int i = 0; o && i < 4; i++) if (lv_obj_send_event(o, TAP[i], finger) == LV_RESULT_INVALID) return;
+    }
+}
+
+static void create_edge(lv_obj_t *scr)
+{
+    edge = box(scr, 720, EDGE, C_BG);
+    lv_obj_set_style_bg_opa(edge, 0, 0);
+    lv_obj_set_y(edge, 720 - EDGE);
+    lv_obj_add_event_cb(edge, edge_touch, LV_EVENT_ALL, NULL);
+    lv_obj_t *bar = box(edge, 120, 5, lv_color_hex(0xfff3e2));
+    lv_obj_set_style_radius(bar, 3, 0);
+    lv_obj_set_style_bg_opa(bar, 115, 0);
+    lv_obj_align(bar, LV_ALIGN_BOTTOM_MID, 0, -8);
+    lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+}
+
 void screens_init(void)
 {
     lv_obj_t *scr = lv_screen_active();
@@ -66,6 +108,7 @@ void screens_init(void)
     lv_obj_remove_style_all(root);
     lv_obj_set_size(root, 720, 720);
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+    create_edge(scr);
     path[0].screen = &screen_home;
     open_async((void *)&screen_home);
     speaker_wave_init();

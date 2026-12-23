@@ -139,6 +139,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/quiet_until` | không làm phiền bật bằng tay: số dương là im tới mốc đó (giây Unix), số âm là không im tới mốc đó | 0 |
 | `/data/quiet_nightly` | không làm phiền mỗi đêm, 22 giờ đến 6 giờ: 1 bật, 0 tắt | 0 |
 | `/data/idle_seconds` | số giây chờ trước màn chờ, 15–600; 0 là không nghỉ | 60 |
+| `/data/gesture_up`, `_down`, `_left`, `_right` | ứng dụng mở khi vuốt 2 ngón: số thứ tự trong bảng `APP` của `apps.c`, -1 là không | -1 |
 | `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
 | `/data/reminders` | lời nhắc, một dòng JSON | – |
 | `/data/music/` | phiên ẩn danh của YouTube Music và ảnh bìa, tự tạo | – |

@@ -2,6 +2,7 @@
 /* Bản chạy thử trên máy tính: cửa sổ SDL2 720x720, chuột thay cảm ứng.
  * VELA_SHOT=f.raw: chụp màn hình (BGRX) sau VELA_SHOT_MS (mặc định 1500) rồi thoát.
  * Phím 1..9, R, D, T, L: diễn câu thoại, lời nhắc, hết giờ, lỗi ở chế độ demo (VELA_DEMO, xem demo.h).
+ * Giữ Shift rồi kéo chuột: hai ngón cách nhau 160 px.
  * VELA_TAP=1: tự chạm nút micro lúc khởi động. */
 #include "hal.h"
 #include "demo.h"
@@ -19,6 +20,19 @@ void hal_init(void)
     lv_timer_set_period(lv_anim_get_timer(), 5);
     lv_sdl_window_set_title(d, "Vela - Luckfox 86 Panel");
     lv_sdl_mouse_create();
+}
+
+void hal_fingers(fingers_t *f)
+{
+    int x, y;
+    bool down = SDL_GetMouseState(&x, &y) & SDL_BUTTON(SDL_BUTTON_LEFT), two = down && (SDL_GetModState() & KMOD_SHIFT);
+    for (int i = 0; i < 2; i++) {
+        fingers_feed(f, FEV_ABS, FABS_SLOT, i);
+        fingers_feed(f, FEV_ABS, FABS_ID, (i ? two : down) ? i : -1);
+        fingers_feed(f, FEV_ABS, FABS_X, x + 160 * i);
+        fingers_feed(f, FEV_ABS, FABS_Y, y);
+    }
+    fingers_feed(f, FEV_SYN, FSYN_REPORT, 0);
 }
 
 static void shot(lv_timer_t *t)

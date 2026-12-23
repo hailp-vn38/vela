@@ -1,9 +1,11 @@
 /* Màn hệ thống: mỗi nhóm cài đặt là một tầng nước, chạm thì tầng đó nở ra.
  * Dựng lại cả màn khi có gì đổi (view_t), trừ lúc ngón tay còn trên màn. Mẫu: docs/giao-dien/he-thong.html */
+#include "apps.h"
 #include "backlight.h"
 #include "chime.h"
 #include "device.h"
 #include "forecast.h"
+#include "gestures.h"
 #include "power.h"
 #include "quiet.h"
 #include "scene.h"
@@ -22,19 +24,20 @@
 #define DARK 0x1a1530
 #define CREAM 0xfff3e2
 #define TOP 112                               /* mặt nước đầu tiên */
-#define THIN 62                               /* tầng thu mỏng */
-#define TIERS 5
+#define THIN 49                               /* tầng thu mỏng */
+#define TIERS 6
 #define BOAT 84
 #define SUN_X 560
 #define HOLD_MS 3000
 
-enum { NET, VOICE, SCREEN, PLACE, DEVICE, NONE = -1 };
+enum { NET, VOICE, SCREEN, GESTURE, PLACE, DEVICE, NONE = -1 };
 
 typedef struct { const char *name, *icon; uint32_t water, tile, ink; } tier_t;
 static const tier_t TIER[TIERS] = {
     { "Mạng", "wifi", 0x8fd3ff, 0x6fbdf0, DARK },
     { "Trợ lý", "microphone", 0x5fb0e6, 0x4398d1, DARK },
     { "Màn hình", "brightness-6", 0x2b70ab, 0x1f5a8f, CREAM },
+    { "Cử chỉ 2 ngón", "tablet", 0x235f96, 0x1a4d7d, CREAM },
     { "Nơi ở và giờ", "map-marker", 0x1b4d80, 0x143d69, CREAM },
     { "Thiết bị", "information-outline", 0x102f55, 0x1c4270, CREAM },
 };
@@ -42,6 +45,7 @@ static const tier_t TIER[TIERS] = {
 /* Mọi thứ đang hiện. Khác lần dựng trước thì dựng lại. Ngoài các dòng tóm tắt, chỉ điền phần của tầng đang mở */
 typedef struct {
     int tier, idle, dbm, mem;
+    int gesture[SWIPES], picking;
     bool wifi, wake, chime, nightly;
     int speaker;                              /* loa Bluetooth đang dùng, -1: không có */
     voice_link_t link;
@@ -63,6 +67,7 @@ static lv_timer_t *timer;
 static lv_draw_buf_t *boat;
 static view_t shown;
 static int tier = NONE;
+static int picking = SWIPE_NONE;              /* đang chọn ứng dụng cho hướng này */
 static meter_t light[2], hold[2];
 static uint32_t held_at;
 static bool erasing;                          /* lần khởi động lại gần nhất có kèm xóa cài đặt */
@@ -92,6 +97,8 @@ static void read_view(view_t *v)
     wifi_status_t st;
     memset(v, 0, sizeof(*v));                 /* so bằng memcmp nên phần thừa sau chuỗi cũng phải bằng 0 */
     v->tier = tier;
+    v->picking = picking;
+    for (int i = 0; i < SWIPES; i++) v->gesture[i] = gesture_app(i);
     v->idle = screensaver_idle();
     v->wake = voice_wake_enabled();
     v->power = power_state();
@@ -255,8 +262,15 @@ static void meter_set(meter_t *m, int pct, const char *text)
 /* ---- thao tác ---- */
 
 static void refresh(void) { lv_timer_ready(timer); }                 /* dựng lại sau khi sự kiện này xong */
-static void back(lv_event_t *e) { (void)e; if (tier == NONE) screen_back(); else { tier = NONE; refresh(); } }
-static void pick_tier(lv_event_t *e) { int i = (int)(intptr_t)lv_event_get_user_data(e); tier = i == tier ? NONE : i; refresh(); }
+static void back(lv_event_t *e)
+{
+    (void)e;
+    if (tier == NONE) { screen_back(); return; }
+    if (picking != SWIPE_NONE) picking = SWIPE_NONE;
+    else tier = NONE;
+    refresh();
+}
+static void pick_tier(lv_event_t *e) { int i = (int)(intptr_t)lv_event_get_user_data(e); tier = i == tier ? NONE : i; picking = SWIPE_NONE; refresh(); }
 static void open_wifi(lv_event_t *e) { (void)e; screen_open(&screen_wifi); }
 static void open_speaker(lv_event_t *e) { (void)e; screen_open(&screen_speaker); }
 static void open_server(lv_event_t *e) { (void)e; screen_open(&screen_server); }
@@ -265,6 +279,9 @@ static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_ena
 static void toggle_chime(lv_event_t *e) { (void)e; chime_set(!chime_enabled()); refresh(); }
 static void toggle_nightly(lv_event_t *e) { (void)e; quiet_set_nightly(!quiet_nightly()); refresh(); }
 static void pick_idle(lv_event_t *e) { screensaver_set_idle((int)(intptr_t)lv_event_get_user_data(e)); refresh(); }
+
+static void pick_swipe(lv_event_t *e) { picking = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_current_target_obj(e)); refresh(); }
+static void pick_app(lv_event_t *e) { gesture_set(picking, (int)(intptr_t)lv_event_get_user_data(e)); picking = SWIPE_NONE; refresh(); }
 
 static void show_light(int i)
 {
@@ -382,6 +399,34 @@ static void build_screen(int y)
     }
 }
 
+static void app_tile(int k, int y, int app, const char *name, const char *icon)
+{
+    bool on = shown.gesture[picking] == app;
+    lv_obj_t *o = tile(24 + k % 4 * 171, y + 30 + k / 4 * 122, 159, 110, on ? CREAM : TIER[GESTURE].tile, on ? DARK : CREAM, pick_app, app);
+    lv_obj_align(sign(o, 46, 0, 0, icon), LV_ALIGN_TOP_MID, 0, 14);
+    lv_obj_align(word(o, 22, 0, 0, name), LV_ALIGN_BOTTOM_MID, 0, -12);
+}
+
+static void build_gesture(int y)
+{
+    static const struct { const char *name, *icon; } WAY[SWIPES] = {
+        [SWIPE_UP] = { "Vuốt lên", "chevron-up" }, [SWIPE_DOWN] = { "Vuốt xuống", "chevron-down" },
+        [SWIPE_LEFT] = { "Vuốt sang trái", "chevron-left" }, [SWIPE_RIGHT] = { "Vuốt sang phải", "chevron-right" } };
+    const char *name, *icon;
+    if (picking == SWIPE_NONE) {
+        for (int i = 0; i < SWIPES; i++) {
+            if (!app_get(shown.gesture[i], &name, &icon)) name = "Không mở gì";
+            lv_obj_set_user_data(half_tile(24 + i % 2 * 343, y + i / 2 * 140, WAY[i].icon, WAY[i].name, name, pick_swipe), (void *)(intptr_t)i);
+        }
+        return;
+    }
+    char t[48];
+    snprintf(t, sizeof(t), "%s bằng 2 ngón thì mở", WAY[picking].name);
+    note(page, 28, y + 14, t);
+    app_tile(0, y, -1, "Không", "close");
+    for (int i = 0, k = 1; k < 8 && i < 16; i++) if (app_get(i, &name, &icon)) app_tile(k++, y, i, name, icon);
+}
+
 static void build_place(int y)
 {
     link_tile(y, "map-marker", "Dùng cho thời tiết", shown.place[0] ? shown.place : "Chọn nơi ở", open_place);
@@ -440,6 +485,11 @@ static void build_tier(int i)
     else if (i == VOICE) snprintf(t, sizeof(t), shown.wake ? "Gọi bằng \"%s\"" : "Đã tắt \"%s\"", WAKE_WORD);
     else if (i == SCREEN && !shown.idle) snprintf(t, sizeof(t), "Luôn sáng");
     else if (i == SCREEN) { snprintf(t, sizeof(t), "Nghỉ sau "); idle_name(shown.idle, t + strlen(t), sizeof(t) - strlen(t)); }
+    else if (i == GESTURE) {
+        int n = 0;
+        for (int k = 0; k < SWIPES; k++) n += shown.gesture[k] >= 0;
+        snprintf(t, sizeof(t), n ? "%d hướng" : "Chưa đặt", n);
+    }
     else if (i == PLACE) snprintf(t, sizeof(t), "%s", shown.place[0] ? shown.place : "Chưa chọn");
     else snprintf(t, sizeof(t), "Bản " FIRMWARE_VERSION);
     px = full ? 28 : 22;
@@ -451,7 +501,7 @@ static void build_tier(int i)
 
 static void build(void)
 {
-    static void (*const INSIDE[TIERS])(int y) = { build_net, build_voice, build_screen, build_place, build_device };
+    static void (*const INSIDE[TIERS])(int y) = { build_net, build_voice, build_screen, build_gesture, build_place, build_device };
     lv_obj_clean(root_obj);
     mic_btn = NULL;
     if (shown.power == POWER_LEAVING) {
@@ -507,5 +557,6 @@ const screen_t screen_system = { .create = create, .destroy = destroy, .ring = {
 void system_open(void)
 {
     tier = NONE;
+    picking = SWIPE_NONE;
     screen_open(&screen_system);
 }

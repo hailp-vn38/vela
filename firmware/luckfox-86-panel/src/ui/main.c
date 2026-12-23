@@ -3,6 +3,7 @@
 #include "device_tools.h"
 #include "fonts.h"
 #include "forecast.h"
+#include "gestures.h"
 #include "hal.h"
 #include "home_data.h"
 #include "quiet.h"
@@ -28,6 +29,7 @@ int main(void)
     weather_start();
     screens_init();
     screensaver_init();
+    gestures_init();
     backlight_init();
     forecast_init();
     if (!getenv("VELA_DEMO")) reminder_load();        /* demo có lời nhắc mẫu, không đụng tới lời nhắc thật */

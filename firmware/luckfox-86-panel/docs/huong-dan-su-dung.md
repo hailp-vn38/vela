@@ -42,6 +42,8 @@ Server cũng phải được cấu hình cho panel truy cập, xem [README](../R
 ## Đi lại giữa các màn
 
 - **Vuốt sang phải** từ màn chính: màn ghim. **Vuốt sang trái:** màn ứng dụng.
+- **Về màn chính từ bất kỳ màn nào:** đặt ngón tay ở vạch sát đáy rồi vuốt lên.
+- **Vuốt 2 ngón** lên, xuống, trái, phải: mở ứng dụng đã chọn cho hướng đó ở **Hệ thống → Cử chỉ 2 ngón**. Ban đầu cả bốn hướng đều trống.
 - **Màn chính:** chạm dòng ngày để mở lịch, chạm nhiệt độ để mở thời tiết. Có nhạc, lời nhắc hoặc hẹn giờ thì có ô riêng, chạm để mở.
 - **Màn ứng dụng:** mỗi ngôi nhà là một ứng dụng. Nhà nào chưa có dữ liệu thì không hiện.
 - **Màn ghim:** kéo dọc hai cột để chỉnh âm lượng, độ sáng. Chạm 5, 10, 15 hoặc 30 phút để hẹn giờ ngay. Giữ lâu trên một ô hoặc chỗ trống để chọn mục muốn ghim.
@@ -166,10 +168,11 @@ Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", [kh�
 | Mạng | mạng đang dùng, địa chỉ IP, sóng, đổi Wi-Fi |
 | Trợ lý | trạng thái và địa chỉ server, bật tắt "Alexa", tiếng ting khi nối |
 | Màn hình | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng lúc nghỉ |
+| Cử chỉ 2 ngón | ứng dụng mở khi vuốt 2 ngón theo từng hướng |
 | Nơi ở và giờ | nơi dùng cho thời tiết, im lặng mỗi đêm, giờ, múi giờ |
 | Thiết bị | phiên bản, khởi động lại, xóa mọi cài đặt |
 
-"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, lời nhắc, báo thức và các mức đã chỉnh.
+"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức và các mức đã chỉnh.
 
 ## Khi có trục trặc
 

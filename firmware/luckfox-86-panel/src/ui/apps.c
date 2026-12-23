@@ -195,3 +195,18 @@ void apps_create(lv_obj_t *page)
     built = 0;
     apps_update();
 }
+
+bool app_get(int i, const char **name, const char **icon)
+{
+    if (i < 0 || i >= COUNT || !APP[i].open) return false;
+    *name = APP[i].name;
+    *icon = APP[i].icon;
+    return true;
+}
+
+void app_open(int i)
+{
+    char text[64];
+    const char *name, *icon;
+    if (app_get(i, &name, &icon) && status(i, text, sizeof(text))) APP[i].open();
+}

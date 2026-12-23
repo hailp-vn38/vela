@@ -4,4 +4,8 @@
 #include "lvgl.h"
 void apps_create(lv_obj_t *page);
 void apps_update(void);
+
+/* Ứng dụng mở được bằng cử chỉ. Số thứ tự được lưu lại (gestures.h): thêm ứng dụng thì thêm vào cuối bảng APP */
+bool app_get(int i, const char **name, const char **icon);           /* false: không có, hoặc chưa mở được gì */
+void app_open(int i);                         /* chưa có dữ liệu để mở thì thôi */
 #endif
