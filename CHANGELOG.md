@@ -10,6 +10,7 @@
 - Inference API: `POST /v1/audio/speech` đọc văn bản bằng TTS provider của server và gửi audio dần (`wav`, `pcm`; chưa có `mp3`). `/v1/models` liệt kê thêm `tts/<key>` và `tts`; Usage có số ký tự đã đọc. Xem [Inference API](docs/api/inference-api.md) và [ADR 0174](docs/adr/0174-inference-api-speech.md).
 - Admin Web: nút **Khởi động lại server** ở Hệ thống → Cài đặt hệ thống, không cần vào máy chủ. Server tắt êm rồi tự chạy lại.
 - Tin tức: crate `news` thu thập RSS theo lịch (`news.sqlite` riêng), dịch tiêu đề qua LLM, xem chi tiết bài dạng Markdown qua browser role `News` (cache 7 ngày). REST `/api/admin/news/*` và page Tin tức trong admin web (danh sách, chi tiết, nguồn, chủ đề, settings, nút Làm mới ngay). Xem [Flow 18](docs/flows/18-news.md).
+- Tin tức: tải sẵn nội dung bài sau mỗi lượt thu thập, gắn nhãn bài nào đọc được, bài ngoại ngữ có tóm tắt AI đầy đủ ý; mở bài hiện bản gốc ngay trong lúc dịch. Xem [ADR 0175](docs/adr/0175-news-content-fetched-ahead.md).
 - Tin tức: Settings chọn được LLM dùng để dịch trong các LLM chat ở config và database (`llm_provider`, mặc định là LLM mặc định của server).
 - Tin tức: Settings chọn được mốc xoá bài cũ từ 1 đến 7 ngày (`retention_days`, mặc định vẫn 90 ngày). Lưu mốc mới là xoá ngay; bài đã xoá không bị RSS thêm lại.
 - Admin Web: Gateway Model có health ngay từ trạng thái lease (không cần traffic trước); dropdown provider hiện model đang chọn bị tắt hoặc thiếu tag kèm lý do và link sửa; tạo model ngoài preset phải xác nhận tags trước khi lưu.

@@ -18,6 +18,8 @@ flowchart TD
     D --> E["Dịch tiêu đề theo lô 20 nếu bật LLM"]
     E --> F["Xóa chi tiết quá 7 ngày, bài quá retention_days"]
     F --> G["Đóng runs: done"]
+    G --> N["Tải sẵn Markdown, 2 bài song song, ghi detail_status"]
+    N --> O["Tóm tắt bài ready khác ngôn ngữ đích"]
     B -- "stopping bị hủy" --> H["Dừng vòng lịch; lượt dở ghi aborted"]
     I["Admin mở bài"] --> J{"Có cache còn hạn?"}
     J -- "Có" --> K["Trả Markdown, dịch lại nếu thiếu bản dịch"]
@@ -30,11 +32,14 @@ flowchart TD
 
 - Mỗi lúc chỉ một lượt thu thập; `refresh()` trong lúc chạy được gộp vào lượt đó.
 - URL nguồn và link bài là dữ liệu không tin cậy: chỉ `http`/`https`, chặn địa chỉ nội bộ bằng `news::is_blocked_ip`, kiểm cả `final_url` sau khi browser điều hướng.
+- Tải sẵn không kéo dài lượt thu thập; browser không sẵn sàng thì bài giữ `pending`.
+- Tóm tắt bị cắt (thiếu `[END]`) không được lưu.
 - Lượt còn `running` khi mở database được đánh dấu `aborted`.
 - Settings lịch sai thì vòng lịch ghi cảnh báo và thử lại sau 60 giây.
 
 ## Test contract
 
+- `crates/news/tests/prefetch.rs`: tải sẵn, trạng thái, số lần thử, tóm tắt.
 - `crates/news/tests/`: thu thập, lịch, chi tiết bài, chặn địa chỉ.
 - `crates/vela-server/src/app/admin/news/tests.rs`: auth, danh sách/lọc, chi tiết/404, refresh, CRUD, scheduler dừng khi tắt.
 - `crates/vela-server/src/services/news/*_tests.rs`: browser role News và adapter LLM.

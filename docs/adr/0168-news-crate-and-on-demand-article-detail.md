@@ -1,6 +1,7 @@
 # ADR 0168 — Crate `news` thuần, chi tiết bài lấy khi xem qua Lightpanda
 
 Status: Accepted, 2026-12-08.
+Amended by: [ADR 0175](0175-news-content-fetched-ahead.md), thay Decision 3.
 Keeps: [ADR 0158](0158-single-startup-sequence-and-side-effect-free-router.md) cho thứ tự khởi động và quyền sở hữu background task.
 
 ## Context
