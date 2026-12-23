@@ -25,6 +25,7 @@ static lv_timer_t *timer;
 static view_t view;
 static uint32_t seen, song;                   /* bản dữ liệu và màu bài đã dựng */
 static int on, step;
+static bool want_map;
 static struct { int y, volume; bool moved; } finger;
 
 static uint32_t song_color(void) { return home_data.music.on ? home_data.music.color : 0xc23a3f; }
@@ -329,12 +330,15 @@ static void create(lv_obj_t *root)
 {
     root_obj = root;
     on = speakers()->on;
-    view = on >= 0 ? DONE : MAP;
+    view = on >= 0 && !want_map ? DONE : MAP;
+    want_map = false;
     if (view == MAP && speakers()->linking < 0) speakers_find();
     seen = 0;
     timer = lv_timer_create(tick, 50, NULL);
     tick(NULL);
 }
+
+void speaker_find_open(void) { want_map = true; screen_open(&screen_speaker); }
 
 static void destroy(void)
 {

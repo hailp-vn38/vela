@@ -17,6 +17,9 @@ extern const screen_t screen_music_search;     /* gõ tên bài, chọn trong c�
 extern const screen_t screen_explore, screen_music_list;      /* khám phá, danh sách bài (mở bằng list_open) */
 extern const screen_t screen_lyrics;           /* lời bài hát */
 extern const screen_t screen_speaker;          /* tìm và nối loa Bluetooth, xem speakers.h */
+void speaker_find_open(void);                 /* như trên, nhưng vào thẳng phần tìm loa dù đang dùng loa khác */
+void speaker_sheet_open(lv_obj_t *page);      /* bảng chọn nơi phát, nổi trên màn nhạc */
+void speaker_sheet_update(void);              /* gọi định kỳ khi bảng có thể đang mở */
 void speaker_wave_init(void);                 /* sóng báo nối hỏng, mất loa; nổi trên mọi màn */
 void music_open(void);                        /* màn nhạc; chưa có bài thì mở màn Khám phá */
 void music_search_show(void);                 /* hiện kết quả của player_search() vừa gọi */

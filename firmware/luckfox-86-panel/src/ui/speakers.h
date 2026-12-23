@@ -19,7 +19,8 @@ typedef struct {
 } speakers_t;
 
 const speakers_t *speakers(void);
-const speaker_t *speaker_at(int i);
+#define SPEAKERS_MAX 8
+const speaker_t *speaker_at(int i);           /* 0..SPEAKERS_MAX-1; loa đã từng nối có mặt cả khi chưa tìm */
 uint32_t speakers_version(void);              /* tăng khi có gì đổi, trừ âm lượng */
 
 void speakers_find(void);

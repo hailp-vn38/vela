@@ -7,9 +7,8 @@
 #define FIND_MS 7000
 #define LINK_MS 2600
 #define LOST_MS 3000
-#define COUNT 8
 
-static speaker_t device[COUNT] = {
+static speaker_t device[SPEAKERS_MAX] = {
     { "JBL Flip 6", true }, { "Loa bếp" }, { "SRS-XB13" }, { "Soundcore Motion Boom Plus" }, { "Marshall Emberton II" },
     { "Loa phòng ngủ", true }, { "Galaxy Home Mini" }, { "BT-Speaker 4A7C" },
 };
@@ -39,7 +38,7 @@ static void tick(lv_timer_t *t)
 {
     (void)t;
     if (now.finding) {
-        int ms = (int)lv_tick_elaps(find_at), n = nobody || ms < FIRST_MS ? 0 : LV_MIN((ms - FIRST_MS) / NEXT_MS + 1, COUNT);
+        int ms = (int)lv_tick_elaps(find_at), n = nobody || ms < FIRST_MS ? 0 : LV_MIN((ms - FIRST_MS) / NEXT_MS + 1, SPEAKERS_MAX);
         if (n > now.count) { now.count = n; version++; }
         if (ms >= FIND_MS) { now.finding = nobody = false; version++; }
     }

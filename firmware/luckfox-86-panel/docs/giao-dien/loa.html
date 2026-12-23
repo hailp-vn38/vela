@@ -1,5 +1,5 @@
 <!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu tìm và nối loa Bluetooth</title>
-<!-- Xuất ảnh: ?s kèm m=nhac|nhacloa|tim|dangtim|thay|ds|noi|hong|khong|xong|mat; vol=0..100, cuon=<px> (cuộn danh sách), tat (đã tắt Alexa), im (không có nhạc). Tên loa là dữ liệu mẫu. -->
+<!-- Xuất ảnh: ?s kèm m=nhac|nhacloa|chon|tim|dangtim|thay|ds|noi|hong|khong|xong|mat; vol=0..100, cuon=<px> (cuộn danh sách), tat (đã tắt Alexa), im (không có nhạc). Tên loa là dữ liệu mẫu. -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
 <style>
 @font-face{font-family:M;src:url(../../fonts/Montserrat-Medium.ttf)}
@@ -9,7 +9,7 @@ body.shot{padding:0;display:block}.shot #tip{display:none}.shot #fit{border-radi
 #p{position:absolute;left:0;top:0;width:720px;height:720px;transform-origin:0 0;overflow:hidden;user-select:none;font-size:24px;line-height:1.2;color:#fff3e2}
 .a{position:absolute;white-space:nowrap}i{line-height:1;display:block}i::before{font-size:inherit!important;line-height:1!important}[data-b]{cursor:pointer}
 .e{overflow:hidden;text-overflow:ellipsis}.c{display:flex;align-items:center;justify-content:center}svg{display:block}#tip{text-align:center}
-</style><div id="fit"><div id="p"></div></div><div id="tip">Bắt đầu ở màn nhạc: chạm nút loa. "Loa bếp" cố ý nối hỏng lần đầu. Khi đã nối, kéo thuyền lên xuống để chỉnh âm lượng.<br><a href="?">Từ đầu</a> · <a href="?m=khong">Không thấy loa</a> · <a href="?m=mat">Mất loa giữa bài</a></div>
+</style><div id="fit"><div id="p"></div></div><div id="tip">Bắt đầu ở màn nhạc: chạm nút loa để chọn nơi phát, "Thêm loa Bluetooth" để tìm loa mới. "Loa bếp" cố ý nối hỏng lần đầu. Khi đã nối, kéo thuyền lên xuống để chỉnh âm lượng.<br><a href="?">Từ đầu</a> · <a href="?m=khong">Không thấy loa</a> · <a href="?m=mat">Mất loa giữa bài</a></div>
 <script>
 const P=document.getElementById('p'),Q=new URLSearchParams(location.search),shot=Q.has('s');if(shot)document.body.classList.add('shot');
 let K=1;const size=()=>{K=document.getElementById('fit').clientWidth/720;P.style.transform=`scale(${K})`};new ResizeObserver(size).observe(document.getElementById('fit'));size();
@@ -17,7 +17,7 @@ const I=(n,s)=>`<i class="mdi mdi-${n}" style="font-size:${s}px"></i>`,D='#1a153
 // Loa theo thứ tự sóng mạnh dần yếu; cu: đã nối trước đây. Năm loa đầu lên hình, còn lại nằm ở danh sách.
 const DEV=[{n:'JBL Flip 6',cu:1},{n:'Loa bếp',hong:1},{n:'SRS-XB13'},{n:'Soundcore Motion Boom Plus'},{n:'Marshall Emberton II'},{n:'Loa phòng ngủ',cu:1},{n:'Galaxy Home Mini'},{n:'BT-Speaker 4A7C'}];
 const AT=[[178,528],[542,528],[360,322],[124,236],[596,236]],RING=[270,430,590],CY=740;
-const M={nhac:['play'],nhacloa:['play',0],tim:['find',,0],dangtim:['find',,2],thay:['find',,8,1],ds:['list',,8,1],noi:['link',,8,1],hong:['fail',,8,1],khong:['find',,0,1],xong:['done',0,8,1],mat:['lost',,8,1]}[Q.get('m')||'nhac'];
+const M={nhac:['play'],nhacloa:['play',0],chon:['sheet',0],tim:['find',,0],dangtim:['find',,2],thay:['find',,8,1],ds:['list',,8,1],noi:['link',,8,1],hong:['fail',,8,1],khong:['find',,0,1],xong:['done',0,8,1],mat:['lost',,8,1]}[Q.get('m')||'nhac'];
 let scr=M[0],on=M[1]??-1,seen=M[2]||0,stop=!!M[3],pick=scr=='fail'?1:0,vol=+(Q.get('vol')??60),cuon=+(Q.get('cuon')||0),empty=Q.get('m')=='khong',step=shot?1:0,tm=[];
 const music=!Q.has('im');
 const box=(b,x,y,w,h,bg,k,html,r=28)=>`<div class="a c" ${b?`data-b="${b}"`:''} style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;border-radius:${r}px;background:${bg};color:${k};gap:10px;font-size:28px">${html}</div>`;
@@ -30,6 +30,10 @@ function play(){const w=160,n=on>=0;return bg(R)+disc(584,198,-128)+btn('',8,8,'
  +text(40,420,72,'Đêm trên vịnh')+text(42,508,30,'Sóng Đêm')+text(480,511,24,'1:05 / 4:16',1,200,'right')
  +`<div class="a" style="left:40px;top:570px;width:640px;height:10px;border-radius:5px;background:#1a153073"></div><div class="a" style="left:40px;top:570px;width:${w}px;height:10px;border-radius:5px;background:${W}"></div><div class="a" style="left:${27+w}px;top:562px;width:26px;height:26px;border-radius:13px;background:${W}"></div>`
  +[[84,'shuffle-variant',40,.5],[212,'skip-previous',64,1],[360,'pause',64,1],[508,'skip-next',64,1],[636,'repeat',40,.5]].map(([x,ic,z,o])=>`<div class="a c" style="left:${x-50}px;top:602px;width:100px;height:100px;border-radius:50px;opacity:${o};${x==360?`background:${W};color:${R}`:''}">${I(ic,z)}</div>`).join('')}
+function sheet(){const L=[-1,...DEV.keys()].filter(i=>i<0||DEV[i].cu),n=L.length+1,h=104+n*104,top=720-h;let p=`M-15 720V${top+3}`;for(let k=0;k<13;k++)p+='q15 -6 30 0t30 0';
+ const row=(b,k,used,ic,c,t,r,more)=>`<div class="a" data-b="${b}" style="left:24px;top:${top+92+k*104}px;width:672px;height:92px;border-radius:28px;background:${used?B:T};color:${used?D:W}"><div class="a" style="left:24px;top:22px;color:${used?D:c}">${I(ic,48)}</div>${text(96,25,32,t,1,370)}${text(300,31,24,r,1,more?312:344,'right')}${more?`<div class="a" style="right:16px;top:26px">${I('chevron-right',40)}</div>`:''}</div>`;
+ return play()+`<div class="a" data-b="out" style="inset:0;background:#0b09208c"></div><svg class="a" style="pointer-events:none" width="720" height="720"><path d="${p}V720Z" fill="${D}"/></svg>`+text(32,top+27,34,'Phát nhạc ở')
+ +L.map((i,k)=>i<0?row('here',k,on<0,'tablet',W,'Loa panel',on<0?'Đang dùng':'',0):row('to'+i,k,i==on,'speaker',Y,DEV[i].n,i==on?`Âm lượng ${vol}%`:'',i==on)).join('')+row('other',n-1,0,'plus',W,'Thêm loa Bluetooth','',1)}
 function map(){const link=scr=='link',look=scr=='find'&&!stop,C=[['#4a3377','#6f4ea8'],['#33265c','#5c4192'],['#251d47','#413070']];
  let h=bg(D)+`<svg class="a" width="720" height="720">${[2,1,0].map(i=>`<circle cx="360" cy="${CY}" r="${RING[i]}" fill="${C[i][look&&step%4==i?1:0]}"/>`).join('')}</svg>`;
  // đang nối: loa đã chọn ra giữa, các loa khác ẩn, chấm sáng chạy từ đĩa lên loa
@@ -57,13 +61,13 @@ function done(){const y=level(),d=DEV[on];let p=`M-15 720V${y}`;for(let k=0;k<13
  +box('panel',24,616,284,84,W,D,I('tablet',36)+'Phát ở panel')+box('other',320,616,200,84,T,W,'Loa khác')+box('forget',532,616,164,84,T,W,'Quên loa')}
 function wave(ic,t,s,a,b){return `<div class="a" style="inset:0;background:#0b0920a8"></div><svg class="a" width="720" height="720"><circle cx="360" cy="384" r="62" fill="#fff3e2" opacity=".3"/><circle cx="360" cy="384" r="48" fill="${W}"/><path d="M0 386C130 396 290 350 420 358S640 382 720 384V720H0Z" fill="#7d2430" opacity="0"/></svg><div class="a" style="left:332px;top:350px;color:${D}">${I(ic,56)}</div><svg class="a" width="720" height="720"><path d="M0 414C140 396 260 410 360 424S600 432 720 414V720H0Z" fill="${R}"/></svg>`
  +text(24,446,48,t,1,672,'center')+`<div class="a" style="left:40px;top:510px;width:640px;text-align:center;font-size:28px;line-height:36px;white-space:normal">${s}</div>`+box(a[0],24,600,330,96,W,D,a[1])+box(b[0],366,600,330,96,'#7d2430',W,b[1])}
-function draw(){P.innerHTML=scr=='play'?play():scr=='list'?list():scr=='done'?done():scr=='fail'?map()+wave('speaker-off','Không nối được loa',`${DEV[pick].n} chưa sẵn sàng. Giữ nút Bluetooth<br>trên loa đến khi đèn nháy.`,['retry','Thử lại'],['close','Chọn loa khác'])
+function draw(){P.innerHTML=scr=='play'?play():scr=='sheet'?sheet():scr=='list'?list():scr=='done'?done():scr=='fail'?map()+wave('speaker-off','Không nối được loa',`${DEV[pick].n} chưa sẵn sàng. Giữ nút Bluetooth<br>trên loa đến khi đèn nháy.`,['retry','Thử lại'],['close','Chọn loa khác'])
  :scr=='lost'?play()+wave('speaker-off','Mất loa '+DEV[pick].n,'Nhạc đang tạm dừng.',['panel','Phát ở panel'],['retry','Nối lại']):map()}
 const wait=(f,ms)=>shot||tm.push(setTimeout(f,ms)),clear=()=>{tm.forEach(clearTimeout);tm=[]};
 function find(){clear();scr='find';seen=0;stop=false;step=0;draw();if(!empty)DEV.forEach((_,i)=>wait(()=>{seen=i+1;draw()},1500+i*600));wait(()=>{stop=true;empty=false;draw()},7000)}
 function link(i){clear();pick=i;scr='link';step=0;draw();wait(()=>{if(DEV[i].hong){DEV[i].hong=0;scr='fail'}else{on=i;DEV[i].cu=1;scr='done'}draw()},2600)}
 function act(b){if(b.startsWith('dev'))return link(+b.slice(3));if(b=='retry')return link(pick);if(b=='again'||b=='other')return find();clear();
- if(b=='spk')return on>=0?(scr='done',draw()):find();if(b=='list')scr='list',stop=true,cuon=0;if(b=='map'||b=='close'||b=='cancel')scr='find',stop=true,seen=Math.max(seen,1);if(b=='back')scr='play';if(b=='panel')on=-1,scr='play';if(b=='forget'){DEV[on].cu=0;on=-1;return find()}draw()}
+ if(b=='spk')scr='sheet';if(b=='out')scr='play';if(b=='here')on=-1,scr='play';if(b.startsWith('to')){const i=+b.slice(2);if(i==on)scr='done';else{on=i;scr='play'}}if(b=='list')scr='list',stop=true,cuon=0;if(b=='map'||b=='close'||b=='cancel')scr='find',stop=true,seen=Math.max(seen,1);if(b=='back')scr='play';if(b=='panel')on=-1,scr='play';if(b=='forget'){DEV[on].cu=0;on=-1;return find()}draw()}
 let g=null;const point=e=>{const r=P.getBoundingClientRect();return[(e.clientX-r.x)/K,(e.clientY-r.y)/K]};
 P.onpointerdown=e=>{const[x,y]=point(e),b=e.target.closest('[data-b]');g={b:b&&b.dataset.b,y,v:vol,c:cuon,sea:scr=='done'&&y>104&&y<500&&!(b&&b.dataset.b)};P.setPointerCapture(e.pointerId)};
 P.onpointermove=e=>{if(!g)return;const d=point(e)[1]-g.y;if(Math.abs(d)>10)g.m=true;if(g.m&&g.sea){vol=Math.max(0,Math.min(100,Math.round(g.v-d/2.7)));draw()}if(g.m&&scr=='list'){cuon=Math.max(0,Math.min(Math.max(0,seen*104-596),g.c-d));draw()}};

@@ -234,11 +234,13 @@ Chạy với nhạc thật; các ảnh dưới chụp ở chế độ demo nên 
 | --- | --- | --- |
 | ![](giao-dien/anh/c7-nhac-ra-loa.png) | ![](giao-dien/anh/c8-noi-loa-hong.png) | ![](giao-dien/anh/c9-khong-thay-loa.png) |
 
-| Mất loa giữa bài | Lối vào từ Hệ thống |
-| --- | --- |
-| ![](giao-dien/anh/c10-mat-loa.png) | ![](giao-dien/anh/c11-he-thong-loa.png) |
+| Chọn nơi phát, mở từ màn nhạc | Mất loa giữa bài | Lối vào từ Hệ thống |
+| --- | --- | --- |
+| ![](giao-dien/anh/c12-chon-noi-phat.png) | ![](giao-dien/anh/c10-mat-loa.png) | ![](giao-dien/anh/c11-he-thong-loa.png) |
 
 - Thử trên sim: `VELA_DEMO=nhac VELA_OPEN=speaker`. "Loa bếp" cố ý nối hỏng lần đầu. Thay `nhac` bằng `nhac,loa` (đã nối sẵn), `nhac,loamat` (mất loa sau 3 giây) hoặc `nhac,loakhong` (không thấy loa nào).
+- **Nút loa ở màn nhạc chỉ để chọn nơi phát**: loa panel hoặc một loa đã từng nối. Chọn xong bảng đóng ngay, nút ghi "Đang nối" rồi tới tên loa. Chạm loa đang dùng để chỉnh âm lượng hoặc quên loa.
+- Tìm loa mới: dòng "Thêm loa Bluetooth" cuối bảng, hoặc ô loa trong Hệ thống.
 - Cái đĩa ở đáy là panel. Loa sóng mạnh nằm vòng trong, sóng yếu nằm vòng ngoài; trái hay phải không có nghĩa gì. Vàng là loa đã từng nối, xanh là loa mới.
 - Hình chỉ chứa năm loa sóng mạnh nhất, còn lại mở bằng nút "+3 loa". Chỉ hiện thiết bị tự khai là loa hoặc tai nghe.
 - Lúc tìm, ba vòng sáng lần lượt, mỗi 450 ms đổi một vòng, không vẽ liên tục.

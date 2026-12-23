@@ -152,6 +152,7 @@ anh/c7-nhac-ra-loa m=nhacloa
 anh/c8-noi-loa-hong m=hong
 anh/c9-khong-thay-loa m=khong
 anh/c10-mat-loa m=mat
+anh/c12-chon-noi-phat m=chon
 anh/c11-he-thong-loa mo=0&loa=JBL%20Flip%206
 anh/do-chinh canh=dusk&tatwake&do
 anh/do-nhac man=music&do

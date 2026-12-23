@@ -34,11 +34,11 @@ static void show_progress(void)
     lv_obj_set_x(knob, BAR_X + w - 13);
 }
 
-/* Nút loa Bluetooth: đang dùng loa nào thì sáng lên và ghi tên loa đó */
+/* Nút loa Bluetooth: đang dùng loa nào thì sáng lên và ghi tên loa đó. Chạm để chọn nơi phát */
 static void show_speaker(void)
 {
     const speakers_t *s = speakers();
-    const char *name = s->on >= 0 ? speaker_at(s->on)->name : "";
+    const char *name = s->linking >= 0 ? "Đang nối" : s->on >= 0 ? speaker_at(s->on)->name : "";
     lv_obj_set_x(speaker_btn, lv_obj_has_flag(words_btn, LV_OBJ_FLAG_HIDDEN) ? 40 : 188);
     if (!strcmp(lv_label_get_text(speaker_lbl), name) && lv_obj_get_style_width(speaker_btn, 0) > 0) return;
     const lv_font_t *f = lv_obj_get_style_text_font(speaker_lbl, 0);
@@ -67,6 +67,7 @@ static void tick(lv_timer_t *t)
     show_progress();
     show(words_btn, lyrics_now());
     show_speaker();
+    speaker_sheet_update();
     set_text(play, icon_utf8(home_data.music.paused ? "play" : "pause"));
     lv_obj_set_style_text_color(play, lv_color_hex(color), 0);
     lv_obj_set_style_text_opa(shuffle, home_data.music.shuffle ? LV_OPA_COVER : OFF, 0);
@@ -76,7 +77,7 @@ static void tick(lv_timer_t *t)
 static void back(lv_event_t *e) { (void)e; screen_back(); }
 static void queue(lv_event_t *e) { (void)e; const album_t *a = library_playing(); if (a) list_open(a); }
 static void open_lyrics(lv_event_t *e) { (void)e; if (lyrics_now()) screen_open(&screen_lyrics); }
-static void open_speaker(lv_event_t *e) { (void)e; screen_open(&screen_speaker); }
+static void open_speaker(lv_event_t *e) { (void)e; speaker_sheet_open(page); }
 static void find(lv_event_t *e) { (void)e; screen_open(&screen_music_search); }
 
 static lv_obj_t *bar(uint32_t c, lv_opa_t opa)

@@ -19,7 +19,7 @@ static void retry(lv_event_t *e)
 {
     (void)e;
     speakers_link(speakers()->troubled);
-    if (!screen_is(&screen_speaker)) screen_open(&screen_speaker);
+    if (!screen_is(&screen_speaker) && !screen_is(&screen_music)) screen_open(&screen_speaker);      /* màn nhạc tự ghi "Đang nối" */
 }
 
 static void on_panel(lv_event_t *e)
