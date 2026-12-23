@@ -139,6 +139,7 @@ fn settings_update_and_defaults_survive_reopen() {
             target_language: Some("fr".into()),
             llm_enabled: Some(false),
             llm_provider: Some("backup".into()),
+            retention_days: Some(7),
         })
         .unwrap();
     assert_eq!(updated.timezone, "Europe/Paris");
@@ -149,6 +150,26 @@ fn settings_update_and_defaults_survive_reopen() {
 
     let reopened = open(&directory, false);
     assert_eq!(reopened.settings().unwrap(), updated);
+}
+
+#[test]
+fn version_two_database_upgrades_with_the_default_retention() {
+    let directory = tempfile::tempdir().unwrap();
+    drop(open(&directory, false));
+    let connection = rusqlite::Connection::open(directory.path().join("news/news.sqlite")).unwrap();
+    connection
+        .execute_batch("DROP TABLE deleted_articles; PRAGMA user_version = 2;")
+        .unwrap();
+    drop(connection);
+
+    let news = open(&directory, false);
+    assert_eq!(news.settings().unwrap().retention_days, 90);
+    news.update_settings(NewsSettingsPatch {
+        retention_days: Some(1),
+        ..NewsSettingsPatch::default()
+    })
+    .unwrap();
+    assert_eq!(news.settings().unwrap().retention_days, 1);
 }
 
 #[test]

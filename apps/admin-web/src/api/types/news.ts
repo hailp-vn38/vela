@@ -72,6 +72,8 @@ export interface NewsSettings {
   llm_enabled: boolean
   /** Provider ref of a chat LLM (config or database); empty uses the server's default LLM. */
   llm_provider: string
+  /** Days an article is kept: 1 to 7, or the default 90. */
+  retention_days: number
 }
 
 export interface NewsLlmProvider {

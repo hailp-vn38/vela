@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{NewsError, NewsSettings, NewsSettingsPatch};
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
+const DEFAULT_RETENTION_DAYS: u32 = 90;
+const DAY_SECONDS: i64 = 24 * 60 * 60;
 const PAGE_SIZE: usize = 20;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -192,12 +194,16 @@ impl Store {
         if version == 0 {
             let transaction = connection.transaction()?;
             transaction.execute_batch(SCHEMA)?;
+            transaction.execute_batch(DELETED_ARTICLES_SCHEMA)?;
             defaults::seed(&transaction, now)?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
-        } else if version == 1 {
+        } else if version < SCHEMA_VERSION {
             let transaction = connection.transaction()?;
-            transaction.execute_batch("ALTER TABLE articles ADD COLUMN image_url TEXT;")?;
+            if version == 1 {
+                transaction.execute_batch("ALTER TABLE articles ADD COLUMN image_url TEXT;")?;
+            }
+            transaction.execute_batch(DELETED_ARTICLES_SCHEMA)?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
         }
@@ -385,6 +391,9 @@ impl Store {
         if let Some(llm_provider) = patch.llm_provider {
             settings.llm_provider = llm_provider.trim().to_owned();
         }
+        if let Some(retention_days) = patch.retention_days {
+            settings.retention_days = retention_days;
+        }
         validate_settings(&settings)?;
         let transaction = connection.transaction()?;
         write_settings(&transaction, &settings)?;
@@ -552,6 +561,14 @@ impl Store {
         article: ArticleInsert,
     ) -> Result<bool, NewsError> {
         let connection = self.connection.lock().expect("news database lock poisoned");
+        let deleted: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM deleted_articles WHERE url_canon = ?1)",
+            [&article.url],
+            |row| row.get(0),
+        )?;
+        if deleted {
+            return Ok(false);
+        }
         let (_, inserted) = insert_article(&connection, article)?;
         Ok(inserted)
     }
@@ -658,17 +675,26 @@ impl Store {
     }
 
     pub(crate) fn prune(&self, now: i64) -> Result<(), NewsError> {
-        let seven_days_ago = now.saturating_sub(7 * 24 * 60 * 60);
-        let ninety_days_ago = now.saturating_sub(90 * 24 * 60 * 60);
-        let connection = self.connection.lock().expect("news database lock poisoned");
-        connection.execute(
+        let mut connection = self.connection.lock().expect("news database lock poisoned");
+        let retention_days = read_settings(&connection)?.retention_days;
+        let cutoff = now.saturating_sub(i64::from(retention_days) * DAY_SECONDS);
+        let transaction = connection.transaction()?;
+        transaction.execute(
             "DELETE FROM article_details WHERE fetched_at < ?1",
-            [seven_days_ago],
+            [now.saturating_sub(7 * DAY_SECONDS)],
         )?;
-        connection.execute(
-            "DELETE FROM articles WHERE discovered_at < ?1",
-            [ninety_days_ago],
+        // Feeds still list recently deleted articles; remember them so they are not added again.
+        transaction.execute(
+            "INSERT OR REPLACE INTO deleted_articles (url_canon, deleted_at)
+             SELECT url_canon, ?1 FROM articles WHERE discovered_at < ?2",
+            [now, cutoff],
         )?;
+        transaction.execute("DELETE FROM articles WHERE discovered_at < ?1", [cutoff])?;
+        transaction.execute(
+            "DELETE FROM deleted_articles WHERE deleted_at < ?1",
+            [now.saturating_sub(90 * DAY_SECONDS)],
+        )?;
+        transaction.commit()?;
         Ok(())
     }
 }
@@ -827,6 +853,15 @@ fn read_settings(connection: &Connection) -> Result<NewsSettings, NewsError> {
             )
             .optional()?
             .unwrap_or_default(),
+        // Same for the retention: keep the default until the user picks one.
+        retention_days: connection
+            .query_row(
+                "SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'retention_days'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?
+            .unwrap_or(DEFAULT_RETENTION_DAYS),
     })
 }
 
@@ -839,6 +874,7 @@ fn write_settings(connection: &Connection, settings: &NewsSettings) -> Result<()
         ("target_language", settings.target_language.clone()),
         ("llm_enabled", settings.llm_enabled.to_string()),
         ("llm_provider", settings.llm_provider.clone()),
+        ("retention_days", settings.retention_days.to_string()),
     ] {
         connection.execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2)
@@ -875,8 +911,20 @@ fn validate_settings(settings: &NewsSettings) -> Result<(), NewsError> {
             "target_language is required".into(),
         ));
     }
+    if !matches!(settings.retention_days, 1..=7 | DEFAULT_RETENTION_DAYS) {
+        return Err(NewsError::InvalidInput(
+            "retention_days must be 1 to 7, or 90".into(),
+        ));
+    }
     Ok(())
 }
+
+const DELETED_ARTICLES_SCHEMA: &str = "
+CREATE TABLE deleted_articles (
+    url_canon TEXT PRIMARY KEY,
+    deleted_at INTEGER NOT NULL
+);
+";
 
 const SCHEMA: &str = "
 CREATE TABLE topics (

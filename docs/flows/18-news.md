@@ -16,7 +16,7 @@ flowchart TD
     B --> C["Tạo runs (running)"]
     C --> D["Tải RSS lần lượt từng nguồn, kiểm địa chỉ"]
     D --> E["Dịch tiêu đề theo lô 20 nếu bật LLM"]
-    E --> F["Xóa chi tiết quá 7 ngày, bài quá 90 ngày"]
+    E --> F["Xóa chi tiết quá 7 ngày, bài quá retention_days"]
     F --> G["Đóng runs: done"]
     B -- "stopping bị hủy" --> H["Dừng vòng lịch; lượt dở ghi aborted"]
     I["Admin mở bài"] --> J{"Có cache còn hạn?"}

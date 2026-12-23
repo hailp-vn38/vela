@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownRight, ArrowLeft, ChevronDown, Clock3, Languages, Plus, Radio, Rss, Tags } from '@lucide/vue'
+import { ArrowDownRight, ArrowLeft, ChevronDown, Clock3, Languages, Plus, Radio, Rss, Tags, Trash2 } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
@@ -13,7 +13,7 @@ const sources = ref<NewsSource[]>([])
 const topics = ref<NewsTopic[]>([])
 const activeSourceCount = computed(() => sources.value.filter(source => source.enabled).length)
 const topicNames = computed(() => new Map(topics.value.map(topic => [topic.id, topic.name])))
-const settings = ref<NewsSettings>({ refresh_times: [], timezone: 'UTC', target_language: 'en', llm_enabled: false, llm_provider: '' })
+const settings = ref<NewsSettings>({ refresh_times: [], timezone: 'UTC', target_language: 'en', llm_enabled: false, llm_provider: '', retention_days: 90 })
 const llmProviders = ref<NewsLlmProvider[]>([])
 const refreshTimesText = ref('')
 const loading = ref(true)
@@ -174,6 +174,7 @@ async function saveSettings() {
       target_language: settings.value.target_language,
       llm_enabled: settings.value.llm_enabled,
       llm_provider: settings.value.llm_provider,
+      retention_days: settings.value.retention_days,
     })
     settings.value = saved
     refreshTimesText.value = saved.refresh_times.join(', ')
@@ -345,6 +346,18 @@ onBeforeUnmount(() => controller?.abort())
                   <option v-for="provider in llmProviders" :key="provider.key" :value="provider.key">{{ provider.name }} · {{ provider.model }}{{ provider.is_default ? ` (${t('news.llmProviderIsDefault')})` : '' }}</option>
                 </select>
               </label>
+            </div>
+          </fieldset>
+          <fieldset class="news-translation">
+            <legend><Trash2 :size="17" aria-hidden="true" />{{ t('news.retentionSettings') }}</legend>
+            <div class="news-policy-fields">
+              <label class="news-label">{{ t('news.retentionDays') }}
+                <select v-model.number="settings.retention_days" data-testid="news-retention-days" aria-describedby="news-settings-retention-hint" class="news-field">
+                  <option v-for="days in 7" :key="days" :value="days">{{ days }} {{ t(days === 1 ? 'news.day' : 'news.days') }}</option>
+                  <option :value="90">90 {{ t('news.days') }} ({{ t('news.retentionDefault') }})</option>
+                </select>
+              </label>
+              <p id="news-settings-retention-hint">{{ t('news.retentionHint') }}</p>
             </div>
           </fieldset>
           <div class="news-settings-submit"><Button type="submit" data-testid="news-settings-save" :disabled="savingSettings">{{ savingSettings ? t('news.saving') : t('news.saveSettings') }}</Button></div>

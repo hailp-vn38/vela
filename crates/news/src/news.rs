@@ -44,6 +44,8 @@ pub struct NewsSettings {
     /// Host-defined LLM provider key; empty means the host's default.
     #[serde(default)]
     pub llm_provider: String,
+    /// Days an article is kept after it was discovered: 1 to 7, or the default 90.
+    pub retention_days: u32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -53,6 +55,7 @@ pub struct NewsSettingsPatch {
     pub target_language: Option<String>,
     pub llm_enabled: Option<bool>,
     pub llm_provider: Option<String>,
+    pub retention_days: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -119,7 +122,11 @@ impl News {
     }
 
     pub fn update_settings(&self, patch: NewsSettingsPatch) -> Result<NewsSettings, NewsError> {
+        let previous = self.inner.store.settings()?;
         let settings = self.inner.store.update_settings(patch)?;
+        if settings.retention_days != previous.retention_days {
+            self.inner.store.prune(self.now())?;
+        }
         self.inner.settings_notify.notify_one();
         Ok(settings)
     }

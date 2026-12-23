@@ -536,3 +536,66 @@ async fn startup_aborts_interrupted_runs_and_collection_prunes_old_articles() {
     cancellation.cancel();
     scheduler.await.unwrap();
 }
+
+#[tokio::test]
+async fn retention_setting_deletes_older_articles_and_the_feed_does_not_restore_them() {
+    let directory = tempfile::tempdir().unwrap();
+    let now = 1_700_000_000;
+    let day = 24 * 60 * 60;
+    let clock = Arc::new(FakeClock::new(now));
+    let news = open_news(&directory, Arc::clone(&clock), true, None);
+    disable_default_sources(&news).await;
+    let (url, server) = serve_feed(RSS.into()).await;
+    let source_id = add_feed_source(&news, "Feed", url, "off").await;
+    configure_manual_schedule(&news);
+    let cancellation = CancellationToken::new();
+    let scheduler = tokio::spawn(news.clone().run_schedule(cancellation.clone()));
+    news.refresh();
+    wait_for_done(&news).await;
+    assert_eq!(news.settings().unwrap().retention_days, 90);
+
+    clock.advance(3 * day);
+    insert_article_at(
+        &news,
+        ArticleSeed {
+            source_id,
+            url: "https://example.com/recent".into(),
+            title: "Recent article".into(),
+            translated_title: None,
+            translated_language: None,
+            summary: String::new(),
+        },
+        now + 2 * day,
+    )
+    .unwrap();
+    let set_retention = |days| {
+        news.update_settings(NewsSettingsPatch {
+            retention_days: Some(days),
+            ..NewsSettingsPatch::default()
+        })
+    };
+    for invalid in [0, 8, 30] {
+        assert!(set_retention(invalid).is_err());
+    }
+    assert_eq!(set_retention(7).unwrap().retention_days, 7);
+    assert_eq!(news.articles(&ArticleQuery::default()).unwrap().total, 2);
+    set_retention(2).unwrap();
+    let page = news.articles(&ArticleQuery::default()).unwrap();
+    assert_eq!(page.total, 1);
+    assert_eq!(page.items[0].title, "Recent article");
+
+    let previous = news.latest_run().unwrap().unwrap().id;
+    news.refresh();
+    let run = wait_for_new_run(&news, previous).await;
+    assert_eq!(run.stats.articles_found, 1);
+    assert_eq!(run.stats.articles_added, 0);
+
+    // Collection keeps applying the setting as articles age.
+    clock.advance(2 * day);
+    news.refresh();
+    wait_for_new_run(&news, run.id).await;
+    assert_eq!(news.articles(&ArticleQuery::default()).unwrap().total, 0);
+    cancellation.cancel();
+    scheduler.await.unwrap();
+    server.abort();
+}

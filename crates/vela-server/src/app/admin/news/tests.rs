@@ -341,6 +341,7 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
             target_language: Some("vi".into()),
             llm_enabled: Some(false),
             llm_provider: None,
+            retention_days: Some(3),
         })
         .send()
         .await
@@ -353,6 +354,7 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
     assert_eq!(updated_settings["timezone"], "UTC");
     assert_eq!(updated_settings["target_language"], "vi");
     assert_eq!(updated_settings["llm_provider"], "");
+    assert_eq!(updated_settings["retention_days"], 3);
 
     let providers: Value = client
         .get(format!("{base}/api/admin/news/llm-providers"))

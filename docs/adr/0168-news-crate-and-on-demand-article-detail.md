@@ -23,7 +23,7 @@ Chi tiết nằm trong [thiết kế News](../news-design.md).
 
 - Chi phí LLM theo lịch chỉ là dịch tiêu đề; dịch toàn văn chỉ xảy ra cho bài được đọc.
 - Lần mở bài đầu tiên chậm vài giây, tới khoảng 90 giây khi dịch bài dài; page phải có trạng thái đang tải. Bài trên 40 000 ký tự không được dịch.
-- Tiêu đề và summary giữ 90 ngày, toàn văn 7 ngày.
+- Tiêu đề và summary giữ 90 ngày (Settings chọn được 1–7 ngày), toàn văn 7 ngày.
 - Thêm một role vào `crate::browser`; Lightpanda là endpoint CDP ngoài, cấu hình trong `config.toml`.
 - Vòng lịch là nơi duy nhất chạy một lượt thu thập; bấm làm mới khi đang có lượt chạy thì gộp vào lượt đó, nên không có hai lượt song song.
 - Backup/import theo [ADR 0131](0131-database-backup-export-and-transactional-import.md) không bao gồm tin tức. Bài viết thu thập lại được; nguồn và settings mất khi mất file `news.sqlite`.
