@@ -11,12 +11,16 @@ use vela_server::{
     config::DatabaseConfig,
     database::{
         Database,
-        notifications::{CreateReminder, DeviceNotifications, MutationContext, ReminderSource},
+        notifications::{
+            CreateReminder, DeviceNotifications, MutationContext, ReminderSource, UpdateReminder,
+        },
+        secrets::EnvSecretResolver,
     },
     protocol::ClientFeatures,
     services::{
         active_device_sessions::ActiveDeviceSessions,
         device_push::{DevicePush, RecordingPublisher},
+        notification_hub::NotificationHub,
         notifications::{ReminderCoordinator, reminder_scheduler},
     },
     session::{SessionEvent, SpeechOrigin},
@@ -35,6 +39,13 @@ struct Fixture {
 }
 
 async fn fixture(wake_enabled: bool) -> Fixture {
+    fixture_with_hub(wake_enabled, false).await.0
+}
+
+async fn fixture_with_hub(
+    wake_enabled: bool,
+    hub_enabled: bool,
+) -> (Fixture, Option<Arc<NotificationHub>>) {
     let db = Database::connect(&DatabaseConfig {
         url: "sqlite::memory:".into(),
         ..Default::default()
@@ -70,14 +81,17 @@ async fn fixture(wake_enabled: bool) -> Fixture {
                 .expect("push enabled"),
         )
     });
+    let hub = hub_enabled.then(|| {
+        NotificationHub::new(repo.database().clone(), Arc::new(EnvSecretResolver), vec![])
+    });
     reminder_scheduler::start_with_wake(
         repo.clone(),
         Arc::clone(&sessions),
-        None,
+        hub.clone(),
         device_push,
         stopping.clone(),
     );
-    Fixture {
+    let fixture = Fixture {
         device_row_id,
         clock,
         repo,
@@ -85,6 +99,28 @@ async fn fixture(wake_enabled: bool) -> Fixture {
         coordinator,
         recorder,
         stopping,
+    };
+    (fixture, hub)
+}
+
+async fn inbox_ids(f: &Fixture) -> Vec<String> {
+    sqlx::query_scalar("SELECT id FROM notifications_inbox")
+        .fetch_all(f.repo.database().pool())
+        .await
+        .unwrap()
+}
+
+/// Wakes the scheduler and waits until the inbox holds `count` notifications.
+async fn notified(f: &Fixture, count: usize) -> Vec<String> {
+    f.sessions.scheduler_wakeup().notify_one();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        let ids = inbox_ids(f).await;
+        if ids.len() >= count {
+            return ids;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "not notified");
+        tokio::time::sleep(Duration::from_millis(5)).await;
     }
 }
 
@@ -364,5 +400,61 @@ async fn device_connecting_after_wake_signal_completes_the_reminder() {
     let list = f.coordinator.list("esp32-wake", None, 1, 10).await.unwrap();
     assert_eq!(list["items"][0]["status"], "completed");
     assert_eq!(f.recorder.published().len(), 1, "no extra signal");
+    f.stopping.cancel();
+}
+
+#[tokio::test]
+async fn rescheduling_an_overdue_reminder_notifies_again_at_the_new_time() {
+    let (f, _hub) = fixture_with_hub(false, true).await;
+    let id = create(&f, "r1", 1).await;
+    f.clock.store(T0 + 2_000, Ordering::SeqCst);
+    notified(&f, 1).await;
+
+    let ctx = MutationContext {
+        caller: "test",
+        request_id: "r2",
+        audit_request_id: "r2",
+        source: ReminderSource::Voice,
+        agent_scope: None,
+    };
+    let input = UpdateReminder {
+        message: None,
+        delay_seconds: Some(10),
+        scheduled_at: None,
+        timezone: None,
+    };
+    f.coordinator
+        .update("esp32-wake", &id, 1, &ctx, input)
+        .await
+        .unwrap();
+    settle().await;
+    assert_eq!(inbox_ids(&f).await.len(), 1, "not due yet");
+
+    f.clock.store(T0 + 12_000, Ordering::SeqCst);
+    notified(&f, 2).await;
+    f.stopping.cancel();
+}
+
+#[tokio::test]
+async fn a_deleted_notification_is_not_sent_again_and_leaves_the_scheduler_idle() {
+    let (f, hub) = fixture_with_hub(false, true).await;
+    create(&f, "r1", 1).await;
+    f.clock.store(T0 + 2_000, Ordering::SeqCst);
+    let ids = notified(&f, 1).await;
+    settle().await;
+
+    hub.unwrap()
+        .delete_inbox(Some(&ids[0]), false)
+        .await
+        .unwrap();
+    f.sessions.scheduler_wakeup().notify_one();
+    settle().await;
+    assert!(inbox_ids(&f).await.is_empty());
+    assert_eq!(f.repo.next_hub_due_ms().await.unwrap(), None);
+    // The only deadline left is the end of the 24 hour lateness window.
+    assert_eq!(
+        f.repo.next_deadline_ms(&[]).await.unwrap(),
+        Some(T0 + 1_000 + 86_400_000)
+    );
     f.stopping.cancel();
 }

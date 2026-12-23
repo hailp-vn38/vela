@@ -111,9 +111,9 @@ Flow dựng sẵn không sửa được; sao chép thành flow người dùng đ
 
 ### Lịch
 
-Scheduler quét mỗi 60 giây các flow `enabled` có `schedule` (cron, theo `timezone`):
+Scheduler quét mỗi 60 giây các flow `enabled` có `schedule` (cron, theo `timezone`; thứ trong tuần: 0 hoặc 7 là Chủ nhật, 1 là thứ Hai):
 - Chỉ **một flow chạy tại một thời điểm** trên toàn server; flow đến hạn khi flow khác đang chạy thì xếp chờ.
-- Flow lỡ nhiều lần do server tắt chỉ chạy bù **một** lần khi bật lại.
+- Flow lỡ nhiều lần do server tắt chỉ chạy bù **một** lần khi bật lại. Flow bị tắt rồi bật lại thì chờ giờ kế tiếp, không chạy bù.
 - Shutdown hủy lần chạy dở; run còn `queued`/`running` từ process trước được đánh dấu `interrupted` khi khởi động. Không resume giữa chừng.
 
 ## 6. Một lần chạy

@@ -23,7 +23,6 @@ path = "src/bin/provider-bench.rs"
 [dependencies]
 chrono.workspace = true
 chrono-tz = "0.10.4"
-cron = "0.15.0"
 # ChillAudio task API signing: upload checksum, request digests, payload encryption.
 crc32fast = "1.5"
 md-5 = "0.10"
@@ -50,6 +49,7 @@ browser = { path = "../browser" }
 llm-types = { path = "../llm-types" }
 llm-gateway = { path = "../llm-gateway" }
 secrets = { path = "../secrets" }
+recurrence = { path = "../recurrence" }
 ort.workspace = true
 reqwest.workspace = true
 scraper.workspace = true

@@ -1,11 +1,11 @@
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
+use recurrence::Recurrence;
 use tokio_util::sync::CancellationToken;
 
 use crate::services::crawl::{
-    CrawlRunTrigger, CrawlService, CrawlServiceError, parse_cron_schedule,
+    CrawlRunTrigger, CrawlService, CrawlServiceError,
     store::{CrawlRunRecord, StoredCrawlFlow},
 };
 
@@ -20,15 +20,16 @@ fn due_flows(
             if !stored.enabled {
                 return None;
             }
-            let schedule = parse_cron_schedule(stored.flow.schedule.as_deref()?).ok()?;
-            let timezone = stored.flow.timezone.parse::<Tz>().ok()?;
+            let recurrence =
+                Recurrence::parse(stored.flow.schedule.as_deref()?, &stored.flow.timezone).ok()?;
+            // Whichever is later: a re-enabled flow waits for its next time instead of making up
+            // for the runs it missed while disabled.
             let anchor = latest_runs
                 .get(&stored.flow.id)
                 .map(|run| run.queued_at)
-                .or(stored.enabled_at)?;
-            let anchor = DateTime::from_timestamp(anchor, 0)?.with_timezone(&timezone);
-            let next = schedule.after(&anchor).next()?;
-            (next <= now.with_timezone(&timezone)).then(|| stored.flow.id.clone())
+                .max(stored.enabled_at)?;
+            let next = recurrence.next_after(DateTime::from_timestamp(anchor, 0)?)?;
+            (next <= now).then(|| stored.flow.id.clone())
         })
         .collect()
 }

@@ -384,7 +384,7 @@ SiteAuth,
 | Thêm `ScheduleActionKind::RunCrawl` vào `orchestrator-flow` | Một chỗ quản lý lịch | Phải publish thư viện; thư viện dính khái niệm crawl |
 
 Scheduler:
-- Mỗi 60 giây đọc các flow `enabled` có `schedule`, tính lần chạy kế theo `timezone` bằng crate `cron` và `chrono-tz`, tính từ `queued_at` của `crawl_runs` gần nhất; flow chưa chạy lần nào thì tính từ `crawl_flows.enabled_at`. Hai crate này hiện chỉ có trong `Cargo.lock` qua `orchestrator-flow`; phải thêm vào `Cargo.toml` của `vela-server`.
+- Mỗi 60 giây đọc các flow `enabled` có `schedule`, tính lần chạy kế theo `timezone` bằng crate `recurrence`, tính từ mốc muộn hơn giữa `queued_at` của `crawl_runs` gần nhất và `crawl_flows.enabled_at`.
 - Chỉ chạy một flow tại một thời điểm trên toàn server. Lần chạy đến hạn trong lúc flow khác đang chạy thì xếp chờ, không chạy chồng.
 - Một flow lỡ nhiều lần do server tắt thì khi bật lại chỉ chạy **một** lần bù.
 - Shutdown huỷ lần chạy đang dở qua `CancellationToken`. Lúc khởi động, run còn `queued`/`running` từ process trước được đánh dấu `interrupted`.

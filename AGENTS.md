@@ -82,7 +82,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Library crates
 
-`crates/orchestrator` (agent and Task runtime), `crates/wiki` (vault, index, sync, wiki tools), `crates/news` (RSS collection and article details), `crates/music` (YouTube Music catalog and player, outputs 48 kHz mono PCM), and `crates/llm-gateway` (LLM Gateway accounts, leases, wire HTTP, the `llm_gateway_models` catalog and the `Gateway` facade) are workspace crates: change and test them directly. Build the `wiki-mcp` binary with `cargo build -p wiki --features mcp --bin wiki-mcp`. Cross-compile `music-player` for the Luckfox panel with `firmware/luckfox-86-panel/scripts/build-music.sh`.
+`crates/orchestrator` (agent and Task runtime), `crates/wiki` (vault, index, sync, wiki tools), `crates/news` (RSS collection and article details), `crates/recurrence` (next run of a cron expression in a timezone), `crates/music` (YouTube Music catalog and player, outputs 48 kHz mono PCM), and `crates/llm-gateway` (LLM Gateway accounts, leases, wire HTTP, the `llm_gateway_models` catalog and the `Gateway` facade) are workspace crates: change and test them directly. Build the `wiki-mcp` binary with `cargo build -p wiki --features mcp --bin wiki-mcp`. Cross-compile `music-player` for the Luckfox panel with `firmware/luckfox-86-panel/scripts/build-music.sh`.
 
 ### Issue tracker
 

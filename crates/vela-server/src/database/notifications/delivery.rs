@@ -329,7 +329,7 @@ impl DeviceNotifications {
     }
 
     /// Returns reminders whose `due_at_ms` has arrived (regardless of whether the target Device
-    /// is online or offline) and have not yet been recorded in `notifications_inbox`.
+    /// is online or offline) and whose current due time the Notification Hub has not been told about.
     pub async fn due_for_notification_hub(&self) -> Result<Vec<DueReminder>, NotificationError> {
         let now = (self.clock)();
         let rows: Vec<(String, i64, String, i64, String)> = sqlx::query_as(
@@ -340,10 +340,7 @@ impl DeviceNotifications {
                AND d.enabled = 1 \
                AND r.due_at_ms <= ? \
                AND r.due_at_ms + ? >= ? \
-               AND NOT EXISTS ( \
-                   SELECT 1 FROM notifications_inbox n \
-                   WHERE n.dedup_key = 'device_reminder_due:' || r.id \
-               ) \
+               AND r.hub_notified_due_at_ms IS NOT r.due_at_ms \
              ORDER BY r.due_at_ms, r.id \
              LIMIT 64",
         )
@@ -365,6 +362,35 @@ impl DeviceNotifications {
                 },
             )
             .collect())
+    }
+
+    /// Records that the Notification Hub was told about this due time. Rescheduling the reminder
+    /// makes it due for the hub again.
+    pub async fn mark_hub_notified(&self, due: &DueReminder) -> Result<(), NotificationError> {
+        sqlx::query("UPDATE device_reminders SET hub_notified_due_at_ms = ? WHERE id = ?")
+            .bind(due.due_at_ms)
+            .bind(&due.reminder_id)
+            .execute(self.database.pool())
+            .await?;
+        Ok(())
+    }
+
+    /// The earliest due time the Notification Hub still has to be told about; in the past when
+    /// a notification is overdue.
+    pub async fn next_hub_due_ms(&self) -> Result<Option<i64>, NotificationError> {
+        Ok(sqlx::query_scalar(
+            "SELECT MIN(r.due_at_ms) \
+             FROM device_reminders r \
+             JOIN devices d ON d.id = r.device_row_id \
+             WHERE r.status = 'pending' \
+               AND d.enabled = 1 \
+               AND r.due_at_ms + ? >= ? \
+               AND r.hub_notified_due_at_ms IS NOT r.due_at_ms",
+        )
+        .bind(LATENESS_GRACE_MS)
+        .bind((self.clock)())
+        .fetch_one(self.database.pool())
+        .await?)
     }
 
     pub async fn complete_attempt(
@@ -856,22 +882,7 @@ impl DeviceNotifications {
                 .await?
         };
 
-        let min_unnotified_due: Option<i64> = sqlx::query_scalar(
-            "SELECT MIN(r.due_at_ms) \
-             FROM device_reminders r \
-             JOIN devices d ON d.id = r.device_row_id \
-             WHERE r.status = 'pending' \
-               AND d.enabled = 1 \
-               AND NOT EXISTS ( \
-                   SELECT 1 FROM notifications_inbox n \
-                   WHERE n.dedup_key = 'device_reminder_due:' || r.id \
-               )",
-        )
-        .fetch_one(self.database.pool())
-        .await
-        .unwrap_or(None);
-
-        Ok([min_lease, min_expiry, min_online_due, min_unnotified_due]
+        Ok([min_lease, min_expiry, min_online_due]
             .into_iter()
             .flatten()
             .min())

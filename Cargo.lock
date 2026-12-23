@@ -2928,9 +2928,9 @@ dependencies = [
  "async-trait",
  "chrono",
  "chrono-tz",
- "cron",
  "futures-util",
  "orchestrator",
+ "recurrence",
  "serde",
  "serde_json",
  "sha2 0.11.0",
@@ -3522,6 +3522,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "538895ccf2006b473aafbe8d72770e21038961ab67aae34f3c577485fc703a7d"
 dependencies = [
  "rustfft",
+]
+
+[[package]]
+name = "recurrence"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "chrono-tz",
+ "cron",
+ "thiserror 2.0.20",
 ]
 
 [[package]]
@@ -5591,7 +5601,6 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "crc32fast",
- "cron",
  "ego-tree",
  "fancy-regex 0.16.2",
  "futures-util",
@@ -5611,6 +5620,7 @@ dependencies = [
  "orchestrator",
  "ort",
  "pdf-inspector",
+ "recurrence",
  "regex",
  "reqwest 0.13.5",
  "ring",

@@ -669,34 +669,15 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         Err(error) => return Err(BootstrapError::TaskFlow(error)),
     };
     if let Some(orch) = runtime.orchestrator.clone() {
-        {
-            let mut sub = orch.tasks().subscribe_all();
-            let stopping_sub = state.lifecycle.stopping().clone();
-            let notification_hub = state.notification_hub.clone();
+        if let Some(hub) = state.notification_hub.clone() {
+            let events = orch.tasks().subscribe_all();
+            let stopping = state.lifecycle.stopping().clone();
+            let orch = Arc::clone(&orch);
             tokio::spawn(async move {
-                loop {
-                    tokio::select! {
-                        biased;
-                        _ = stopping_sub.cancelled() => break,
-                        item = sub.recv() => match item {
-                            Some(orchestrator::FeedItem::Task(ref ev)) => {
-                                if let Some(ref hub) = notification_hub
-                                    && let Some(input) = crate::services::notification_hub::bridge::from_task_event(ev)
-                                {
-                                    let _ = hub.publish(input).await;
-                                }
-                            }
-                            Some(orchestrator::FeedItem::Event(_)) => {}
-                            Some(orchestrator::FeedItem::ResyncRequired) => {
-                                tracing::warn!(
-                                    event = "task_feed_resync_required",
-                                    "Task feed subscriber lagged; continuing event loop"
-                                );
-                            }
-                            None => break,
-                        }
-                    }
-                }
+                crate::services::notification_hub::bridge::forward_task_events(
+                    &orch, events, &hub, stopping,
+                )
+                .await;
             });
         }
 

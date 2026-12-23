@@ -3,7 +3,7 @@
 //! `Tasks::create`.
 use super::Orchestrator;
 use crate::OrchestratorError;
-use crate::schedule::time::{next_cron_ms, parse_timezone};
+use crate::schedule::time::next_cron_ms;
 use crate::schedule::{ScheduleFilter, ScheduleKind, ScheduleStatus, ScheduleView};
 use crate::task::ScopeFilter;
 
@@ -85,8 +85,8 @@ impl Schedules<'_> {
         let (status, next_due_at) = match existing.schedule_kind {
             ScheduleKind::Cron => {
                 let expr = existing.cron_expr.as_deref().unwrap_or_default();
-                let tz = parse_timezone(&existing.timezone)?;
-                (ScheduleStatus::Active, next_cron_ms(expr, tz, now)?.1)
+                let next = next_cron_ms(expr, &existing.timezone, now)?;
+                (ScheduleStatus::Active, next)
             }
             ScheduleKind::Once => (ScheduleStatus::Pending, existing.due_at.unwrap_or(now)),
         };

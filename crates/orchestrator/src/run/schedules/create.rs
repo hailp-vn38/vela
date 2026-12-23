@@ -42,11 +42,11 @@ impl Schedules<'_> {
         let now = core.now_ms();
         let (schedule_kind, due_at, cron_expr, next_due_at, status) =
             if let Some(expr) = req.cron_expr.as_deref().filter(|e| !e.trim().is_empty()) {
-                let (clean, next) = next_cron_ms(expr, tz, now)?;
+                let next = next_cron_ms(expr, &tz_name, now)?;
                 (
                     ScheduleKind::Cron,
                     None,
-                    Some(clean),
+                    Some(expr.trim().to_owned()),
                     next,
                     ScheduleStatus::Active,
                 )

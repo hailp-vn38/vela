@@ -115,8 +115,13 @@ fn flow_validation_rejects_invalid_identity_hosts_limits_render_and_schedule() {
         assert_eq!(validation_field(error), field);
     }
 
-    assert!(parse_cron_schedule("0 7 * * *").is_ok());
-    assert!(parse_cron_schedule("0 0 7 * * *").is_ok());
+    for schedule in ["0 7 * * *", "0 0 7 * * *", "0 7 * * 0"] {
+        let document = FLOW_TOML.replace(
+            "timezone = \"Asia/Ho_Chi_Minh\"",
+            &format!("timezone = \"Asia/Ho_Chi_Minh\"\nschedule = \"{schedule}\""),
+        );
+        assert!(CrawlFlow::from_toml(&document).is_ok(), "{schedule}");
+    }
 }
 
 #[test]

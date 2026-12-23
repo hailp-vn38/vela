@@ -3,7 +3,7 @@
 //! due time even across restarts.
 use crate::run::tasks::TaskCtx;
 use crate::schedule::ScheduleView;
-use crate::schedule::time::{next_cron_ms, parse_timezone};
+use crate::schedule::time::next_cron_ms;
 use crate::schedule::{ScheduleActionKind, ScheduleKind, ScheduleSessionMode, ScheduleStatus};
 use crate::store::ScheduleFire;
 use crate::task::{CreateTask, TaskEvent, TaskScope, TaskSource};
@@ -92,9 +92,8 @@ fn after_fire(schedule: &ScheduleView, fired_at: i64) -> (ScheduleStatus, Option
         return (ScheduleStatus::Completed, None);
     }
     let expr = schedule.cron_expr.as_deref().unwrap_or_default();
-    let next = parse_timezone(&schedule.timezone).and_then(|tz| next_cron_ms(expr, tz, fired_at));
-    match next {
-        Ok((_, next)) => (ScheduleStatus::Active, Some(next)),
+    match next_cron_ms(expr, &schedule.timezone, fired_at) {
+        Ok(next) => (ScheduleStatus::Active, Some(next)),
         Err(error) => {
             tracing::warn!(schedule_id = %schedule.id, %error, "invalid cron on fire; pausing");
             (ScheduleStatus::Paused, None)

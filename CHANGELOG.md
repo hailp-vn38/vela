@@ -32,6 +32,10 @@
 - TTS `chillaudio_ws`: không cần token nữa (ChillAudio không kiểm tra token). Provider không có token không còn báo `provider_runtime_unavailable`; form tạo/sửa provider bỏ ô token cho adapter này.
 
 ### Sửa
+- **Cần xem lại lịch:** cron dùng số thứ trong tuần của Unix (0 hoặc 7 là Chủ nhật, 1 là thứ Hai) cho lịch của agent và crawl. Trước đây `1` là Chủ nhật và `0` bị từ chối, nên lịch dạng số đã lưu sẽ đổi ngày chạy. Lịch của agent đã tính sẵn lượt kế tiếp vẫn chạy lượt đó theo ngày cũ.
+- Nhắc nhở thiết bị: dời giờ một nhắc nhở đã quá hạn thì có thông báo mới ở giờ mới; xóa thông báo của nhắc nhở còn chờ không còn làm bộ hẹn giờ quét database liên tục.
+- Thông báo tác vụ và nhắc nhở của agent không còn ngừng hẳn sau khi server xử lý sự kiện không kịp.
+- Web Crawl: bật lại flow từng chạy thì chờ giờ kế tiếp thay vì chạy ngay.
 - Inference API: tắt hoặc thu hồi API key ngay sau khi key vừa được dùng không còn lỗi (`409 revision_conflict` khi tắt).
 - Provider Runtime Manager: provider local bị lỗi (unhealthy/quarantined) mà không còn phiên nào dùng được gỡ và nạp lại ngay ở lần dùng kế tiếp, thay vì bị từ chối tới hết `idle_ttl_ms` (mặc định 10 phút) ([ADR 0071](docs/adr/0071-versioned-provider-runtime-manager.md)).
 - Provider Runtime Manager: gỡ một model chậm không còn chặn các provider khác nạp hoặc trả runtime.
