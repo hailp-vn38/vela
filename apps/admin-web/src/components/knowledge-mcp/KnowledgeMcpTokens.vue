@@ -164,7 +164,7 @@ const { formatDateTime } = useI18n()
                 type="button"
                 size="sm"
                 variant="ghost"
-                class="text-destructive hover:text-destructive"
+                class="text-danger hover:text-danger"
                 :disabled="mcp.deletingTokenId === tok.id"
                 data-testid="delete-token-btn"
                 @click="mcp.handleDeleteToken(tok)"

@@ -219,7 +219,7 @@ onBeforeUnmount(() => controller?.abort())
       </nav>
     </header>
 
-    <p v-if="error" role="alert" class="news-settings-message text-destructive">{{ error }}</p>
+    <p v-if="error" role="alert" class="news-settings-message text-danger">{{ error }}</p>
     <p v-if="loading" role="status" data-testid="news-settings-loading" class="news-settings-message">{{ t('news.loadingSettings') }}</p>
 
     <div v-else class="news-settings-layout">
@@ -254,7 +254,7 @@ onBeforeUnmount(() => controller?.abort())
                   <Button type="submit" data-testid="news-source-create">{{ t('news.createSource') }}</Button>
                   <Button type="button" data-testid="news-source-feed-test-new" :disabled="testingFeedKey === 'new'" variant="outline" @click="testFeed(sourceDraft.rss_url, 'new')">{{ testingFeedKey === 'new' ? t('news.testingFeed') : t('news.testFeed') }}</Button>
                 </div>
-                <p v-if="feedTestResults.new" data-testid="news-source-feed-result-new" :role="feedTestResults.new.failed ? 'alert' : 'status'" class="news-feed-result" :class="feedTestResults.new.failed ? 'text-destructive' : 'text-muted-foreground'">{{ feedTestResults.new.message }}</p>
+                <p v-if="feedTestResults.new" data-testid="news-source-feed-result-new" :role="feedTestResults.new.failed ? 'alert' : 'status'" class="news-feed-result" :class="feedTestResults.new.failed ? 'text-danger' : 'text-muted-foreground'">{{ feedTestResults.new.message }}</p>
               </form>
             </details>
 
@@ -264,9 +264,9 @@ onBeforeUnmount(() => controller?.abort())
                 <span class="news-source-info">
                   <strong>{{ source.name || t('news.source') }}</strong>
                   <span>{{ source.rss_url }}</span>
+                  <span v-if="source.fetch_detail && source.details_attempted" :data-testid="`news-source-rate-${source.id}`">{{ t('news.detailRate', { ready: source.details_ready, total: source.details_attempted }) }}</span>
                 </span>
                 <span v-if="topicNames.has(source.topic_id)" class="news-source-topic">{{ topicNames.get(source.topic_id) }}</span>
-                <span v-if="source.fetch_detail && source.details_attempted" class="news-source-rate" :data-testid="`news-source-rate-${source.id}`">{{ t('news.detailRate', { ready: source.details_ready, total: source.details_attempted }) }}</span>
                 <span class="news-source-state" :data-enabled="source.enabled">
                   {{ t(source.enabled ? 'news.sourceEnabled' : 'news.sourceDisabled') }}
                 </span>
@@ -288,9 +288,9 @@ onBeforeUnmount(() => controller?.abort())
                 <div class="news-form-actions">
                   <Button type="button" :data-testid="`news-source-save-${source.id}`" @click="saveSource(source)">{{ t('news.save') }}</Button>
                   <Button type="button" :data-testid="`news-source-feed-test-${source.id}`" :disabled="testingFeedKey === String(source.id)" variant="outline" @click="testFeed(source.rss_url, String(source.id))">{{ testingFeedKey === String(source.id) ? t('news.testingFeed') : t('news.testFeed') }}</Button>
-                  <Button type="button" :data-testid="`news-source-delete-${source.id}`" variant="ghost" class="text-destructive hover:text-destructive" @click="deleteSource(source.id)">{{ t('news.delete') }}</Button>
+                  <Button type="button" :data-testid="`news-source-delete-${source.id}`" variant="ghost" class="text-danger hover:text-danger" @click="deleteSource(source.id)">{{ t('news.delete') }}</Button>
                 </div>
-                <p v-if="feedTestResults[String(source.id)]" :data-testid="`news-source-feed-result-${source.id}`" :role="feedTestResults[String(source.id)]?.failed ? 'alert' : 'status'" class="news-feed-result" :class="feedTestResults[String(source.id)]?.failed ? 'text-destructive' : 'text-muted-foreground'">{{ feedTestResults[String(source.id)]?.message }}</p>
+                <p v-if="feedTestResults[String(source.id)]" :data-testid="`news-source-feed-result-${source.id}`" :role="feedTestResults[String(source.id)]?.failed ? 'alert' : 'status'" class="news-feed-result" :class="feedTestResults[String(source.id)]?.failed ? 'text-danger' : 'text-muted-foreground'">{{ feedTestResults[String(source.id)]?.message }}</p>
               </div>
             </details>
           </div>
@@ -310,7 +310,7 @@ onBeforeUnmount(() => controller?.abort())
               <label class="news-label">{{ t('news.name') }}<input v-model="topic.name" :data-testid="`news-topic-name-${topic.id}`" class="news-field" /></label>
               <div class="news-topic-actions">
                 <Button type="button" variant="outline" :data-testid="`news-topic-save-${topic.id}`" @click="saveTopic(topic)">{{ t('news.save') }}</Button>
-                <Button type="button" :data-testid="`news-topic-delete-${topic.id}`" variant="ghost" class="text-destructive hover:text-destructive" @click="deleteTopic(topic.id)">{{ t('news.delete') }}</Button>
+                <Button type="button" :data-testid="`news-topic-delete-${topic.id}`" variant="ghost" class="text-danger hover:text-danger" @click="deleteTopic(topic.id)">{{ t('news.delete') }}</Button>
               </div>
             </div>
             <form class="news-topic-row news-topic-create" data-testid="news-topic-create-form" @submit.prevent="createTopic">

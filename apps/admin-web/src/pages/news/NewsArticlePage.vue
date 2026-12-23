@@ -126,7 +126,7 @@ onBeforeUnmount(() => {
       <p v-if="loading" role="status" data-testid="news-article-loading" class="news-reader-state">
         {{ t('news.loadingArticle') }}
       </p>
-      <p v-else-if="error" role="alert" class="news-reader-state text-destructive">{{ error }}</p>
+      <p v-else-if="error" role="alert" class="news-reader-state text-danger">{{ error }}</p>
 
       <article v-else-if="article" class="news-reader-article">
         <header class="news-reader-header">

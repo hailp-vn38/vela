@@ -99,7 +99,7 @@ watch(() => props.agentId, load, { immediate: true })
         Thêm người nói
       </Button>
     </header>
-    <p v-if="error" role="alert" class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">{{ error }}</p>
+    <p v-if="error" role="alert" class="rounded-md border border-danger/40 bg-danger/10 px-3 py-2 text-sm">{{ error }}</p>
     <div v-if="loading && !policy" role="status" aria-busy="true" :aria-label="t('common.loading')" class="space-y-3">
       <div class="card-shimmer space-y-2 rounded-md border border-border p-3" aria-hidden="true">
         <div class="h-4 w-36 rounded bg-muted/60" />
@@ -169,7 +169,7 @@ watch(() => props.agentId, load, { immediate: true })
             </option>
           </select>
         </label>
-        <p v-if="selectedSpeaker && !selectedSpeaker.enabled" class="text-sm text-destructive"
+        <p v-if="selectedSpeaker && !selectedSpeaker.enabled" class="text-sm text-danger"
           data-testid="grant-speaker-disabled">Người nói đang bị tắt.</p>
       </div>
       <template #footer>

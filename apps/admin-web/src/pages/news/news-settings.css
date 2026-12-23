@@ -224,7 +224,6 @@
 
 .news-source-info span,
 .news-source-topic,
-.news-source-rate,
 .news-source-state {
   color: var(--muted-foreground);
   font-size: 0.75rem;
@@ -235,11 +234,6 @@
   padding: 0.125rem 0.5rem;
   border-radius: 1rem;
   background: var(--muted);
-}
-
-.news-source-rate {
-  flex-shrink: 0;
-  white-space: nowrap;
 }
 
 .news-source-state {
@@ -329,7 +323,7 @@
 }
 
 .news-time button:hover:not(:disabled) {
-  color: var(--destructive);
+  color: var(--danger);
 }
 
 .news-time button:disabled {

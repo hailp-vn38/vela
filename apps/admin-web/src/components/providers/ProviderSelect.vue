@@ -122,7 +122,7 @@ function statusClass(status: HealthStatus) {
   return {
     up: 'text-emerald-700 dark:text-emerald-400',
     degraded: 'text-amber-700 dark:text-amber-400',
-    down: 'text-destructive',
+    down: 'text-danger',
     unknown: 'text-muted-foreground',
   }[status]
 }
@@ -165,7 +165,7 @@ function optionTitle(entry: HealthEntry | null) {
       </option>
     </select>
 
-    <p v-if="selectedUnavailable" role="alert" class="text-xs text-destructive">
+    <p v-if="selectedUnavailable" role="alert" class="text-xs text-danger">
       {{ t('providerSelect.downWarning', { name: selectedLabel }) }}
     </p>
 

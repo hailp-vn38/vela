@@ -190,7 +190,7 @@
 
 .news-run-status[data-status='done']::before { background: #319263; }
 .news-run-status[data-status='running']::before { background: #4b8de1; }
-.news-run-status[data-status='aborted']::before { background: var(--destructive); }
+.news-run-status[data-status='aborted']::before { background: var(--danger); }
 
 .news-feed {
   container: news-feed / inline-size;
@@ -387,7 +387,7 @@
 }
 
 .news-detail-status[data-status='failed'] {
-  color: var(--destructive);
+  color: var(--danger);
 }
 
 .news-story-arrow {
