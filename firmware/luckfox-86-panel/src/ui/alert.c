@@ -5,6 +5,7 @@
 #include "countdown.h"
 #include "home_data.h"
 #include "player.h"
+#include "quiet.h"
 #include "reminder.h"
 #include "screens.h"
 #include "setup.h"
@@ -119,6 +120,15 @@ static void build(void)
 
 static void forget(int i) { memmove(item + i, item + i + 1, sizeof(item[0]) * (size_t)(--count - i)); }
 
+/* Cái trên cùng chỉ hiện, không reo */
+static void hush(void)
+{
+    bells = 0;
+    alarm_stop();
+    rang_at = lv_tick_get() - ALARM_MS;
+    rings = 3;
+}
+
 static void push(bool is_count, bool wake, int id, time_t due, const char *at, const char *text)
 {
     int old = 0;
@@ -127,13 +137,21 @@ static void push(bool is_count, bool wake, int id, time_t due, const char *at, c
         while (item[old].id) old++;           /* lời nhắc không bao giờ chiếm hết KEEP */
         forget(old);
     }
-    bool below = waking() && ringing() && !wake;            /* báo thức đang reo thì cái khác đợi tới khi nó tắt */
+    bool silent = quiet_on() && !wake && !is_count;         /* không làm phiền: chỉ hiện, màn đang nghỉ thì để nghỉ */
+    /* báo thức đang reo thì cái khác đợi tới khi nó tắt; hẹn giờ đang reo thì lời nhắc im lặng cũng đợi */
+    bool below = count && !wake && (waking() ? ringing() : silent && (ringing() || bells));
     item_t *it = &item[count++];
     if (below) { *it = it[-1]; it--; }
     *it = (item_t){ .count = is_count, .wake = wake, .id = id, .due = due };
     lv_strlcpy(it->at, at, sizeof(it->at));
     lv_strlcpy(it->text, text, sizeof(it->text));
     if (below) return;
+    if (silent) {
+        hush();
+        build();
+        lv_obj_remove_flag(cover, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
     rang_at = lv_tick_get();
     rings = 1;
     bells = wake ? 0 : BELLS;
@@ -177,10 +195,7 @@ void alert_get(const char **at, const char **text, bool *is_count)
 
 static void drop(void)
 {
-    bells = 0;
-    alarm_stop();
-    rang_at = lv_tick_get() - ALARM_MS;       /* cái nằm dưới đã reo hoặc đã bị báo thức át: chỉ hiện */
-    rings = 3;
+    hush();                                   /* cái nằm dưới đã reo hoặc đã bị báo thức át: chỉ hiện */
     if (--count) { build(); return; }
     lv_obj_add_flag(cover, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clean(cover);
@@ -233,6 +248,7 @@ static void tick(lv_timer_t *t)
     player_hold(HOLD_ALERT, count && (bells || lv_tick_elaps(bell_at) < BELL_MS));      /* nhạc im trong lúc chuông kêu */
     if (!count && briefing) { briefing = false; briefing_open(); }
     if (!count) return;
+    if (bells && !waking() && !item[count - 1].count && quiet_on()) hush();      /* vừa bật không làm phiền lúc lời nhắc đang chờ kêu */
     if (bells && voice_get(NULL, 0) == VOICE_IDLE && lv_tick_elaps(bell_at) >= BELL_MS) {      /* đang thoại thì đợi thoại xong mới kêu */
         bells--;
         bell_at = lv_tick_get();

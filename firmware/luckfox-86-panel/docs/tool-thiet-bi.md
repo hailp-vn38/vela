@@ -53,6 +53,7 @@ Tên theo kiểu `self.*` của firmware ESP32, để cấu hình theo tên trê
 | `self.reminder.cancel` | `id` (tùy chọn), `next_only`; hoặc `all` | giữ nguyên |
 | `self.alert.dismiss` | `snooze_minutes` 1–180 (tùy chọn) | tắt màn chuông |
 | `self.wake_word.set_enabled` | `enabled` | giữ nguyên |
+| `self.do_not_disturb.set` | `enabled`, `minutes` 1–1440 (tùy chọn, bỏ trống là tới 6 giờ sáng) | giữ nguyên |
 | `self.weather.get` | `day` 0–7, mặc định 0 là hôm nay | cảnh dự báo của ngày đó |
 | `self.calendar.lookup` | `date` (dương, `YYYY-MM-DD`) hoặc `lunar` (`15/7`, lần tới, không tính tháng nhuận); bỏ trống là hôm nay | giữ nguyên |
 
@@ -70,7 +71,7 @@ Viết tiếng Anh như các tool sẵn có. Đây là phần quyết định LL
 
 | Tool | `description` |
 | --- | --- |
-| `self.get_device_status` | Current state of this panel: volume, brightness, wake word, Wi-Fi signal, open screen, running timers with their ids and seconds left, and any ringing alert. Use it to answer questions about the panel, including how long a timer has left. |
+| `self.get_device_status` | Current state of this panel: volume, brightness, wake word, do not disturb, Wi-Fi signal, open screen, running timers with their ids and seconds left, and any ringing alert. Use it to answer questions about the panel, including how long a timer has left. |
 | `self.audio_speaker.set_volume` | Set the speaker volume. Pass `volume` for an exact level, or `delta` for "louder"/"quieter" (use 15 when the user gives no amount). Pass exactly one. No need to read the status first. |
 | `self.screen.set_brightness` | Set the screen brightness. Pass `brightness` for an exact level, or `delta` for "brighter"/"dimmer" (use 20 when the user gives no amount). Pass exactly one. |
 | `self.screen.open` | Show a screen on the panel. Only when the user asks to see or open it. |
@@ -81,6 +82,7 @@ Viết tiếng Anh như các tool sẵn có. Đây là phần quyết định LL
 | `self.reminder.*` | xem bảng `TOOL` trong `device_tools.c` |
 | `self.alert.dismiss` | Stop the timer or reminder alert that is showing now. For "remind me again in 10 minutes", pass `snooze_minutes`. |
 | `self.wake_word.set_enabled` | Turn listening for the wake word on or off. When it is off, the user has to tap the microphone to talk. |
+| `self.do_not_disturb.set` | Turn do not disturb on or off. While it is on, reminders show silently; alarms and timers still ring. Pass `minutes` only if the user says how long; otherwise it lasts until 6 in the morning. |
 | `self.weather.get` | Forecast for the place set on this panel: `day` 0 is today, up to 7 days ahead. It cannot look up other places. |
 | `self.calendar.lookup` | Convert between the solar and Vietnamese lunar calendars, with weekday, holiday and days from today. Never work out lunar dates yourself. Pass `date` for a solar date, `lunar` for the next time a lunar date occurs (Tet is 1/1), or nothing for today. |
 
@@ -90,7 +92,7 @@ Viết tiếng Anh như các tool sẵn có. Đây là phần quyết định LL
 - **Tra cứu** (`get_device_status`, `weather.get`, `calendar.lookup`) trả JSON gọn:
 
 ```json
-{"volume":45,"brightness":80,"wake_word":true,"wifi":{"connected":true,"signal":"strong"},
+{"volume":45,"brightness":80,"wake_word":true,"do_not_disturb":false,"wifi":{"connected":true,"signal":"strong"},
  "screen":"home","timers":[{"id":1,"name":"Luộc trứng","left_seconds":430,"paused":false}],"alert":null}
 ```
 
@@ -121,6 +123,7 @@ Viết tiếng Anh như các tool sẵn có. Đây là phần quyết định LL
 - **Panel tự tính ngày.** LLM chỉ chuyển lời người dùng: `date` nhận `today`, `tomorrow`, `mon`…`sun` hoặc `YYYY-MM-DD`; `repeat` nhận `none`, `daily`, `weekdays` hoặc `mon,thu`. Không có `date` thì lấy lần tới của giờ đó. Kết quả luôn nêu đủ thứ, ngày, giờ để LLM đọc lại.
 - **`time` đổi mọi lần lặp, `in_minutes` chỉ dời lần tới.** `next_only` bỏ riêng lần tới.
 - **Đang reo vẫn nằm trong `/data/reminders`** tới khi được tắt, nên mất điện giữa chừng thì bật lại reo tiếp. Panel tắt lúc đến giờ thì bật lại cũng reo, kèm "2 giờ trước"; lỡ nhiều lần lặp thì chỉ reo lần gần nhất.
+- **Đang không làm phiền** vào lúc sẽ nhắc thì kết quả nói rõ là không kêu chuông, để người dùng biết mà đặt báo thức hoặc hẹn giờ thay.
 - Panel chưa có giờ đúng hoặc không lưu được thì từ chối đặt.
 
 ## 4. Luồng gọi

@@ -7,6 +7,7 @@
 #include "lunar.h"
 #include "player.h"
 #include "protocol.h"
+#include "quiet.h"
 #include "reminder.h"
 #include "speaker.h"
 #include "voice.h"
@@ -142,6 +143,20 @@ static char *set_wake_word(const cJSON *args)
     if (bool_arg(args, "enabled", &on) != ARG_OK) return FAIL("enabled phải là true hoặc false.");
     voice_set_wake(on);
     return say(on ? "Đã bật từ đánh thức." : "Đã tắt từ đánh thức. Muốn gọi thì chạm nút micro trên màn hình.");
+}
+
+static char *set_quiet(const cJSON *args)
+{
+    bool on = false;
+    int minutes = 0;
+    time_t now = time(NULL);
+    if (bool_arg(args, "enabled", &on) != ARG_OK) return FAIL("enabled phải là true hoặc false.");
+    if (int_arg(args, "minutes", 1, 1440, &minutes) == ARG_BAD) return FAIL("minutes phải là số nguyên từ 1 đến 1440.");
+    if (!quiet_set(on, minutes, now)) return FAIL("Panel chưa có giờ đúng, cần nối mạng để lấy giờ.");
+    if (!on) return say("Đã tắt không làm phiền.");
+    char at[8];
+    reminder_clock(quiet_end(now), at, sizeof(at));
+    return say("Đã bật không làm phiền đến %s. Lời nhắc sẽ không kêu; báo thức và hẹn giờ vẫn reo.", at);
 }
 
 /* ---- nhạc ---- */
@@ -485,7 +500,8 @@ static char *describe_reminder(int i)
 {
     char when[96];
     reminder_time(&reminder[i], when, sizeof(when));
-    return say("%s %d \"%s\": %s.%s", reminder[i].wake ? "Báo thức" : "Lời nhắc", reminder[i].id, reminder[i].text, when, unsaved());
+    const char *mute = !reminder[i].wake && quiet_at(reminder[i].at) ? " Lúc đó đang không làm phiền nên chỉ hiện, không kêu chuông." : "";
+    return say("%s %d \"%s\": %s.%s%s", reminder[i].wake ? "Báo thức" : "Lời nhắc", reminder[i].id, reminder[i].text, when, mute, unsaved());
 }
 
 /* Bỏ ký tự điều khiển; false = rỗng */
@@ -611,6 +627,7 @@ static char *get_status(const cJSON *args)
     cJSON_AddNumberToObject(o, "volume", speaker_volume());
     cJSON_AddNumberToObject(o, "brightness", backlight_get());
     cJSON_AddBoolToObject(o, "wake_word", voice_wake_enabled());
+    cJSON_AddBoolToObject(o, "do_not_disturb", quiet_on());
     cJSON *wifi = cJSON_AddObjectToObject(o, "wifi");         /* không trả tên mạng: kết quả tool được gửi tới nhà cung cấp LLM */
     bool on = wifi_link(NULL, 0, &dbm);
     cJSON_AddBoolToObject(wifi, "connected", on);
@@ -765,7 +782,7 @@ static char *look_up_day(const cJSON *args)
 
 static const struct { const char *name, *description, *schema; char *(*run)(const cJSON *args); } TOOL[] = {
     { "self.get_device_status",
-      "Current state of this panel: volume, brightness, wake word, Wi-Fi signal, open screen, music, running timers with their ids and seconds left, "
+      "Current state of this panel: volume, brightness, wake word, do not disturb, Wi-Fi signal, open screen, music, running timers with their ids and seconds left, "
       "and any ringing alert. Use it to answer questions about the panel, including how long a timer has left.",
       OBJECT(""), get_status },
     { "self.audio_speaker.set_volume",
@@ -808,6 +825,10 @@ static const struct { const char *name, *description, *schema; char *(*run)(cons
     { "self.wake_word.set_enabled",
       "Turn listening for the wake word on or off. When it is off, the user has to tap the microphone to talk.",
       NEEDS("enabled", BOOL("enabled")), set_wake_word },
+    { "self.do_not_disturb.set",
+      "Turn do not disturb on or off. While it is on, reminders show silently; alarms and timers still ring. "
+      "Pass `minutes` only if the user says how long; otherwise it lasts until 6 in the morning.",
+      NEEDS("enabled", BOOL("enabled") "," INT("minutes", 1, 1440)), set_quiet },
     { "self.music.search",
       "Search YouTube Music and show up to 5 songs on this panel, without playing. Use it when the user wants to see or choose songs. "
       "Then call self.music.play with the `number` they pick.",

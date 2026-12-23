@@ -5,6 +5,7 @@
 #include "forecast.h"
 #include "hal.h"
 #include "home_data.h"
+#include "quiet.h"
 #include "reminder.h"
 #include "screens.h"
 #include "setup.h"
@@ -20,6 +21,7 @@ int main(void)
     lv_init();
     hal_init();
     fonts_init();
+    quiet_init();
     wifi_start();
     device_panel_init();
     voice_start();

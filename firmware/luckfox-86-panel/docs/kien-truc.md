@@ -101,6 +101,10 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 - `voice_speak()` mở phiên rồi gửi `direct_speech`: server đọc nguyên văn, không qua LLM. Panel khai báo `features.direct_tts`, nên lệnh `/speak` của trang quản trị cũng dùng được khi panel đang có phiên.
 - Giờ dạng `18:00` được đổi thành "18 giờ" trước khi gửi. Lời dài nhất vẫn dưới giới hạn 1024 ký tự của server.
 
+### Không làm phiền
+
+`src/platform/quiet.c` giữ trạng thái, gọi được từ mọi luồng. `alert.c` hỏi `quiet_on()` lúc lời nhắc tới giờ, `chime.c` hỏi trước khi kêu "ting". Không hạ âm lượng, vì `chime_ring()` luôn kêu ít nhất mức 30 %.
+
 ### Từ đánh thức
 
 `src/audio/wake_word.cc` chạy model "Alexa" của microWakeWord (`models/alexa.tflite`, nhúng vào binary) bằng TFLite Micro ngay trên bo. Tiếng thu lúc rảnh không rời thiết bị.
@@ -132,6 +136,8 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/brightness` | độ sáng, phần trăm | 100 |
 | `/data/wake_word` | nghe từ đánh thức: 1 bật, 0 tắt | 1 |
 | `/data/chime` | tiếng ting khi nối phiên: 1 bật, 0 tắt | 1 |
+| `/data/quiet_until` | không làm phiền bật bằng tay: số dương là im tới mốc đó (giây Unix), số âm là không im tới mốc đó | 0 |
+| `/data/quiet_nightly` | không làm phiền mỗi đêm, 22 giờ đến 6 giờ: 1 bật, 0 tắt | 0 |
 | `/data/idle_seconds` | số giây chờ trước màn chờ, 15–600; 0 là không nghỉ | 60 |
 | `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
 | `/data/reminders` | lời nhắc, một dòng JSON | – |

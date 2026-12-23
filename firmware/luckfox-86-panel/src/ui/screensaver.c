@@ -8,6 +8,7 @@
 #include "disc.h"
 #include "home.h"
 #include "home_data.h"
+#include "quiet.h"
 #include "reminder.h"
 #include "screens.h"
 #include "setup.h"
@@ -32,7 +33,7 @@ static int lit, level_pct;                    /* độ sáng của màn chờ, v
 static const look_t *look;
 static lv_obj_t *cover, *digits, *half[2], *num[2][2], *bell, *bell_at, *sand, *clock_small;
 static lv_obj_t *music, *disc, *music_clock, *music_title;
-static lv_obj_t *due, *due_clock;
+static lv_obj_t *due, *due_clock, *moon;
 static const char *due_text;                  /* cái đang hiện trên due; NULL: chưa dựng */
 static uint32_t *disc_px, disc_color;
 static lv_image_dsc_t dsc;
@@ -193,6 +194,8 @@ static void refresh(void)
     show(music, disc_on);
     show(sand, left);
     show(clock_small, left);
+    show(moon, quiet_on());
+    lv_obj_set_y(moon, left && !due_on ? 130 : 40);      /* dưới đồng hồ cát */
     show(bell, !left && reminder_next());
     show(bell_at, !left && reminder_next());
     if (due_on) draw_due(now);
@@ -344,5 +347,7 @@ void screensaver_init(void)
     create_digits();
     create_music();
     due = layer(cover, 720);
+    moon = lbl(cover, icon_font(40), lv_color_hex(0xa78bff), 0, 0, icon_utf8("moon-waning-crescent"));
+    lv_obj_align(moon, LV_ALIGN_TOP_RIGHT, -51, 40);
     lv_timer_create(tick, 250, NULL);
 }

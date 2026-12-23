@@ -18,7 +18,7 @@ target_compile_options(opus PRIVATE -w)
 find_package(Threads REQUIRED)
 
 set(CORE_SRC src/net/tcp.c src/net/http.c src/net/ws.c src/net/weather.c src/audio/mic.c src/audio/speaker.c src/audio/player.c src/audio/music_catalog.c src/audio/song_lyrics.c src/audio/chime.c
-  src/voice/protocol.c src/voice/device.c src/voice/model.c src/voice/mcp.c src/voice/session.c src/voice/voice_demo.c src/platform/storage.c src/platform/log.c)
+  src/voice/protocol.c src/voice/device.c src/voice/model.c src/voice/mcp.c src/voice/session.c src/voice/voice_demo.c src/platform/storage.c src/platform/quiet.c src/platform/log.c)
 set(WARN -Wall -Wextra -Wno-format-truncation -Wno-missing-field-initializers)
 set_source_files_properties(${CORE_SRC} PROPERTIES COMPILE_OPTIONS "${WARN}")
 if(PLATFORM STREQUAL "sim")
@@ -61,7 +61,7 @@ if(PLATFORM STREQUAL "test")
   add_executable(test_wake_word tests/test_wake_word.c)
   target_link_libraries(test_wake_word PRIVATE wake_word)
   target_compile_definitions(core PRIVATE WAKE_QUIET_S=1)
-  foreach(t protocol mcp session weather storage player)
+  foreach(t protocol mcp session weather storage quiet player)
     add_executable(test_${t} tests/test_${t}.c)
     target_link_libraries(test_${t} PRIVATE core)
   endforeach()
@@ -130,7 +130,7 @@ foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.t
 endforeach()
 
 file(GLOB UI_SRC src/ui/*.c src/platform/*.c src/audio/pcm_*.c)
-list(REMOVE_ITEM UI_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/storage.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/log.c)   # đã ở trong core
+list(REMOVE_ITEM UI_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/storage.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/quiet.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/log.c)   # đã ở trong core
 add_executable(vela-panel ${UI_SRC} ${FONT_C})
 target_include_directories(vela-panel PRIVATE src/ui)
 target_link_libraries(vela-panel PRIVATE core wake_word lvgl)

@@ -4,6 +4,7 @@
 #include "gauge.h"
 #include "home.h"
 #include "home_data.h"
+#include "quiet.h"
 #include "reminder.h"
 #include "screens.h"
 #include "storage.h"
@@ -17,7 +18,7 @@
 #define OFF 0x30294f
 #define MINT 0x7fe0b8
 
-typedef enum { VOLUME, BRIGHT, TIMER, WAKE, REST, MUSIC, WEATHER, REMINDER, NEWS, COUNT } pin_t;
+typedef enum { VOLUME, BRIGHT, TIMER, WAKE, REST, MUSIC, WEATHER, REMINDER, NEWS, QUIET, COUNT } pin_t;
 static const struct { const char *name, *icon; uint32_t color; int w, h; } PIN[COUNT] = {
     [VOLUME]   = { "Âm lượng", "volume-high", 0x8fd3ff, 1, 4 },
     [BRIGHT]   = { "Độ sáng", "brightness-6", 0xffc15a, 1, 4 },
@@ -28,10 +29,11 @@ static const struct { const char *name, *icon; uint32_t color; int w, h; } PIN[C
     [WEATHER]  = { "Thời tiết", "weather-pouring", 0x8fd3ff, 2, 1 },
     [REMINDER] = { "Lời nhắc", "bell", 0xffc15a, 2, 1 },
     [NEWS]     = { "Tin tức", "newspaper-variant", 0xfff3e2, 2, 1 },
+    [QUIET]    = { "Im lặng", "moon-waning-crescent", 0xa78bff, 1, 1 },
 };
 #define DEFAULT_PINS ((1 << WEATHER) - 1)
 
-static lv_obj_t *grid, *wake_tile, *count_tile, *count_lbl, *count_name, *play_icon, *line[COUNT];
+static lv_obj_t *grid, *wake_tile, *quiet_tile, *count_tile, *count_lbl, *count_name, *play_icon, *line[COUNT];
 static int built;                             /* bit COUNT: đang đếm giờ; COUNT + 1: còn từ một giờ, số dài hơn */
 
 static int pinned(void) { return store_get_int("pins", DEFAULT_PINS) & ((1 << COUNT) - 1); }
@@ -81,6 +83,7 @@ static void draw_left(lv_event_t *e)
 /* ---- các ô ---- */
 
 static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_enabled()); pins_update(); }
+static void toggle_quiet(lv_event_t *e) { (void)e; quiet_set(!quiet_on(), 0, time(NULL)); pins_update(); }
 static void rest(lv_event_t *e) { (void)e; screensaver_show(); }
 static void open_music(lv_event_t *e) { (void)e; screen_open(&screen_music); }
 static void open_weather(lv_event_t *e) { (void)e; weather_open(); }
@@ -171,7 +174,7 @@ static void build(int mask)
     int at[COUNT];
     built = mask;
     lv_obj_clean(grid);
-    wake_tile = count_tile = play_icon = NULL;
+    wake_tile = quiet_tile = count_tile = play_icon = NULL;
     memset(line, 0, sizeof(line));
     if (!(mask & ((1 << COUNT) - 1))) {
         lv_obj_t *t = text_at(grid, FONT_TITLE, lv_color_hex(CREAM), 0, 365, "Giữ lâu để chọn ghim");
@@ -185,10 +188,19 @@ static void build(int mask)
         if (i <= BRIGHT) gauge_create(grid, g, 24 + k % 4 * 515 / 3, 22, 157, 662, 28, 46, 68);
         else if (i == TIMER) timer_tiles(k, mask >> COUNT & 1, mask >> (COUNT + 1) & 1);
         else if (i == WAKE) square(wake_tile = tile(k, 1, 1, OFF, CREAM, toggle_wake, 0), PIN[i].icon, PIN[i].name);
+        else if (i == QUIET) square(quiet_tile = tile(k, 1, 1, OFF, CREAM, toggle_quiet, 0), PIN[i].icon, PIN[i].name);
         else if (i == REST) square(tile(k, 1, 1, OFF, CREAM, rest, 0), PIN[i].icon, "Nghỉ");
         else if (i == MUSIC) music_tile(k);
         else info_tile(i, k);
     }
+}
+
+static void light_up(lv_obj_t *o, pin_t p, bool on)
+{
+    lv_color_t bg = lv_color_hex(on ? PIN[p].color : OFF);
+    if (lv_color_eq(bg, lv_obj_get_style_bg_color(o, 0))) return;
+    lv_obj_set_style_bg_color(o, bg, 0);
+    lv_obj_set_style_text_color(o, lv_color_hex(on ? DARK : CREAM), 0);
 }
 
 void pins_update(void)
@@ -205,13 +217,8 @@ void pins_update(void)
     if (mask != built) build(mask);
     if (mask >> VOLUME & 1) gauge_update(&gauge_volume);
     if (mask >> BRIGHT & 1) gauge_update(&gauge_bright);
-    if (wake_tile) {
-        lv_color_t bg = lv_color_hex(voice_wake_enabled() ? PIN[WAKE].color : OFF);
-        if (!lv_color_eq(bg, lv_obj_get_style_bg_color(wake_tile, 0))) {
-            lv_obj_set_style_bg_color(wake_tile, bg, 0);
-            lv_obj_set_style_text_color(wake_tile, lv_color_hex(voice_wake_enabled() ? DARK : CREAM), 0);
-        }
-    }
+    if (wake_tile) light_up(wake_tile, WAKE, voice_wake_enabled());
+    if (quiet_tile) light_up(quiet_tile, QUIET, quiet_on());
     if (count_tile) {
         countdown_text(next, text, sizeof(text));
         if (strcmp(text, lv_label_get_text(count_lbl))) { lv_label_set_text(count_lbl, text); lv_obj_invalidate(count_tile); }
@@ -281,13 +288,13 @@ static void pick_create(lv_obj_t *root)
     lv_obj_add_event_cb(ok, done, LV_EVENT_CLICKED, NULL);
     lv_obj_center(lbl(ok, FONT_TITLE, lv_color_hex(DARK), 0, 0, "Xong"));
     for (int i = 0; i < COUNT; i++) {
-        lv_obj_t *o = pick_tile[i] = box(page, 214, 176, lv_color_hex(OFF));
-        lv_obj_set_pos(o, 24 + i % 3 * 229, 136 + i / 3 * 190);
+        lv_obj_t *o = pick_tile[i] = box(page, 214, 130, lv_color_hex(OFF));
+        lv_obj_set_pos(o, 24 + i % 3 * 229, 136 + i / 3 * 144);
         lv_obj_set_style_radius(o, 28, 0);
         lv_obj_add_event_cb(o, toggle, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         ink(lbl(o, icon_font(30), C_TEXT, 166, 18, icon_utf8("pin")));
-        ink(lbl(o, icon_font(60), C_TEXT, 20, 20, icon_utf8(PIN[i].icon)));
-        ink(text_at(o, fonts_make(26), C_TEXT, 22, 152, PIN[i].name));
+        ink(lbl(o, icon_font(52), C_TEXT, 20, 14, icon_utf8(PIN[i].icon)));
+        ink(text_at(o, fonts_make(26), C_TEXT, 22, 109, PIN[i].name));
         paint(i, pinned() >> i & 1);
     }
 }

@@ -7,13 +7,14 @@
 #include "lunar.h"
 #include "pano.h"
 #include "pins.h"
+#include "quiet.h"
 #include "screens.h"
 #include "tiles.h"
 #include "voice.h"
 #include "widgets.h"
 #include "wifi.h"
 
-static lv_obj_t *wifi_icon, *wifi_name, *temp_lbl, *sky_lbl, *mic_btn, *time_lbl, *date_lbl, *lunar_lbl;
+static lv_obj_t *moon, *wifi_icon, *wifi_name, *temp_lbl, *sky_lbl, *mic_btn, *time_lbl, *date_lbl, *lunar_lbl;
 static lv_obj_t *track, *dot[3];
 static lv_timer_t *timer;
 static int page = PAGE_HOME;                  /* nhớ lại khi mở màn khác rồi quay về */
@@ -49,6 +50,11 @@ static void update_header(void)
     char text[64];
     bool wifi = wifi_link(text, sizeof(text), NULL);
     set_text(wifi_icon, icon_utf8(wifi ? "wifi" : "wifi-off"));
+    bool quiet = quiet_on();                  /* mặt trăng đứng đầu, đẩy Wi-Fi sang phải */
+    show(moon, quiet);
+    lv_obj_set_x(wifi_icon, quiet ? 88 : 40);
+    lv_obj_set_x(wifi_name, quiet ? 134 : 86);
+    lv_obj_set_width(wifi_name, quiet ? 182 : 230);
     set_text(wifi_name, wifi ? text : "Chưa có mạng");
 
     bool mic = wake_mic_update(mic_btn), ahead = home_data.forecast.on;
@@ -156,6 +162,7 @@ static void create(lv_obj_t *screen)
     pins_create(left);
     apps_create(right);
     scene_create(root);
+    moon = ink(lbl(root, icon_font(34), C_TEXT, 40, 20, icon_utf8("moon-waning-crescent")));
     wifi_icon = ink(lbl(root, icon_font(34), C_TEXT, 40, 20, ""));
     wifi_name = ink(text_at(root, FONT_BODY, C_TEXT, 86, 46, ""));
     lv_label_set_long_mode(wifi_name, LV_LABEL_LONG_DOT);

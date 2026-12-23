@@ -1,6 +1,7 @@
 /* Tính theo mẫu "Ting" trong docs/giao-dien/tieng-ting.html */
 #include "chime.h"
 #include "pcm.h"
+#include "quiet.h"
 #include "speaker.h"
 #include "storage.h"
 #include <math.h>
@@ -33,7 +34,7 @@ void chime_play(void)
 {
     static float peak;
     static int16_t pcm[LENGTH];
-    if (!speaker_volume() || !chime_enabled()) return;
+    if (!speaker_volume() || !chime_enabled() || quiet_on()) return;
     if (peak == 0) for (int i = 0; i < LENGTH; i++) peak = fmaxf(peak, fabsf(wave_at(i)));
     float gain = 16384 / peak * (float)speaker_volume() / 100;
     for (int i = 0; i < LENGTH; i++) pcm[i] = (int16_t)(wave_at(i) * gain);

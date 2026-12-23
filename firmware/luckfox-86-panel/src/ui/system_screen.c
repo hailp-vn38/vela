@@ -5,6 +5,7 @@
 #include "device.h"
 #include "forecast.h"
 #include "power.h"
+#include "quiet.h"
 #include "scene.h"
 #include "screens.h"
 #include "setup.h"
@@ -41,7 +42,7 @@ static const tier_t TIER[TIERS] = {
 /* Mọi thứ đang hiện. Khác lần dựng trước thì dựng lại. Ngoài các dòng tóm tắt, chỉ điền phần của tầng đang mở */
 typedef struct {
     int tier, idle, dbm, mem;
-    bool wifi, wake, chime;
+    bool wifi, wake, chime, nightly;
     int speaker;                              /* loa Bluetooth đang dùng, -1: không có */
     voice_link_t link;
     power_state_t power;
@@ -106,8 +107,10 @@ static void read_view(view_t *v)
         v->chime = chime_enabled();
         v->link = voice_link(NULL, 0);
         server_address(v->server, sizeof(v->server));
-    } else if (tier == PLACE) read_clock(v);
-    else if (tier == DEVICE) {
+    } else if (tier == PLACE) {
+        read_clock(v);
+        v->nightly = quiet_nightly();
+    } else if (tier == DEVICE) {
         int s = sysinfo_uptime();
         v->mem = sysinfo_free_mb();
         if (s < 3600) snprintf(v->uptime, sizeof(v->uptime), "%d phút", s / 60);
@@ -260,6 +263,7 @@ static void open_server(lv_event_t *e) { (void)e; screen_open(&screen_server); }
 static void open_place(lv_event_t *e) { (void)e; place_open(&screen_system); }
 static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_enabled()); refresh(); }
 static void toggle_chime(lv_event_t *e) { (void)e; chime_set(!chime_enabled()); refresh(); }
+static void toggle_nightly(lv_event_t *e) { (void)e; quiet_set_nightly(!quiet_nightly()); refresh(); }
 static void pick_idle(lv_event_t *e) { screensaver_set_idle((int)(intptr_t)lv_event_get_user_data(e)); refresh(); }
 
 static void show_light(int i)
@@ -308,12 +312,13 @@ static void hold_btn(lv_event_t *e)
 
 /* ---- trong từng tầng; y: dưới tên tầng ---- */
 
-static void half_tile(int x, int y, const char *icon, const char *name, const char *value, lv_event_cb_t cb)
+static lv_obj_t *half_tile(int x, int y, const char *icon, const char *name, const char *value, lv_event_cb_t cb)
 {
     lv_obj_t *o = tile(x, y, 329, 128, TIER[tier].tile, TIER[tier].ink, cb, 0);
     sign(o, 54, 20, 37, icon);
     note(o, 88, 71, name);
     clip_to(word(o, 30, 88, 105, value), 225);
+    return o;
 }
 
 static void build_net(int y)
@@ -380,8 +385,14 @@ static void build_screen(int y)
 static void build_place(int y)
 {
     link_tile(y, "map-marker", "Dùng cho thời tiết", shown.place[0] ? shown.place : "Chọn nơi ở", open_place);
-    fact(48, y + 150, "Giờ trên panel", shown.clock);
-    fact(440, y + 150, "Múi giờ", shown.zone);
+    lv_obj_t *o = half_tile(24, y + 140, "moon-waning-crescent", "Im lặng mỗi đêm", shown.nightly ? "22h đến 6h" : "Tắt", toggle_nightly);
+    if (shown.nightly) {
+        lv_obj_set_style_bg_color(o, lv_color_hex(CREAM), 0);
+        lv_obj_set_style_text_color(o, lv_color_hex(DARK), 0);
+    }
+    char t[40];
+    snprintf(t, sizeof(t), "Giờ trên panel, %s", shown.zone);
+    fact(377, y + 162, t, shown.clock);
 }
 
 static lv_obj_t *hold_content(lv_obj_t *p, int i)

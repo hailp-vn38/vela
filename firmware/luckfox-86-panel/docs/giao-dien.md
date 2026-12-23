@@ -60,6 +60,7 @@ Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên ph�
 - Chạm 5, 10, 15 hoặc 30 phút là đếm ngay. Đang đếm thì bốn ô gộp thành một, chạm để mở màn hẹn giờ.
 - Giữ lâu trên một ô hoặc chỗ trống (trừ hai cột) để mở trang [chọn ghim](giao-dien/anh/45-chon-ghim.png). Hết chỗ trong lưới thì không ghim thêm được.
 - Mục đã ghim mà chưa có dữ liệu thì ẩn. Lựa chọn lưu ở khóa `pins`.
+- Ô "Im lặng" bật tắt không làm phiền, không ghim sẵn vì lưới mặc định đã kín. Trang chọn ghim nay có bốn hàng, ô cao 130; ảnh `45` là bản cũ.
 
 Mở màn khác rồi quay về thì vẫn ở màn vừa rời. Màn chờ bật lên thì đưa về màn chính.
 
@@ -169,7 +170,7 @@ Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, 
 | --- | --- | --- |
 | ![](giao-dien/anh/08-nhac.png) | ![](giao-dien/anh/88-cai-dat-nhanh.png) | ![](giao-dien/anh/07-chinh-tat-alexa.png) |
 
-Đây là cài đặt nhanh; phần chi tiết nằm ở [Hệ thống](#hệ-thống), mở bằng ô cuối. Ảnh `09` và `10` là bản cũ, lúc ô thứ ba còn là Server. Màn nhạc và cài đặt đặt nút micro ở góc phải trên, x = 624.
+Đây là cài đặt nhanh; phần chi tiết nằm ở [Hệ thống](#hệ-thống), mở bằng ô cuối. Ảnh `09` và `10` là bản cũ, lúc ô thứ ba còn là Server. Cột phải nay có năm ô cao 107, thêm "Không làm phiền" ở giữa (màu `#a78bff` khi bật); ảnh `88` chưa có ô này. Màn nhạc và cài đặt đặt nút micro ở góc phải trên, x = 624.
 
 ### Khám phá và danh sách nhạc
 
@@ -273,6 +274,7 @@ Mẫu bấm thử: [`giao-dien/he-thong.html`](giao-dien/he-thong.html).
 - Nút quay lại đóng tầng đang mở trước, rồi mới về màn trước. Từ màn Wi-Fi, Server hay chọn nơi quay về thì tầng vừa rời vẫn mở.
 - Trạng thái server là kết quả của lần nối gần nhất, màn này không tự gọi server. Chưa nối lần nào thì chỉ ghi "Server".
 - "Tiếng ting khi nối" chỉ tắt tiếng báo phiên thoại. Chuông hẹn giờ và lời nhắc vẫn kêu.
+- "Im lặng mỗi đêm" ở tầng Nơi ở và giờ, dưới ô chọn nơi; giờ và múi giờ gộp sang bên phải. Ảnh `84` là bản cũ.
 - Nghỉ màn sau 30 giây, 1, 5, 10 phút, hoặc không nghỉ. Nói "tắt màn hình" thì vẫn nghỉ.
 - **Khởi động lại** và **Xóa mọi cài đặt** phải giữ đủ 3 giây, nhả sớm hoặc trượt ra ngoài thì hủy. Xóa thì mất Wi-Fi, server, nơi ở, ghim, lời nhắc và mọi mức đã chỉnh; panel giữ lại định danh nên server vẫn nhận ra. Không quên được Wi-Fi thì dừng, chưa xóa gì.
 - Bản sim xóa thật các file `~/.vela_*`, rồi thoát thay cho khởi động lại.
@@ -322,6 +324,7 @@ Bật sau 60 giây không dùng, đổi được trong Hệ thống. Chạm ho�
 
 - Đang hẹn giờ được ưu tiên hơn nhạc. Mực nước là phần thời gian còn lại.
 - Có lời nhắc thì hiện chuông và giờ nhắc ở góc phải dưới.
+- Đang không làm phiền thì có mặt trăng `#a78bff` ở góc phải trên. Lời nhắc tới giờ lúc này hiện luôn trên màn chờ, đèn nền không đổi.
 - Vào màn chờ: màn đang mở thu thành đĩa tròn về mặt trời hoặc mặt trăng của màn chờ trong 1,1 giây, đèn nền giảm dần theo. Đang có nhạc thì thu về tâm đĩa than, có lời nhắc chưa xem thì về cái chuông, hẹn giờ thì về giữa màn. Chạm trong lúc này là thoát luôn.
 - Chạm để thoát: màn chính nở từ chỗ chạm trong 0,65 giây, đèn nền sáng dần. Gọi trợ lý, đến giờ nhắc hay báo lỗi thì tắt màn chờ ngay, không có hiệu ứng.
 - Đèn nền tối đa 30 %, ban đêm 10 %, đổi được trong Hệ thống. Mức người dùng chọn thấp hơn thì giữ mức đó.

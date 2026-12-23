@@ -9,7 +9,8 @@
 
 /* Giữ lại voice_client_id: đó là định danh của thiết bị, không phải cài đặt */
 static const char *const KEYS[] = { "voice_server", "place", "pins", "reminders", "volume", "brightness", "wake_word",
-                                    "chime", "idle_seconds", "saver_day", "saver_night" };
+                                    "chime", "idle_seconds", "saver_day", "saver_night",
+                                    "quiet_until", "quiet_nightly" };
 static atomic_int state;
 
 static bool erase_all(void)

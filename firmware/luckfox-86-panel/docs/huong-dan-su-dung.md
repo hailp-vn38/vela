@@ -68,6 +68,7 @@ Trợ lý điều khiển được panel:
 | Thời tiết | "Ngày kia trời thế nào?" (chỉ ở nơi đã chọn) |
 | Lịch | "Còn bao nhiêu ngày nữa đến Tết?" |
 | Từ đánh thức | "Đừng nghe Alexa nữa" |
+| Không làm phiền | "Đừng làm phiền", "Đừng làm phiền 2 tiếng", "Tắt không làm phiền" |
 
 Trợ lý không đổi được Wi-Fi hay địa chỉ server, không khởi động lại và không xóa cài đặt. Các việc này phải làm bằng tay.
 
@@ -97,6 +98,14 @@ Tắt báo thức trong khoảng 4 đến 11 giờ sáng thì bản tin mở ra:
 - **Đến giờ:** chuông reo 8 giây, rồi màn nhắc ở lại đến khi bạn chạm.
 
 Khởi động lại panel thì lời nhắc và báo thức vẫn còn.
+
+## Không làm phiền
+
+- **Khi đang bật:** đến giờ nhắc thì panel không kêu, không ngắt nhạc và không làm sáng màn; lời nhắc nằm trên màn đến khi bạn chạm. Tiếng ting khi gọi trợ lý cũng im. Tắt chế độ này thì lời nhắc đã qua không kêu bù.
+- **Vẫn reo:** báo thức và hẹn giờ. Gọi "Alexa" và nghe nhạc vẫn như thường.
+- **Bật, tắt:** ô "Không làm phiền" trong Cài đặt, bằng giọng nói, hoặc ô "Im lặng" ở màn ghim (phải tự ghim). Không nói bao lâu thì tự tắt lúc 6 giờ sáng kế tiếp.
+- **Tự bật mỗi đêm**, 22 giờ đến 6 giờ: **Cài đặt → Hệ thống → Nơi ở và giờ → Im lặng mỗi đêm**. Mặc định tắt. Đang đêm mà tắt không làm phiền thì chỉ bỏ đêm đó.
+- Đang bật thì có mặt trăng ở màn chính và màn chờ.
 
 ## Hẹn giờ
 
@@ -148,14 +157,14 @@ Số liệu lấy lại mỗi 30 phút từ Open-Meteo. Tọa độ nơi đã ch
 
 ## Cài đặt
 
-Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", nơi ở và **Hệ thống**. Trong Hệ thống:
+Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", [không làm phiền](#không-làm-phiền), nơi ở và **Hệ thống**. Trong Hệ thống:
 
 | Nhóm | Có gì |
 | --- | --- |
 | Mạng | mạng đang dùng, địa chỉ IP, sóng, đổi Wi-Fi |
 | Trợ lý | trạng thái và địa chỉ server, bật tắt "Alexa", tiếng ting khi nối |
 | Màn hình | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng lúc nghỉ |
-| Nơi ở và giờ | nơi dùng cho thời tiết, giờ, múi giờ |
+| Nơi ở và giờ | nơi dùng cho thời tiết, im lặng mỗi đêm, giờ, múi giờ |
 | Thiết bị | phiên bản, khởi động lại, xóa mọi cài đặt |
 
 "Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, lời nhắc, báo thức và các mức đã chỉnh.

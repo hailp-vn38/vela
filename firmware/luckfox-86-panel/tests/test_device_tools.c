@@ -8,6 +8,7 @@
 #include "lunar.h"
 #include "pcm.h"
 #include "player.h"
+#include "quiet.h"
 #include "reminder.h"
 #include "speaker.h"
 #include "voice.h"
@@ -87,7 +88,7 @@ static void catalog(void)
         for (int i = 0; i < n; i++) CHECK(strcmp(names[i], names[n]));
         n++;
     }
-    CHECK(n == 19);
+    CHECK(n == 20);
     CHECK(strlen(s) < 10000);                  /* vừa một khung, không cần phân trang */
     cJSON_Delete(list);
     free(s);
@@ -282,9 +283,25 @@ static void status(void)
 {
     bool e;
     char *t = device_tools_run("self.get_device_status", "{}", &e);
-    CHECK(strstr(t, "\"volume\":100,\"brightness\":5,\"wake_word\":true,\"wifi\":{\"connected\":true,\"signal\":\"medium\"},\"screen\":\"home\",\"music\":null,\"timers\":[],\"alert\":null"));
+    CHECK(strstr(t, "\"volume\":100,\"brightness\":5,\"wake_word\":true,\"do_not_disturb\":false,\"wifi\":{\"connected\":true,\"signal\":\"medium\"},\"screen\":\"home\",\"music\":null,\"timers\":[],\"alert\":null"));
     CHECK(!strstr(t, "MangNha"));             /* tên mạng không rời panel */
     free(t);
+}
+
+static void quiet(void)
+{
+    BAD("do_not_disturb.set", "{}", "true hoặc false");
+    BAD("do_not_disturb.set", "{\"enabled\":true,\"minutes\":0}", "1 đến 1440");
+    OK("do_not_disturb.set", "{\"enabled\":true}", "đến 06:00.");
+    CHECK(quiet_on());
+    OK("get_device_status", "{}", "\"do_not_disturb\":true");
+    OK("do_not_disturb.set", "{\"enabled\":true,\"minutes\":120}", "Đã bật");
+    OK("reminder.create", "{\"text\":\"Tắt bếp\",\"in_minutes\":30}", "không kêu chuông");
+    OK("reminder.update", "{\"wake_up\":true}", "Báo thức");
+    CHECK(!strstr(device_tools_run("self.reminder.update", "{\"text\":\"Dậy\"}", &(bool){ false }), "không kêu"));
+    OK("reminder.cancel", "{}", "Đã bỏ");
+    OK("do_not_disturb.set", "{\"enabled\":false}", "Đã tắt");
+    CHECK(!quiet_on());
 }
 
 static void weather(void)
@@ -329,7 +346,7 @@ static void calendar(void)
 int main(void)
 {
     player_start(NULL);
-    catalog(); levels(); screens(); music(); timers(); reminders(); status(); weather(); calendar();
+    catalog(); levels(); screens(); music(); timers(); reminders(); status(); quiet(); weather(); calendar();
     printf(fails ? "device_tools: %d lỗi\n" : "device_tools: ok\n", fails);
     return fails != 0;
 }
