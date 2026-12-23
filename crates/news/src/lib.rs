@@ -1,4 +1,4 @@
-//! RSS news collection and on-demand article details.
+//! RSS news collection and article details fetched ahead of reading.
 
 mod address;
 mod clock;

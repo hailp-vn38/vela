@@ -31,12 +31,12 @@ describe('NewsSettingsPage.vue', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(newsApi.sources).mockResolvedValue([
-      { id: 3, name: 'Vela News', rss_url: 'https://news.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: false, content_selector: 'article', created_at: 1 },
+      { id: 3, name: 'Vela News', rss_url: 'https://news.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: false, content_selector: 'article', created_at: 1, details_ready: 45, details_attempted: 50 },
     ])
     vi.mocked(newsApi.topics).mockResolvedValue([{ id: 5, slug: 'world', name: 'World' }])
     vi.mocked(newsApi.settings).mockResolvedValue({ refresh_times: ['06:00', '18:00'], timezone: 'UTC', target_language: 'vi', llm_enabled: true, llm_provider: '', retention_days: 90 })
     vi.mocked(newsApi.llmProviders).mockResolvedValue([{ key: 'openai_primary', name: 'openai_primary', model: 'gpt-x', is_default: true }, { key: 'backup', name: 'Backup', model: 'small', is_default: false }])
-    vi.mocked(newsApi.updateSource).mockResolvedValue({ id: 3, name: 'Vela News', rss_url: 'https://news.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: 'main', created_at: 1 })
+    vi.mocked(newsApi.updateSource).mockResolvedValue({ id: 3, name: 'Vela News', rss_url: 'https://news.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: 'main', created_at: 1, details_ready: 45, details_attempted: 50 })
     vi.mocked(newsApi.updateTopic).mockResolvedValue({ id: 5, slug: 'world', name: 'World News' })
     vi.mocked(newsApi.updateSettings).mockResolvedValue({ refresh_times: ['07:30'], timezone: 'Asia/Ho_Chi_Minh', target_language: 'vi', llm_enabled: false, llm_provider: 'backup', retention_days: 3 })
     vi.mocked(newsApi.testSource).mockResolvedValue([{ url: 'https://news.example/story', title: 'Feed story', summary: '', published_at: null }])
@@ -88,7 +88,7 @@ describe('NewsSettingsPage.vue', () => {
   })
 
   it('creates a news source with the configured extraction fields', async () => {
-    vi.mocked(newsApi.createSource).mockResolvedValue({ id: 8, name: 'New feed', rss_url: 'https://new.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: 'main', created_at: 2 })
+    vi.mocked(newsApi.createSource).mockResolvedValue({ id: 8, name: 'New feed', rss_url: 'https://new.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: 'main', created_at: 2, details_ready: 0, details_attempted: 0 })
     vi.mocked(newsApi.createTopic).mockResolvedValue({ id: 7, slug: 'science', name: 'Science' })
     const wrapper = mountPage()
     await flushPromises()

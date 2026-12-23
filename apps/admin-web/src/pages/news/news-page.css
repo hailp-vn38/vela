@@ -377,6 +377,19 @@
   font-weight: 650;
 }
 
+.news-detail-status[data-status='ready'] {
+  color: color-mix(in oklab, #2f8f6b 70%, var(--foreground));
+  font-weight: 650;
+}
+
+.news-detail-status[data-status='partial'] {
+  color: color-mix(in oklab, #c27a1a 70%, var(--foreground));
+}
+
+.news-detail-status[data-status='failed'] {
+  color: var(--destructive);
+}
+
 .news-story-arrow {
   flex-shrink: 0;
   color: var(--muted-foreground);

@@ -8,6 +8,7 @@ import type { NewsArticleSummary, NewsRun, NewsSource, NewsTopic } from '@/api/t
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 import type { MessageKey } from '@/i18n/messages'
+import { detailStatusLabel } from './detail-status'
 
 const { t, formatDateTime } = useI18n()
 const route = useRoute()
@@ -269,6 +270,7 @@ onBeforeUnmount(() => {
                   <time v-if="article.published_at" :datetime="article.published_at">{{ formatDateTime(article.published_at) }}</time>
                   <span v-if="article.title && article.original_title && article.title !== article.original_title" data-testid="news-translated-marker" class="news-translated">{{ t('news.translated') }}</span>
                   <span v-else data-testid="news-original-marker">{{ t('news.original') }}</span>
+                  <span class="news-detail-status" :data-status="article.detail_status" :data-testid="`news-detail-status-${article.id}`">{{ detailStatusLabel(article, t) }}</span>
                 </div>
               </div>
               <ArrowUpRight v-if="index === 0" class="news-story-arrow" :size="20" aria-hidden="true" />

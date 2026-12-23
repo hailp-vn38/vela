@@ -266,6 +266,7 @@ onBeforeUnmount(() => controller?.abort())
                   <span>{{ source.rss_url }}</span>
                 </span>
                 <span v-if="topicNames.has(source.topic_id)" class="news-source-topic">{{ topicNames.get(source.topic_id) }}</span>
+                <span v-if="source.fetch_detail && source.details_attempted" class="news-source-rate" :data-testid="`news-source-rate-${source.id}`">{{ t('news.detailRate', { ready: source.details_ready, total: source.details_attempted }) }}</span>
                 <span class="news-source-state" :data-enabled="source.enabled">
                   {{ t(source.enabled ? 'news.sourceEnabled' : 'news.sourceDisabled') }}
                 </span>

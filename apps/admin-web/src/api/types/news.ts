@@ -1,3 +1,5 @@
+export type NewsDetailStatus = 'pending' | 'ready' | 'partial' | 'failed' | 'summary_only'
+
 export interface NewsArticleSummary {
   id: number
   source_id: number
@@ -10,11 +12,18 @@ export interface NewsArticleSummary {
   published_at: string | null
   discovered_at: number
   image_url: string | null
+  detail_status: NewsDetailStatus
+  /** Why the last fetch failed: blocked, timeout, empty, failed or http_<status>. */
+  detail_error: string | null
 }
 
 export interface NewsArticleDetail extends NewsArticleSummary {
   markdown: string
   markdown_translated_lang: string | null
+  /** The Markdown is the original; requesting the article again returns a translation. */
+  translation_pending: boolean
+  /** Summary written by the LLM in the target language, as Markdown. */
+  ai_summary: string | null
 }
 
 export interface NewsArticlePage {
@@ -37,6 +46,8 @@ export interface NewsSource {
   fetch_detail: boolean
   content_selector: string | null
   created_at: number
+  details_ready: number
+  details_attempted: number
 }
 
 export interface NewsSourceInput {

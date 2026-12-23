@@ -36,6 +36,10 @@ export const newsApi = {
   article(id: number, signal?: AbortSignal) {
     return requestJson<NewsArticleDetail>(`${BASE}/articles/${encodeURIComponent(id)}`, {}, { signal })
   },
+  /** Returns at once with the original when the translation is not ready yet. */
+  articleWithoutTranslating(id: number, signal?: AbortSignal) {
+    return requestJson<NewsArticleDetail>(`${BASE}/articles/${encodeURIComponent(id)}?translate=false`, {}, { signal })
+  },
   latestRun(signal?: AbortSignal) {
     return requestJson<NewsRun | null>(`${BASE}/runs/latest`, {}, { signal })
   },

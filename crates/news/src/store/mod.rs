@@ -1,4 +1,5 @@
 mod defaults;
+mod detail;
 
 use std::{path::Path, sync::Mutex, time::Duration};
 
@@ -7,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{NewsError, NewsSettings, NewsSettingsPatch};
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 const DEFAULT_RETENTION_DAYS: u32 = 90;
 const DAY_SECONDS: i64 = 24 * 60 * 60;
 const PAGE_SIZE: usize = 20;
@@ -43,6 +44,10 @@ pub struct NewsSource {
     pub fetch_detail: bool,
     pub content_selector: Option<String>,
     pub created_at: i64,
+    /// Articles whose full content is stored.
+    pub details_ready: usize,
+    /// Articles whose content was requested, whatever the outcome.
+    pub details_attempted: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -100,6 +105,10 @@ pub struct ArticleSummary {
     pub published_at: Option<String>,
     pub discovered_at: i64,
     pub image_url: Option<String>,
+    /// `pending`, `ready`, `partial`, `failed`, or `summary_only` when the source has no detail.
+    pub detail_status: String,
+    /// Why the last fetch failed: `blocked`, `timeout`, `empty`, `failed` or `http_<status>`.
+    pub detail_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -108,6 +117,10 @@ pub struct ArticleDetail {
     pub article: ArticleSummary,
     pub markdown: String,
     pub markdown_translated_lang: Option<String>,
+    /// The Markdown is the original and a translation can still be requested.
+    pub translation_pending: bool,
+    /// Summary written by the LLM in the target language, as Markdown.
+    pub ai_summary: Option<String>,
 }
 
 pub(crate) struct ArticleMetadata {
@@ -116,6 +129,7 @@ pub(crate) struct ArticleMetadata {
     pub translate: String,
     pub fetch_detail: bool,
     pub content_selector: Option<String>,
+    pub ai_summary: Option<String>,
 }
 
 pub(crate) struct CachedArticleDetail {
@@ -195,6 +209,7 @@ impl Store {
             let transaction = connection.transaction()?;
             transaction.execute_batch(SCHEMA)?;
             transaction.execute_batch(DELETED_ARTICLES_SCHEMA)?;
+            transaction.execute_batch(detail::STATUS_SCHEMA)?;
             defaults::seed(&transaction, now)?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
@@ -203,7 +218,11 @@ impl Store {
             if version == 1 {
                 transaction.execute_batch("ALTER TABLE articles ADD COLUMN image_url TEXT;")?;
             }
-            transaction.execute_batch(DELETED_ARTICLES_SCHEMA)?;
+            if version < 3 {
+                transaction.execute_batch(DELETED_ARTICLES_SCHEMA)?;
+            }
+            transaction.execute_batch(detail::STATUS_SCHEMA)?;
+            transaction.execute_batch(detail::STATUS_FROM_CACHE)?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
         }
@@ -275,11 +294,7 @@ impl Store {
 
     pub(crate) fn sources(&self) -> Result<Vec<NewsSource>, NewsError> {
         let connection = self.connection.lock().expect("news database lock poisoned");
-        let mut statement = connection.prepare(
-            "SELECT id, name, rss_url, topic_id, language, enabled, translate,
-                    fetch_detail, content_selector, created_at
-             FROM sources ORDER BY name, id",
-        )?;
+        let mut statement = connection.prepare(&format!("{SELECT_SOURCES} ORDER BY name, id"))?;
         let rows = statement.query_map([], map_source)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
@@ -428,7 +443,9 @@ impl Store {
             "SELECT a.id, a.source_id, s.name, t.slug, a.url_canon, a.title,
                     CASE WHEN a.title_translated_lang = ?4 THEN COALESCE(a.title_translated, a.title)
                          ELSE a.title END,
-                    a.summary, a.published_at, a.discovered_at, a.image_url
+                    a.summary, a.published_at, a.discovered_at, a.image_url,
+                    CASE WHEN s.fetch_detail THEN a.detail_status ELSE 'summary_only' END,
+                    a.detail_error
              FROM articles a
              JOIN sources s ON s.id = a.source_id
              JOIN topics t ON t.id = s.topic_id
@@ -470,7 +487,10 @@ impl Store {
                         CASE WHEN a.title_translated_lang = ?2 THEN COALESCE(a.title_translated, a.title)
                              ELSE a.title END,
                         a.summary, a.published_at, a.discovered_at, a.image_url,
-                        s.language, s.translate, s.fetch_detail, s.content_selector
+                        CASE WHEN s.fetch_detail THEN a.detail_status ELSE 'summary_only' END,
+                        a.detail_error,
+                        s.language, s.translate, s.fetch_detail, s.content_selector,
+                        CASE WHEN a.ai_summary_lang = ?2 THEN a.ai_summary END
                  FROM articles a
                  JOIN sources s ON s.id = a.source_id
                  JOIN topics t ON t.id = s.topic_id
@@ -479,10 +499,11 @@ impl Store {
                 |row| {
                     Ok(ArticleMetadata {
                         article: map_article(row)?,
-                        language: row.get(11)?,
-                        translate: row.get(12)?,
-                        fetch_detail: row.get(13)?,
-                        content_selector: row.get(14)?,
+                        language: row.get(13)?,
+                        translate: row.get(14)?,
+                        fetch_detail: row.get(15)?,
+                        content_selector: row.get(16)?,
+                        ai_summary: row.get(17)?,
                     })
                 },
             )
@@ -511,26 +532,6 @@ impl Store {
             )
             .optional()
             .map_err(Into::into)
-    }
-
-    pub(crate) fn save_article_detail(
-        &self,
-        id: i64,
-        markdown: &str,
-        fetched_at: i64,
-    ) -> Result<(), NewsError> {
-        let connection = self.connection.lock().expect("news database lock poisoned");
-        connection.execute(
-            "INSERT INTO article_details (article_id, markdown, fetched_at)
-             VALUES (?1, ?2, ?3)
-             ON CONFLICT(article_id) DO UPDATE SET
-                markdown = excluded.markdown,
-                markdown_translated = NULL,
-                markdown_translated_lang = NULL,
-                fetched_at = excluded.fetched_at",
-            params![id, markdown, fetched_at],
-        )?;
-        Ok(())
     }
 
     pub(crate) fn save_article_translation(
@@ -683,6 +684,12 @@ impl Store {
             "DELETE FROM article_details WHERE fetched_at < ?1",
             [now.saturating_sub(7 * DAY_SECONDS)],
         )?;
+        transaction.execute(
+            "UPDATE articles SET detail_status = 'pending'
+             WHERE detail_status IN ('ready', 'partial')
+               AND id NOT IN (SELECT article_id FROM article_details)",
+            [],
+        )?;
         // Feeds still list recently deleted articles; remember them so they are not added again.
         transaction.execute(
             "INSERT OR REPLACE INTO deleted_articles (url_canon, deleted_at)
@@ -751,6 +758,15 @@ fn topic_by_id(connection: &Connection, id: i64) -> Result<NewsTopic, NewsError>
         .ok_or_else(|| NewsError::NotFound(format!("topic {id}")))
 }
 
+const SELECT_SOURCES: &str = "
+SELECT id, name, rss_url, topic_id, language, enabled, translate,
+       fetch_detail, content_selector, created_at,
+       (SELECT COUNT(*) FROM articles a
+        WHERE a.source_id = sources.id AND a.detail_status = 'ready'),
+       (SELECT COUNT(*) FROM articles a
+        WHERE a.source_id = sources.id AND a.detail_status != 'pending')
+FROM sources";
+
 fn map_source(row: &rusqlite::Row<'_>) -> rusqlite::Result<NewsSource> {
     Ok(NewsSource {
         id: row.get(0)?,
@@ -763,17 +779,14 @@ fn map_source(row: &rusqlite::Row<'_>) -> rusqlite::Result<NewsSource> {
         fetch_detail: row.get(7)?,
         content_selector: row.get(8)?,
         created_at: row.get(9)?,
+        details_ready: row.get::<_, i64>(10)? as usize,
+        details_attempted: row.get::<_, i64>(11)? as usize,
     })
 }
 
 fn source_by_id(connection: &Connection, id: i64) -> Result<NewsSource, NewsError> {
     connection
-        .query_row(
-            "SELECT id, name, rss_url, topic_id, language, enabled, translate,
-                    fetch_detail, content_selector, created_at FROM sources WHERE id = ?1",
-            [id],
-            map_source,
-        )
+        .query_row(&format!("{SELECT_SOURCES} WHERE id = ?1"), [id], map_source)
         .optional()?
         .ok_or_else(|| NewsError::NotFound(format!("source {id}")))
 }
@@ -791,6 +804,8 @@ fn map_article(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArticleSummary> {
         published_at: row.get(8)?,
         discovered_at: row.get(9)?,
         image_url: row.get(10)?,
+        detail_status: row.get(11)?,
+        detail_error: row.get(12)?,
     })
 }
 

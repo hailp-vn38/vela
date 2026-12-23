@@ -7,6 +7,7 @@ use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tokio_util::sync::CancellationToken;
 
 mod article_detail;
+mod prefetch;
 
 use crate::ports::Llm;
 use crate::{
@@ -71,6 +72,7 @@ struct NewsInner {
     feed_client: FeedClient,
     refresh_notify: Notify,
     settings_notify: Notify,
+    prefetch_notify: Notify,
     refresh_state: Mutex<RefreshState>,
     article_locks: Mutex<HashMap<i64, Weak<AsyncMutex<()>>>>,
 }
@@ -103,6 +105,7 @@ impl News {
                 feed_client,
                 refresh_notify: Notify::new(),
                 settings_notify: Notify::new(),
+                prefetch_notify: Notify::new(),
                 refresh_state: Mutex::new(RefreshState::default()),
                 article_locks: Mutex::new(HashMap::new()),
             }),
@@ -128,6 +131,7 @@ impl News {
             self.inner.store.prune(self.now())?;
         }
         self.inner.settings_notify.notify_one();
+        self.inner.prefetch_notify.notify_one();
         Ok(settings)
     }
 
@@ -164,8 +168,16 @@ impl News {
         active_run_id
     }
 
-    /// Runs the collection loop until the caller cancels it.
+    /// Runs the collection loop, and fetches article content after each run, until the caller
+    /// cancels it.
     pub async fn run_schedule(self, cancellation: CancellationToken) {
+        tokio::join!(
+            self.collection_loop(&cancellation),
+            self.prefetch_loop(&cancellation)
+        );
+    }
+
+    async fn collection_loop(&self, cancellation: &CancellationToken) {
         loop {
             if cancellation.is_cancelled() {
                 break;
@@ -185,11 +197,11 @@ impl News {
                 _ = self.inner.settings_notify.notified() => {}
                 _ = self.inner.refresh_notify.notified() => {
                     if self.take_manual_refresh() {
-                        self.run_collection("manual", &cancellation).await;
+                        self.run_collection("manual", cancellation).await;
                     }
                 }
                 _ = tokio::time::sleep(delay) => {
-                    self.run_collection("schedule", &cancellation).await;
+                    self.run_collection("schedule", cancellation).await;
                 }
             }
         }
@@ -271,6 +283,8 @@ impl News {
         state.running = false;
         state.pending = false;
         state.active_run_id = None;
+        drop(state);
+        self.inner.prefetch_notify.notify_one();
     }
 
     fn take_manual_refresh(&self) -> bool {

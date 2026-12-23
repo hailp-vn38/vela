@@ -64,7 +64,7 @@ impl PageSource for NewsPageSource {
         if let BrowserAvailability::Unavailable { reason } =
             self.browser.availability(BrowserRole::News)
         {
-            return Err(PageError::Failed(reason));
+            return Err(PageError::Unavailable(reason));
         }
         let session = timeout_at(
             deadline,
@@ -154,7 +154,7 @@ fn remaining(deadline: Instant) -> Result<Duration, PageError> {
 }
 
 fn page_timeout() -> PageError {
-    PageError::Failed("browser page operation timed out".into())
+    PageError::Timeout
 }
 
 fn page_error(error: BrowserError) -> PageError {
@@ -163,10 +163,9 @@ fn page_error(error: BrowserError) -> PageError {
         BrowserError::Unavailable(reason) if reason.contains("not supported") => {
             PageError::Unsupported
         }
-        BrowserError::Busy => PageError::Failed("browser session capacity is busy".into()),
-        BrowserError::Unavailable(reason) | BrowserError::Protocol(reason) => {
-            PageError::Failed(reason)
-        }
+        BrowserError::Busy => PageError::Unavailable("browser session capacity is busy".into()),
+        BrowserError::Unavailable(reason) => PageError::Unavailable(reason),
+        BrowserError::Protocol(reason) => PageError::Failed(reason),
         BrowserError::Crashed => PageError::Failed("browser process crashed".into()),
         BrowserError::JsException(_) => PageError::Failed("browser JavaScript failed".into()),
         BrowserError::Timeout => page_timeout(),
