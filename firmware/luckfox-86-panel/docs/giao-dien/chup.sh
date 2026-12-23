@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, ghim.html, thoi-tiet.html, hen-gio.html, loi-nhac.html, lich.html, he-thong.html, kham-pha.html, loi-bai-hat.html và loa.html (cần Chrome và mạng để tải font icon). Dùng:
+# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, ghim.html, thoi-tiet.html, hen-gio.html, loi-nhac.html, lich.html, he-thong.html, kham-pha.html, loi-bai-hat.html, loa.html và tin-tuc.html (cần Chrome và mạng để tải font icon). Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
 set -u
@@ -23,6 +23,7 @@ one() {
     case "$1" in anh/9*|nen/bia*) page=kham-pha.html ;; esac
     case "$1" in anh/a*) page=loi-bai-hat.html ;; esac
     case "$1" in anh/c*) page=loa.html ;; esac
+    case "$1" in anh/d[0-9]*) page=tin-tuc.html ;; esac
     case "$1" in anh/c11*) page=he-thong.html ;; esac
     case "$1" in nen/thuyen) size=90,90 ;; nen/hg-thuyen) size=132,132 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; nen/bia-nho*) size=216,216 ;; nen/bia*) size=320,320 ;; esac
     out="$p.png"
@@ -157,6 +158,18 @@ anh/c9-khong-thay-loa m=khong
 anh/c10-mat-loa m=mat
 anh/c12-chon-noi-phat m=chon
 anh/c11-he-thong-loa mo=0&loa=JBL%20Flip%206
+anh/d1-chong-bao p
+anh/d2-mot-tin t=0
+anh/d3-tieu-de-dai t=1&i=1
+anh/d4-khong-anh t=2&i=2
+anh/d5-dang-vuot t=0&x=-260
+anh/d6-dang-nghe t=0&nghe
+anh/d7-tin-dem dem
+anh/d8-mot-tin-dem t=0&dem
+anh/d9-sau-chu-de n=6&keo=300
+anh/d10-dang-lay-tin tai
+anh/d11-chua-lay-duoc loi
+anh/d12-tin-cu cu&tat
 anh/do-chinh canh=dusk&tatwake&do
 anh/do-nhac man=music&do
 anh/do-cai-dat man=set&do

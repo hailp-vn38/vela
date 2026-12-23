@@ -15,6 +15,7 @@
 - Màn lời nhắc: [`giao-dien/loi-nhac.html`](giao-dien/loi-nhac.html), chạm thử được bằng chuột.
 - Khám phá và danh sách nhạc: [`giao-dien/kham-pha.html`](giao-dien/kham-pha.html), kéo và chạm thử được bằng chuột.
 - Lời bài hát: [`giao-dien/loi-bai-hat.html`](giao-dien/loi-bai-hat.html), kéo và chạm thử được bằng chuột.
+- Tin tức (chưa chốt): [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html), chạm và vuốt thử được bằng chuột.
 - Loa Bluetooth: [`giao-dien/loa.html`](giao-dien/loa.html), kéo và chạm thử được bằng chuột.
 - Chuyển màn: [`giao-dien/chuyen-man.html`](giao-dien/chuyen-man.html), chạm thử được bằng chuột.
 - Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
@@ -280,6 +281,54 @@ Phần kỹ thuật phải thử trên bo trước khi nối loa thật:
 - Chưa biết ảnh hệ thống của bo có sẵn BlueZ và bluez-alsa hay phải build thêm.
 - Wi-Fi của bo chỉ có băng 2,4 GHz, chung băng với Bluetooth: nhạc vừa tải vừa phát có thể giật.
 - [Khử vọng](am-thanh-song-cong.md) lấy tham chiếu từ loa panel, nên không khử được tiếng loa Bluetooth. Gọi "Alexa" lúc loa đó đang phát có thể khó hơn.
+
+### Tin tức
+
+**Mới là mẫu, chưa chốt, chưa có trong firmware.** Mẫu bấm thử: [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html). Tin, tên báo và hình trong ảnh là mẫu tự đặt; bản thật dùng ảnh của bài báo.
+
+| Chồng báo | Một tin | Đang đọc |
+| --- | --- | --- |
+| ![](giao-dien/anh/d1-chong-bao.png) | ![](giao-dien/anh/d2-mot-tin.png) | ![](giao-dien/anh/d6-dang-nghe.png) |
+
+| Tiêu đề dài | Tin không có ảnh | Đang vuốt |
+| --- | --- | --- |
+| ![](giao-dien/anh/d3-tieu-de-dai.png) | ![](giao-dien/anh/d4-khong-anh.png) | ![](giao-dien/anh/d5-dang-vuot.png) |
+
+| Chồng báo, đêm | Một tin, đêm | Sáu chủ đề, đã cuộn |
+| --- | --- | --- |
+| ![](giao-dien/anh/d7-tin-dem.png) | ![](giao-dien/anh/d8-mot-tin-dem.png) | ![](giao-dien/anh/d9-sau-chu-de.png) |
+
+| Đang lấy | Chưa lấy được | Tin cũ, tắt "Alexa" |
+| --- | --- | --- |
+| ![](giao-dien/anh/d10-dang-lay-tin.png) | ![](giao-dien/anh/d11-chua-lay-duoc.png) | ![](giao-dien/anh/d12-tin-cu.png) |
+
+- **Chồng báo:** mỗi chủ đề một tờ, một màu, ghi tin mới nhất. Chủ đề có tin mới nhất nằm trên, kèm ảnh. Từ năm chủ đề thì kéo dọc.
+- **Màu** theo thứ tự chủ đề trên server: `#8fd3ff`, `#7fe0b8`, `#b73d63`, `#ffc15a`, `#a78bff`, `#ff8d5c`, rồi lặp lại. Từ 22h đến 6h dùng màu tối cùng tông, ảnh giảm còn nửa độ sáng.
+- **Một tin:** tối đa tám tin mỗi chủ đề. Vuốt ngang để đổi tin. Góc giấy gấp cũng sang tin sau; ở tin cuối, góc mang màu của chủ đề kế tiếp và mở chủ đề đó.
+- **Chữ:** tiêu đề cỡ 40, tối đa bốn dòng; không có ảnh thì cỡ 56 hoặc 44. Tóm tắt lấp phần còn lại, thừa thì cắt.
+- **Ảnh:** 720×316, phần cắt bỏ lấy 20 % ở trên và 80 % ở dưới để không mất đầu người. Ảnh hẹp hơn 480 px thì dùng bố cục không ảnh.
+- **Nghe:** ở chồng báo thì đọc hai tin mới nhất của mỗi chủ đề; ở một tin thì đọc từ tin đó tới hết chủ đề. Màn tự lật theo tin đang đọc. Nền chuyển sang màu tối để Orb nổi lên, tóm tắt ẩn đi vì đã có giọng đọc.
+- **Nhà ở màn ứng dụng** ghi "12 tin mới": số tin server lấy về sau lần cuối mở màn này. Mở rồi thì ghi "Lấy lúc 19:00".
+- **Không có toàn văn.** Lần đầu lấy và dịch một bài có thể mất tới 90 giây, và chữ dài khó đọc trên tường. Chọn nguồn và chủ đề vẫn làm ở trang quản trị.
+
+#### Khảo sát dữ liệu ngày 23/12/2026
+
+Database tin trên máy phát triển: 601 tin, 14 nguồn, bốn chủ đề, khoảng 120 tin mới mỗi ngày. Server lấy tin lúc 7:00 và 19:00.
+
+| Số đo | Kết quả | Ảnh hưởng tới giao diện |
+| --- | --- | --- |
+| Độ dài tiêu đề | nửa số tin dưới 63 ký tự, 90 % dưới 94, dài nhất 200 | bốn dòng cỡ 40 đủ cho phần lớn |
+| Tin không có ảnh | 75 trên 601 | cần bố cục không ảnh |
+| Cỡ ảnh | phần lớn 720–1200 px; BBC 240, Guardian 140 | hai nguồn này dùng bố cục không ảnh |
+| Loại ảnh | JPEG, PNG, WebP; có tệp 7 MB | server phải thu nhỏ trước khi gửi |
+
+Việc phải làm trước khi dựng màn này:
+
+1. **Đường lấy tin cho panel.** Hiện chỉ có `/api/admin/news/*` dành cho trang quản trị. Cần một địa chỉ cho thiết bị đã được duyệt, trả tin đã chọn sẵn theo chủ đề và ảnh đã thu nhỏ.
+2. **Dịch tóm tắt.** Server mới dịch tiêu đề. 213 tin tiếng Anh có tiêu đề tiếng Việt nhưng tóm tắt vẫn là tiếng Anh. Chưa dịch thì panel ẩn tóm tắt.
+3. **Thứ tự tin.** Server xếp theo chuỗi `published_at`, nên giờ `+07:00` và `+00:00` lẫn vào nhau, còn 98 tin Tuổi Trẻ không có giờ đăng thì xuống cuối. Cần so theo thời điểm thật, thiếu thì dùng `discovered_at`.
+4. **Trộn nguồn.** Lấy lần lượt từng nguồn, để một nguồn đăng nhiều không chiếm hết tám tin.
+5. **Đọc tin** dùng `voice_speak()` như [bản tin buổi sáng](#báo-thức-và-bản-tin-buổi-sáng), mỗi tin một yêu cầu. Ước chừng 15–20 giây một tin. Hiện `voice_speak()` mở phiên mới mỗi lần gọi và đọc xong thì nghe tiếp, nên phải sửa để đọc liền nhiều tin.
 
 ### Hệ thống
 
