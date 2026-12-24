@@ -86,7 +86,8 @@ impl ReminderCoordinator {
                 reminder_id,
                 attempt_id,
             } => {
-                self.sessions.clear_in_flight_reminder(device, session_id);
+                self.sessions
+                    .clear_in_flight_reminder(device, session_id, &attempt_id);
                 let outcome = self
                     .complete_attempt_with_outcome(device, session_id, &reminder_id, &attempt_id)
                     .await
@@ -104,7 +105,8 @@ impl ReminderCoordinator {
                 attempt_id,
                 reason,
             } => {
-                self.sessions.clear_in_flight_reminder(device, session_id);
+                self.sessions
+                    .clear_in_flight_reminder(device, session_id, &attempt_id);
                 let outcome = self
                     .fail_attempt(device, session_id, &reminder_id, &attempt_id, &reason)
                     .await

@@ -123,7 +123,6 @@ async fn video_create_passes_the_job_root_session_id_as_continuation_key() {
     let vid_tool = VideoCreateTool::new(Arc::new(RecordingVideoBackend {
         seen_keys: Arc::clone(&seen_keys),
     }))
-    .with_output_dir(dir.path().join("videos"))
     .into_host_tool();
 
     let gw = ScriptedGateway::with_provider("test");
@@ -197,7 +196,6 @@ async fn video_create_rejects_duration_above_provider_limit_instead_of_clamping(
     let vid_tool = VideoCreateTool::new(Arc::new(RecordingVideoBackend {
         seen_keys: Arc::clone(&seen_keys),
     }))
-    .with_output_dir(dir.path().join("videos"))
     .into_host_tool();
 
     // The recording backend advertises the default 60s ceiling.
@@ -278,7 +276,6 @@ async fn video_create_model_text(requested_secs: u32) -> String {
     let vid_tool = VideoCreateTool::new(Arc::new(RecordingVideoBackend {
         seen_keys: Arc::new(Mutex::new(Vec::new())),
     }))
-    .with_output_dir(dir.path().join("videos"))
     .into_host_tool();
 
     let gw = ScriptedGateway::with_provider("test");

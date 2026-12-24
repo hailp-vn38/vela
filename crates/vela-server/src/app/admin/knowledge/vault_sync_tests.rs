@@ -97,6 +97,59 @@ async fn admin_write_page_updates_index_md_without_extra_call() {
 }
 
 #[tokio::test]
+async fn admin_edit_saves_the_page_it_read_and_reports_a_newer_version() {
+    let fx = fixture().await;
+    let http = reqwest::Client::new();
+    let url = format!("{}/knowledge/pages/wiki%2Fconcepts%2Fquokka.md", fx.base);
+    let put = |body: Value| http.put(&url).bearer_auth(&fx.token).json(&body).send();
+
+    // A new page keeps the name the editor chose, and cannot replace an existing one.
+    let new_page = serde_json::json!({"title": "Quokka", "body": "First."});
+    assert_eq!(
+        put(new_page.clone()).await.unwrap().status(),
+        StatusCode::OK
+    );
+    let refused = put(new_page).await.unwrap();
+    assert_eq!(refused.status(), StatusCode::CONFLICT);
+    let refused: Value = refused.json().await.unwrap();
+    assert_eq!(refused["error"]["code"], "file_exists");
+
+    let read = || async {
+        let page = http.get(&url).bearer_auth(&fx.token).send();
+        page.await.unwrap().json::<Value>().await.unwrap()
+    };
+    let opened = read().await;
+    let edited = opened["body"]
+        .as_str()
+        .unwrap()
+        .replace("First.", "Second.");
+    // The editor sends no title: it lives in the frontmatter it is editing.
+    let saved = put(serde_json::json!({
+        "body": edited, "expected_revision": opened["revision"],
+    }))
+    .await
+    .unwrap();
+    assert_eq!(saved.status(), StatusCode::OK);
+    let saved: Value = saved.json().await.unwrap();
+    assert_eq!(saved["body"], edited.as_str());
+    assert_eq!(saved["title"], "Quokka");
+
+    // A second editor still holding the first version must not overwrite it.
+    let stale = put(serde_json::json!({
+        "body": "Stale.", "expected_revision": opened["revision"],
+    }))
+    .await
+    .unwrap();
+    assert_eq!(stale.status(), StatusCode::CONFLICT);
+    let current = read().await;
+    assert_eq!(current["body"], edited.as_str());
+    assert_eq!(current["revision"], saved["revision"]);
+
+    fx.server.abort();
+    let _ = std::fs::remove_dir_all(fx.temp_root);
+}
+
+#[tokio::test]
 async fn flow_written_page_reaches_admin_search() {
     let fx = fixture().await;
 

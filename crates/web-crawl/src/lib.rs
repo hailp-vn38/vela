@@ -1,5 +1,6 @@
 //! Bounded, scope-aware web crawling primitives.
 
+mod address;
 mod change;
 mod frontier;
 mod http;
@@ -9,6 +10,7 @@ mod politeness;
 mod robots;
 mod scope;
 
+pub use address::is_blocked_ip;
 pub use change::{KnownPage, KnownPages, Validators};
 pub use http::{HttpAuth, HttpCookie, HttpFetcher, HttpFetcherConfig};
 pub use scope::{Scope, ScopeRoot, UrlPattern, normalize_url};
@@ -73,6 +75,8 @@ pub struct FetchRequest {
 pub enum FetchKind {
     #[default]
     Page,
+    /// Any text a caller reads itself: HTML, RSS/Atom, JSON or plain text.
+    Document,
     Robots,
 }
 

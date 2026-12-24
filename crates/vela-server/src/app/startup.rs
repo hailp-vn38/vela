@@ -23,13 +23,7 @@ use crate::{
 };
 use axum::Router;
 use browser::{self, BrowserRuntimeConfig};
-use sqlx::sqlite::SqliteConnectOptions;
-use std::{
-    path::{Path, PathBuf},
-    str::FromStr,
-    sync::Arc,
-    time::Duration,
-};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 use thiserror::Error;
 use tracing::{info, warn};
 
@@ -285,6 +279,9 @@ pub fn start_background(state: &AppState) {
             state.lifecycle.stopping().clone(),
         );
     }
+    if let Some(backups) = crate::services::backup::Backups::new(&state.config) {
+        tokio::spawn(backups.run_daily(state.lifecycle.stopping().clone()));
+    }
     wiki_sync::start_if_enabled(state);
 }
 
@@ -304,33 +301,7 @@ fn prepare_news(state: &mut AppState) -> Result<(), BootstrapError> {
 }
 
 pub(super) fn news_database_path(database_url: &str) -> Option<PathBuf> {
-    let sqlite_url = database_url
-        .trim_start_matches("sqlite://")
-        .trim_start_matches("sqlite:");
-    let (filename, query) = sqlite_url.split_once('?').unwrap_or((sqlite_url, ""));
-    // SQLx replaces the filename of an anonymous in-memory database with a generated name.
-    if filename == ":memory:"
-        || url::form_urlencoded::parse(query.as_bytes())
-            .any(|(key, value)| key == "mode" && value == "memory")
-    {
-        return None;
-    }
-
-    let options = SqliteConnectOptions::from_str(database_url)
-        .expect("the primary database URL was already opened successfully");
-    let database_path = options.get_filename();
-    if database_path.as_os_str().is_empty() || database_path == Path::new(":memory:") {
-        return None;
-    }
-    let parent = database_path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let data_dir = if parent.ends_with("server") {
-        parent.parent().unwrap_or_else(|| Path::new("."))
-    } else {
-        parent
-    };
+    let (_, data_dir) = crate::services::backup::data_layout(database_url)?;
     Some(data_dir.join("news").join("news.sqlite"))
 }
 
@@ -681,15 +652,20 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
             });
         }
 
-        let stopping = state.lifecycle.stopping().clone();
+        // Starts with the shutdown, not after it: running Jobs need the grace period to stop, and
+        // the store must close before the process exits.
+        let listening = state.lifecycle.listening().clone();
         let autoflow = runtime.autoflow.clone();
-        tokio::spawn(async move {
-            stopping.cancelled().await;
+        let teardown = tokio::spawn(async move {
+            listening.cancelled().await;
             if let Some(autoflow) = autoflow {
                 autoflow.shutdown().await;
             }
-            let _ = orch.shutdown().await;
+            if let Err(error) = orch.shutdown().await {
+                tracing::warn!(event = "orchestrator_shutdown_failed", %error);
+            }
         });
+        state.lifecycle.observe_background(teardown);
     }
     state.background.orchestrator = runtime.orchestrator;
     state.background.model_gateway = runtime.model_gateway;

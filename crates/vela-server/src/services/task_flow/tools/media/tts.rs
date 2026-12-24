@@ -1,7 +1,6 @@
 //! Công cụ `tts_synthesize`: tổng hợp văn bản thành giọng nói (`audio/wav`) kèm ràng buộc
 //! danh sách giọng Nam/Nữ động (`TtsProviderConstraints`).
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,7 +10,7 @@ use orchestrator::{
 use serde_json::{Value, json};
 
 use super::types::{SynthesizedAudioPayload, TtsSynthesisRequest};
-use super::{TTS_SYNTHESIZE_TIMEOUT, mirror_artifact_to_dir, parse_role};
+use super::{TTS_SYNTHESIZE_TIMEOUT, parse_role};
 use crate::services::task_flow::agent_settings::CatalogMediaBackend;
 use crate::services::task_flow::tools::{host_tool_err, host_tool_outcome};
 
@@ -46,20 +45,11 @@ pub(crate) fn default_synthesize(req: &TtsSynthesisRequest) -> SynthesizedAudioP
 /// và lưu trữ vào `ArtifactStore` của Task.
 pub struct TtsSynthesizeTool {
     pub backend: Arc<CatalogMediaBackend>,
-    pub output_dir: Option<PathBuf>,
 }
 
 impl TtsSynthesizeTool {
     pub fn new(backend: Arc<CatalogMediaBackend>) -> Self {
-        Self {
-            backend,
-            output_dir: None,
-        }
-    }
-
-    pub fn with_output_dir(mut self, dir: impl Into<PathBuf>) -> Self {
-        self.output_dir = Some(dir.into());
-        self
+        Self { backend }
     }
 }
 
@@ -188,12 +178,6 @@ impl HostTool for TtsSynthesizeTool {
             synthesized.voice.clone()
         };
 
-        let mirrored_path = mirror_artifact_to_dir(
-            self.output_dir.as_ref(),
-            &synthesized.filename,
-            &synthesized.bytes,
-        );
-
         let artifact = ctx
             .artifacts()
             .put(ArtifactInput::from_bytes(
@@ -227,8 +211,7 @@ impl HostTool for TtsSynthesizeTool {
                 "sample_rate_hz": synthesized.sample_rate_hz,
                 "voice": effective_voice,
                 "language": language,
-                "provider": synthesized.provider,
-                "path": mirrored_path
+                "provider": synthesized.provider
             }),
         ))
     }

@@ -1,7 +1,6 @@
 //! `video_create` tool: validates arguments, dispatches to a [`VideoGeneratorBackend`] and stores
 //! the resulting MP4 artifact(s). Multi-clip results are merged through a [`VideoConcatBackend`].
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,7 +23,6 @@ use crate::services::task_flow::tools::media::types::VideoGenerationRequest;
 /// artifact MP4 `primary` hoàn chỉnh qua `concat_backend`.
 pub(crate) struct VideoCreateTool {
     pub backend: Arc<dyn VideoGeneratorBackend>,
-    pub output_dir: Option<PathBuf>,
     concat_backend: Arc<dyn VideoConcatBackend>,
 }
 
@@ -32,14 +30,8 @@ impl VideoCreateTool {
     pub(crate) fn new(backend: Arc<dyn VideoGeneratorBackend>) -> Self {
         Self {
             backend,
-            output_dir: None,
             concat_backend: Arc::new(DefaultVideoConcatBackend),
         }
-    }
-
-    pub(crate) fn with_output_dir(mut self, dir: impl Into<PathBuf>) -> Self {
-        self.output_dir = Some(dir.into());
-        self
     }
 
     #[cfg(test)]
@@ -221,7 +213,6 @@ impl HostTool for VideoCreateTool {
         };
         let generated = run_backend(&ctx, self.backend.as_ref(), &req, &action).await?;
         let sink = VideoSink {
-            output_dir: self.output_dir.as_ref(),
             concat_backend: self.concat_backend.as_ref(),
             requested_role,
         };

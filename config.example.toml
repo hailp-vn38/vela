@@ -292,8 +292,9 @@ url = "sqlite://data/server/vela.db"
 # Trần RAM cho các model đã nạp. Không đặt thì dùng 60% RAM của máy hoặc container; đặt thì trần là
 # giá trị nhỏ hơn trong hai số. Ví dụ là 8 GiB.
 # max_resident_bytes = 8589934592
-# Gỡ model khỏi RAM khi không ai dùng trong bao lâu (tối đa 86400000). Mặc định 10 phút.
-#idle_ttl_ms = 600000
+# Gỡ model khỏi RAM khi không ai dùng trong bao lâu (tối đa 86400000). Mặc định 2 giờ;
+# khi thiếu RAM thì model rảnh lâu nhất vẫn bị gỡ sớm hơn.
+#idle_ttl_ms = 7200000
 # Số provider được giữ sẵn trong RAM cùng lúc (1-256).
 #max_resources = 16
 # Số model được nạp cùng lúc (1-16).

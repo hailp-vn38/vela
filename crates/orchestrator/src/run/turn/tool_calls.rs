@@ -86,6 +86,10 @@ pub(super) async fn run_pending(
     let effective =
         Effective::resolve(agent, &run.policy).for_session(run.parent_session_id.is_some());
     for invocation in invocations {
+        // A tool that settles after the cancel must not let the rest of the batch start.
+        if cancel.is_cancelled() {
+            return Ok(BatchResult::Cancelled);
+        }
         let scope = ToolScope {
             owner_id: run.owner_id.clone(),
             workspace_id: run.workspace_id.clone(),

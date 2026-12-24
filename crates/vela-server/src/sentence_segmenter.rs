@@ -65,13 +65,14 @@ impl SentenceSegmenter {
 
     fn is_sentence_boundary(&self, index: usize, ch: char) -> bool {
         let next = self.buffer[index + ch.len_utf8()..].chars().next();
-        let previous = self.buffer[..index].chars().next_back();
         let sentence_dot = ch == '.'
             && match next {
                 Some(next) => {
                     next.is_whitespace() || matches!(next, '"' | '\'' | ')' | ']' | '”' | '’')
                 }
-                None => previous.is_some_and(|previous| !previous.is_ascii_digit()),
+                // Undecided until the next character: "TP.HCM", "v.v.", "3.5". `finish` takes
+                // a dot that ends the text.
+                None => false,
             };
         sentence_dot || matches!(ch, '!' | '?' | '\u{3002}' | '\u{ff01}' | '\u{ff1f}')
     }

@@ -151,32 +151,10 @@ async fn resolve_and_check(url: &Url) -> Result<(), CrawlError> {
     if addresses.is_empty() {
         return Err(CrawlError::Dns);
     }
-    if addresses.iter().any(is_blocked_address) {
+    if addresses.into_iter().any(web_crawl::is_blocked_ip) {
         return Err(CrawlError::BlockedAddress);
     }
     Ok(())
-}
-
-fn is_blocked_address(address: &IpAddr) -> bool {
-    match address {
-        IpAddr::V4(address) => {
-            address.is_private()
-                || address.is_loopback()
-                || address.is_link_local()
-                || address.is_unspecified()
-                || address.is_multicast()
-        }
-        IpAddr::V6(address) => {
-            address
-                .to_ipv4_mapped()
-                .is_some_and(|mapped| is_blocked_address(&IpAddr::V4(mapped)))
-                || address.is_unique_local()
-                || address.is_loopback()
-                || address.is_unicast_link_local()
-                || address.is_unspecified()
-                || address.is_multicast()
-        }
-    }
 }
 
 #[cfg(test)]

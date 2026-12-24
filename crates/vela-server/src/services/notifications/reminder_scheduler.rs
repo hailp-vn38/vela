@@ -129,7 +129,11 @@ pub fn start_with_wake(
                                     session_id = %session_id,
                                     "reminder playback cancelled during pre-start revalidation"
                                 );
-                                sessions.clear_in_flight_reminder(device_row_id, &session_id);
+                                sessions.clear_in_flight_reminder(
+                                    device_row_id,
+                                    &session_id,
+                                    &attempt_id,
+                                );
                             }
                         }
                     }
@@ -144,7 +148,7 @@ pub fn start_with_wake(
                             "reminder dispatch deferred before playback start; releasing unstarted claim"
                         );
                         any_transient_rejection = true;
-                        sessions.clear_in_flight_reminder(device_row_id, &session_id);
+                        sessions.clear_in_flight_reminder(device_row_id, &session_id, &attempt_id);
                         let _ = coordinator
                             .repo()
                             .release_unstarted_attempt(&reminder_id, &attempt_id, &session_id)
@@ -162,7 +166,12 @@ pub fn start_with_wake(
             let sleep_duration = if any_transient_rejection {
                 BUSY_RETRY_INTERVAL
             } else {
-                let online_ids = sessions.active_reminder_device_ids();
+                // A device that is already playing one waits for its acknowledgement or lease instead.
+                let online_ids: Vec<i64> = sessions
+                    .ready_reminder_devices()
+                    .into_iter()
+                    .map(|(id, _)| id)
+                    .collect();
                 match coordinator.repo().next_deadline_ms(&online_ids).await {
                     Ok(Some(deadline_ms)) => {
                         let now_ms = coordinator.repo().clock_now();

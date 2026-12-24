@@ -279,10 +279,7 @@ async fn init_orchestrator(
             on_source_saved,
         ));
     }
-    host_tools.extend(tools::media::server_media_host_tools(
-        &media_backend,
-        &cfg.reports_dir,
-    ));
+    host_tools.extend(tools::media::server_media_host_tools(&media_backend));
     let html_workspace = Arc::new(tools::HtmlWorkspace::default());
     host_tools.extend(tools::web_host_tools(Arc::clone(&html_workspace)));
     host_tools.extend(tools::report_host_tools(cfg.reports_dir.clone()));
@@ -332,6 +329,7 @@ async fn init_orchestrator(
     let _ = recipe_start_orchestrator.set(orchestrator.clone());
 
     spawn_job_session_reaper(&orchestrator);
+    spawn_job_retention(&orchestrator);
     let autoflow = ledger.map(|ledger| {
         autoflow::AutoFlow {
             orchestrator: Arc::clone(&orchestrator),
@@ -344,6 +342,34 @@ async fn init_orchestrator(
         .spawn()
     });
     Ok((orchestrator, gateway, autoflow))
+}
+
+/// Finished Jobs, their history and their files are kept this long.
+const JOB_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
+/// Above the attempts that quarantine a source (ADR 0167 §7), which are counted from these Tasks.
+const JOBS_KEPT_PER_SOURCE: u32 = 10;
+
+fn spawn_job_retention(orchestrator: &Arc<Orchestrator>) {
+    let orchestrator = Arc::downgrade(orchestrator);
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(60 * 60));
+        interval.tick().await;
+        loop {
+            interval.tick().await;
+            let Some(orchestrator) = orchestrator.upgrade() else {
+                return;
+            };
+            match orchestrator
+                .tasks()
+                .prune(JOB_RETENTION, JOBS_KEPT_PER_SOURCE)
+                .await
+            {
+                Ok(0) => {}
+                Ok(deleted) => tracing::info!(event = "old_jobs_deleted", deleted),
+                Err(error) => tracing::warn!(event = "job_retention_failed", %error),
+            }
+        }
+    });
 }
 
 pub(crate) fn spawn_job_session_reaper(orchestrator: &Arc<Orchestrator>) {

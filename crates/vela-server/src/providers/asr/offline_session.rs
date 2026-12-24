@@ -37,7 +37,7 @@ impl SherpaOfflineAsrSession {
 impl AsrSession for SherpaOfflineAsrSession {
     fn push_pcm(&mut self, pcm: &PcmF32Mono) -> Result<Vec<AsrEvent>, AsrError> {
         if self.cancelled {
-            return Err(AsrError::Failed(format!(
+            return Err(AsrError::Utterance(format!(
                 "{} ASR session is cancelled",
                 self.label
             )));
@@ -50,7 +50,7 @@ impl AsrSession for SherpaOfflineAsrSession {
         }
         let next_len = self.samples.len().saturating_add(pcm.samples().len());
         if next_len > self.max_buffered_samples {
-            return Err(AsrError::Failed(format!(
+            return Err(AsrError::Utterance(format!(
                 "{} ASR utterance exceeds the configured canonical audio limit",
                 self.label
             )));
@@ -61,7 +61,7 @@ impl AsrSession for SherpaOfflineAsrSession {
 
     fn finish(&mut self) -> Result<AsrResult, AsrError> {
         if self.cancelled {
-            return Err(AsrError::Failed(format!(
+            return Err(AsrError::Utterance(format!(
                 "{} ASR session is cancelled",
                 self.label
             )));

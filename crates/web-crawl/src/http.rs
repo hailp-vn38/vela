@@ -112,7 +112,7 @@ impl IpPolicy {
         if self.test_allowlist.contains(&ip) {
             return true;
         }
-        !is_blocked_ip(ip)
+        !crate::is_blocked_ip(ip)
     }
 }
 
@@ -369,7 +369,7 @@ impl PageFetcher for HttpFetcher {
                 body.extend_from_slice(&chunk);
             }
             let html = String::from_utf8_lossy(&body).into_owned();
-            if request.kind == FetchKind::Page
+            if request.kind != FetchKind::Robots
                 && markup::exceeds_nesting_limit(&html, markup::MAX_NESTING_DEPTH)
             {
                 return Err(markup::too_deep_error());
@@ -441,6 +441,11 @@ fn validate_content_type(response: &reqwest::Response, kind: FetchKind) -> Resul
         .to_ascii_lowercase();
     let allowed = match kind {
         FetchKind::Page => matches!(content_type.as_str(), "text/html" | "application/xhtml+xml"),
+        FetchKind::Document => {
+            content_type.starts_with("text/")
+                || content_type.ends_with("xml")
+                || content_type.ends_with("json")
+        }
         FetchKind::Robots => content_type == "text/plain",
     };
     if allowed {
@@ -467,28 +472,4 @@ fn map_reqwest_error(error: &reqwest::Error) -> FetchError {
         source = cause.source();
     }
     FetchError::Network("HTTP request failed".into())
-}
-
-fn is_blocked_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(ip) => {
-            ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified()
-        }
-        IpAddr::V6(ip) => {
-            if ip.is_loopback()
-                || ip.is_unique_local()
-                || ip.is_unicast_link_local()
-                || ip.is_unspecified()
-            {
-                return true;
-            }
-            if let Some(ipv4) = ip.to_ipv4() {
-                return ipv4.is_private()
-                    || ipv4.is_loopback()
-                    || ipv4.is_link_local()
-                    || ipv4.is_unspecified();
-            }
-            false
-        }
-    }
 }

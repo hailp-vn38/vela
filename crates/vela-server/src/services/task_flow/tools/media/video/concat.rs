@@ -1,6 +1,5 @@
 //! `video_concat` tool: merges existing MP4 artifacts through a [`VideoConcatBackend`].
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,7 +13,7 @@ use super::concat_backend::{
     DefaultVideoConcatBackend, VideoConcatBackend, VideoConcatInputClip, VideoConcatRequest,
 };
 use super::inspect_mp4_duration_secs;
-use crate::services::task_flow::tools::media::{mirror_artifact_to_dir, parse_role};
+use crate::services::task_flow::tools::media::parse_role;
 use crate::services::task_flow::tools::{host_tool_err, host_tool_outcome};
 
 /// Tên công cụ ghép nối các `Task Artifact` video MP4 thành một file MP4 liên tục.
@@ -23,24 +22,15 @@ pub(crate) const VIDEO_CONCAT_TOOL: &str = "video_concat";
 /// Công cụ `video_concat`: ghép nhiều `Task Artifact` video MP4 thành một file MP4 hoàn chỉnh (`role: "primary"`).
 pub struct VideoConcatTool {
     pub backend: Arc<dyn VideoConcatBackend>,
-    pub output_dir: Option<PathBuf>,
 }
 
 impl VideoConcatTool {
     pub(crate) fn new(backend: Arc<dyn VideoConcatBackend>) -> Self {
-        Self {
-            backend,
-            output_dir: None,
-        }
+        Self { backend }
     }
 
     pub(crate) fn with_default_backend() -> Self {
         Self::new(Arc::new(DefaultVideoConcatBackend))
-    }
-
-    pub fn with_output_dir(mut self, dir: impl Into<PathBuf>) -> Self {
-        self.output_dir = Some(dir.into());
-        self
     }
 
     #[cfg(test)]
@@ -168,9 +158,6 @@ impl HostTool for VideoConcatTool {
             .await
             .map_err(|e| host_tool_err("VIDEO_CONCAT_FAILED", e))?;
 
-        let mirrored_path =
-            mirror_artifact_to_dir(self.output_dir.as_ref(), &merged.filename, &merged.bytes);
-
         let artifact = ctx
             .artifacts()
             .put(ArtifactInput::from_bytes(
@@ -201,8 +188,7 @@ impl HostTool for VideoConcatTool {
                 "sha256": artifact.sha256,
                 "duration_secs": merged.duration_secs,
                 "clip_count": source_ids.len(),
-                "source_artifact_ids": source_ids,
-                "path": mirrored_path
+                "source_artifact_ids": source_ids
             }),
         ))
     }

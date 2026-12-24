@@ -10,7 +10,7 @@ use crate::app::{
         Json, Path, Query, Request, Response, State, StatusCode, error, json, json_with_limit,
     },
 };
-use ::wiki::{Scope, TreeNode, Wiki, WikiError, slugify};
+use ::wiki::{Revision, Scope, TreeNode, Wiki, WikiError, slugify};
 use axum::response::IntoResponse;
 use serde::{Deserialize, Serialize};
 
@@ -254,16 +254,12 @@ pub(in crate::app::admin) async fn knowledge_raw_create(
     let body = input.body.clone();
     let written = blocking(&wiki, move |wiki| {
         // Creating never replaces an existing note; edits go through the revision-checked update.
-        if wiki.files().exists(&md_path)? {
-            return Ok(None);
-        }
-        wiki.files().write(&md_path, &body, None)?;
-        wiki.files().read(&md_path).map(Some)
+        wiki.files().create(&md_path, &body)?;
+        wiki.files().read(&md_path)
     })
     .await;
     match written {
-        Ok(None) => error(&req, StatusCode::CONFLICT, "file_exists"),
-        Ok(Some(page)) => {
+        Ok(page) => {
             if let Some(ref notify) = state.background.autoflow_notify {
                 notify.notify_one();
             }
@@ -349,16 +345,13 @@ pub(in crate::app::admin) async fn knowledge_raw_batch_create(
         let md_path = source_path(&rel_path);
         let body = file.body.clone();
         let written = blocking(&wiki, move |wiki| {
-            if wiki.files().exists(&md_path)? {
-                return Ok(None);
-            }
-            wiki.files().write(&md_path, &body, None)?;
-            Ok(Some(md_path))
+            wiki.files().create(&md_path, &body)?;
+            Ok(md_path)
         })
         .await;
         match written {
-            Ok(None) => skipped.push(format!("raw/{rel_path}")),
-            Ok(Some(path)) => created.push(raw_ui_path(&path)),
+            Err(WikiError::AlreadyExists(_)) => skipped.push(format!("raw/{rel_path}")),
+            Ok(path) => created.push(raw_ui_path(&path)),
             Err(err) => {
                 failed.push(serde_json::json!({ "path": file.path, "error": err.to_string() }))
             }
@@ -444,19 +437,21 @@ pub(in crate::app::admin) async fn knowledge_raw_update(
         .trim_start_matches("sources/")
         .trim_start_matches("raw/");
     let normalized = source_path(rel_path);
-    let expected = input.expected_sha256.clone();
+    // A revision is the SHA-256 of the content; the vault compares it under its write lock.
+    let expected = input
+        .expected_sha256
+        .as_deref()
+        .map(str::trim)
+        .filter(|sha256| !sha256.is_empty())
+        .map(|sha256| Revision(sha256.to_ascii_lowercase()));
     let body = input.body.clone();
     let written = blocking(&wiki, move |wiki| {
-        if !verify_expected_sha256(wiki, &normalized, expected.as_deref()) {
-            return Ok(None);
-        }
-        wiki.files().write(&normalized, &body, None)?;
-        wiki.files().read(&normalized).map(Some)
+        wiki.files().write(&normalized, &body, expected.as_ref())?;
+        wiki.files().read(&normalized)
     })
     .await;
     match written {
-        Ok(None) => error(&req, StatusCode::CONFLICT, "revision_conflict"),
-        Ok(Some(page)) => Json(serde_json::json!({
+        Ok(page) => Json(serde_json::json!({
             "path": raw_ui_path(&page.path),
             "docid": page_info(&page).docid,
             "body": input.body,

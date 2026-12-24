@@ -2,7 +2,9 @@ use super::{
     PageInfo, blocking, format_wiki_markdown, knowledge_unavailable, open_wiki, page_info,
     vault_path, wiki_error, *,
 };
-use ::wiki::{Hit, Page, Scope, SearchMode, SearchQuery as WikiQuery, fold_vietnamese, slugify};
+use ::wiki::{
+    Hit, Page, Revision, Scope, SearchMode, SearchQuery as WikiQuery, fold_vietnamese, slugify,
+};
 use serde::Deserialize;
 
 #[derive(Default, Deserialize)]
@@ -287,7 +289,7 @@ pub(in crate::app::admin) async fn knowledge_read(
                 "title": info.title,
                 "body": content,
                 "content": content,
-                "revision": 1,
+                "revision": info.sha256,
                 "status": "verified",
                 "source_ref": info.source_ref,
                 "relative_path": info.path,
@@ -303,8 +305,13 @@ pub(in crate::app::admin) async fn knowledge_read(
 
 #[derive(Deserialize)]
 struct WikiWritePayload {
-    title: String,
+    /// Required to create a page. An update stores the edited Markdown, frontmatter included.
+    #[serde(default)]
+    title: Option<String>,
     body: String,
+    /// The `revision` the editor read. Without it the page must not exist yet.
+    #[serde(default)]
+    expected_revision: Option<String>,
     #[serde(default)]
     source_ref: Option<String>,
     #[serde(default)]
@@ -313,23 +320,29 @@ struct WikiWritePayload {
     file_name: Option<String>,
 }
 
-/// Writes a page and returns it as stored. `Files::write` keeps `wiki/index.md` in step.
-pub(super) fn write_and_read(
+/// Creates a page, or replaces the revision the editor read, and returns it as stored.
+/// `Files` keeps `wiki/index.md` in step.
+fn write_and_read(
     wiki: &::wiki::Wiki,
     path: &str,
     markdown: &str,
+    expected: Option<Revision>,
 ) -> Result<Page, ::wiki::WikiError> {
-    wiki.files().write(path, markdown, None)?;
+    match expected {
+        Some(revision) => wiki.files().write(path, markdown, Some(&revision))?,
+        None => wiki.files().create(path, markdown)?,
+    };
     wiki.files().read(path)
 }
 
-fn written_json(info: &PageInfo, body: &str) -> Value {
+fn written_json(page: &Page) -> Value {
+    let info = page_info(page);
     serde_json::json!({
         "id": info.path,
         "docid": info.docid,
         "title": info.title,
-        "body": body,
-        "revision": 1,
+        "body": page.content,
+        "revision": info.sha256,
         "status": "verified",
         "source_ref": info.source_ref,
         "relative_path": info.path,
@@ -347,15 +360,15 @@ pub(in crate::app::admin) async fn knowledge_create(
     let Some(wiki) = open_wiki(&state).await else {
         return knowledge_unavailable(&req);
     };
-    if input.title.trim().is_empty() {
+    let Some(title) = input.title.filter(|title| !title.trim().is_empty()) else {
         return error(&req, StatusCode::BAD_REQUEST, "invalid_arguments");
-    }
+    };
     let file_stem = input
         .file_name
         .as_deref()
         .filter(|s| !s.trim().is_empty())
         .map(|s| slugify(s, 64))
-        .unwrap_or_else(|| slugify(&input.title, 64));
+        .unwrap_or_else(|| slugify(&title, 64));
     let folder = input
         .folder_path
         .as_deref()
@@ -363,13 +376,13 @@ pub(in crate::app::admin) async fn knowledge_create(
         .filter(|f| !f.is_empty())
         .unwrap_or("concepts");
     let path = format!("wiki/{folder}/{file_stem}.md");
-    let markdown = format_wiki_markdown(&input.title, &input.body, input.source_ref.as_deref());
-    match blocking(&wiki, move |wiki| write_and_read(wiki, &path, &markdown)).await {
-        Ok(page) => (
-            StatusCode::CREATED,
-            Json(written_json(&page_info(&page), &input.body)),
-        )
-            .into_response(),
+    let markdown = format_wiki_markdown(&title, &input.body, input.source_ref.as_deref());
+    match blocking(&wiki, move |wiki| {
+        write_and_read(wiki, &path, &markdown, None)
+    })
+    .await
+    {
+        Ok(page) => (StatusCode::CREATED, Json(written_json(&page))).into_response(),
         Err(err) => wiki_error(&req, err),
     }
 }
@@ -387,9 +400,17 @@ pub(in crate::app::admin) async fn knowledge_update(
         return knowledge_unavailable(&req);
     };
     let path = vault_path(&id);
-    let markdown = format_wiki_markdown(&input.title, &input.body, input.source_ref.as_deref());
-    match blocking(&wiki, move |wiki| write_and_read(wiki, &path, &markdown)).await {
-        Ok(page) => Json(written_json(&page_info(&page), &input.body)).into_response(),
+    let markdown = match input.title.filter(|title| !title.trim().is_empty()) {
+        Some(title) => format_wiki_markdown(&title, &input.body, input.source_ref.as_deref()),
+        None => crate::tools::knowledge_mcp::normalize_wiki_markdown_tables(&input.body),
+    };
+    let expected = input.expected_revision.map(Revision);
+    match blocking(&wiki, move |wiki| {
+        write_and_read(wiki, &path, &markdown, expected)
+    })
+    .await
+    {
+        Ok(page) => Json(written_json(&page)).into_response(),
         Err(err) => wiki_error(&req, err),
     }
 }
@@ -404,10 +425,7 @@ pub(in crate::app::admin) async fn knowledge_publish(
     };
     let path = vault_path(&id);
     match blocking(&wiki, move |wiki| wiki.files().read(&path)).await {
-        Ok(page) => {
-            let info = page_info(&page);
-            Json(written_json(&info, &page.content)).into_response()
-        }
+        Ok(page) => Json(written_json(&page)).into_response(),
         Err(err) => wiki_error(&req, err),
     }
 }

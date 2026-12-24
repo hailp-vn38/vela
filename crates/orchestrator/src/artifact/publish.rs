@@ -21,6 +21,28 @@ use crate::types::ArtifactRef;
 
 static ARTIFACT_ID_SEQ: AtomicU64 = AtomicU64::new(0);
 
+/// Space an unprivileged process can still write at `path`; `None` when the system does not say.
+#[cfg(unix)]
+fn free_disk_bytes(path: &std::path::Path) -> Option<u64> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut stat = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `path` is NUL-terminated, and `stat` is only read after the call filled it in.
+    let stat = unsafe {
+        if libc::statvfs(path.as_ptr(), stat.as_mut_ptr()) != 0 {
+            return None;
+        }
+        stat.assume_init()
+    };
+    #[allow(clippy::unnecessary_cast)] // The field types differ between Linux and macOS.
+    Some((stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64))
+}
+
+#[cfg(not(unix))]
+fn free_disk_bytes(_: &std::path::Path) -> Option<u64> {
+    None
+}
+
 /// File đã được ghi + fsync + rename vào `committed/`, đã có id/hash/size nhưng CHƯA có row metadata.
 /// Nếu không bao giờ được publish, `sweep_orphans` sẽ dọn sau `staging_grace`.
 pub(crate) struct StagedArtifact {
@@ -227,7 +249,11 @@ impl ArtifactStore {
     }
 
     pub(super) fn check_disk_reserve(&self, additional_bytes: u64) -> Result<(), ToolError> {
-        if let Some(free) = self.fault.simulated_free_bytes()
+        let free = self
+            .fault
+            .simulated_free_bytes()
+            .or_else(|| free_disk_bytes(&self.committed_dir));
+        if let Some(free) = free
             && free.saturating_sub(additional_bytes) < self.limits.disk_reserve_bytes
         {
             return Err(ToolError {

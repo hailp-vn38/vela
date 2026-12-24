@@ -1,6 +1,5 @@
 //! Tool `image_create`: generate an illustration/diagram (PNG or SVG) as a Task Artifact.
 
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -12,29 +11,18 @@ use serde_json::{Value, json};
 use super::codecs::resolve_image_references_from_args;
 use crate::services::task_flow::agent_settings::CatalogMediaBackend;
 use crate::services::task_flow::tools::media::types::ImageGenerationRequest;
-use crate::services::task_flow::tools::media::{
-    IMAGE_CREATE_TIMEOUT, mirror_artifact_to_dir, parse_role,
-};
+use crate::services::task_flow::tools::media::{IMAGE_CREATE_TIMEOUT, parse_role};
 use crate::services::task_flow::tools::{host_tool_err, host_tool_outcome};
 
 /// Công cụ `image_create`: tạo hình ảnh minh họa / sơ đồ (`image/png` hoặc `image/svg+xml`)
 /// và lưu trữ vào `ArtifactStore` của Task.
 pub struct ImageCreateTool {
     pub backend: Arc<CatalogMediaBackend>,
-    pub output_dir: Option<PathBuf>,
 }
 
 impl ImageCreateTool {
     pub fn new(backend: Arc<CatalogMediaBackend>) -> Self {
-        Self {
-            backend,
-            output_dir: None,
-        }
-    }
-
-    pub fn with_output_dir(mut self, dir: impl Into<PathBuf>) -> Self {
-        self.output_dir = Some(dir.into());
-        self
+        Self { backend }
     }
 }
 
@@ -186,12 +174,6 @@ impl HostTool for ImageCreateTool {
             }
         };
 
-        let mirrored_path = mirror_artifact_to_dir(
-            self.output_dir.as_ref(),
-            &generated.filename,
-            &generated.bytes,
-        );
-
         let artifact = ctx
             .artifacts()
             .put(ArtifactInput::from_bytes(
@@ -224,8 +206,7 @@ impl HostTool for ImageCreateTool {
                 "sha256": artifact.sha256,
                 "width": generated.width,
                 "height": generated.height,
-                "provider": generated.provider,
-                "path": mirrored_path
+                "provider": generated.provider
             }),
         ))
     }

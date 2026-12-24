@@ -141,9 +141,9 @@ async fn pdf_inspect_and_both_save_tools_share_converted_document_indices() {
 
     let saved = collector
         .call(
-            "anydoc_save_to_sources",
+            "add_to_sources",
             json!({
-                "topic_folder": "search/papers", "doc_index": 1,
+                "topic_folder": "search/papers", "pdf_doc_index": 1,
             }),
         )
         .await;

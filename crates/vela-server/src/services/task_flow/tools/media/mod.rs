@@ -2,7 +2,6 @@
 //! `video_create`, `video_concat`.
 //! Tools call [`CatalogMediaBackend`](super::super::agent_settings::CatalogMediaBackend) directly.
 
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -36,18 +35,6 @@ pub(crate) const MAX_REFERENCE_IMAGE_BYTES: u64 = 10 * 1024 * 1024;
 pub(crate) const IMAGE_CREATE_TIMEOUT: Duration = Duration::from_secs(600);
 pub(crate) const TTS_SYNTHESIZE_TIMEOUT: Duration = Duration::from_secs(600);
 
-pub(crate) fn mirror_artifact_to_dir(
-    output_dir: Option<&PathBuf>,
-    filename: &str,
-    bytes: &[u8],
-) -> Option<String> {
-    let dir = output_dir?;
-    std::fs::create_dir_all(dir).ok()?;
-    let path = dir.join(filename);
-    std::fs::write(&path, bytes).ok()?;
-    Some(path.display().to_string())
-}
-
 pub(crate) fn parse_role(raw: Option<&str>) -> ArtifactRole {
     match raw.map(str::trim) {
         Some(s) if s.eq_ignore_ascii_case("intermediate") => ArtifactRole::Intermediate,
@@ -55,22 +42,17 @@ pub(crate) fn parse_role(raw: Option<&str>) -> ArtifactRole {
     }
 }
 
-/// Builds the server media tools; files are mirrored under `output_dir`.
+/// Builds the server media tools; their files live in the Task's `ArtifactStore`.
 pub(crate) fn server_media_host_tools(
     backend: &Arc<CatalogMediaBackend>,
-    output_dir: &Path,
 ) -> Vec<Arc<dyn HostTool>> {
     vec![
-        Arc::new(
-            ImageCreateTool::new(Arc::clone(backend)).with_output_dir(output_dir.join("images")),
-        ),
-        Arc::new(
-            TtsSynthesizeTool::new(Arc::clone(backend)).with_output_dir(output_dir.join("tts")),
-        ),
-        Arc::new(ArtifactCreateTool::new().with_output_dir(output_dir.join("files"))),
+        Arc::new(ImageCreateTool::new(Arc::clone(backend))),
+        Arc::new(TtsSynthesizeTool::new(Arc::clone(backend))),
+        Arc::new(ArtifactCreateTool),
         Arc::new(AsrTranscribeTool::new(Arc::clone(backend))),
-        Arc::new(VideoCreateTool::new(backend.clone()).with_output_dir(output_dir.join("videos"))),
-        Arc::new(VideoConcatTool::default().with_output_dir(output_dir.join("videos"))),
+        Arc::new(VideoCreateTool::new(backend.clone())),
+        Arc::new(VideoConcatTool::default()),
     ]
 }
 

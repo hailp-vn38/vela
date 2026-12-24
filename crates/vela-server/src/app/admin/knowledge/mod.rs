@@ -94,6 +94,7 @@ pub(super) fn wiki_error(req: &Request, err: WikiError) -> Response {
     match err {
         WikiError::NotFound(_) => error(req, StatusCode::NOT_FOUND, "not_found"),
         WikiError::InvalidPath(_) => error(req, StatusCode::BAD_REQUEST, "invalid_path"),
+        WikiError::AlreadyExists(_) => error(req, StatusCode::CONFLICT, "file_exists"),
         WikiError::Conflict { .. } => error(req, StatusCode::CONFLICT, "revision_conflict"),
         _ => error(
             req,

@@ -78,7 +78,7 @@ Sau handshake:
 | Triệu chứng | Xử lý |
 | --- | --- |
 | Job không chạy | *Agent nền* chưa bật ở **Hệ thống → Cài đặt hệ thống**; LLM mặc định của server hoặc LLM chọn ở Jobs → Settings (thiếu cả hai: `MODEL_NOT_CONFIGURED`); `tasks.owner.lock` còn do process cũ giữ |
-| Hai process cùng `tasks_store_dir` | Chỉ một owner; dừng bản còn lại |
+| Hai process cùng `[orchestrator].store_dir` | Chỉ một owner; dừng bản còn lại |
 | Wiki trống/tìm kiếm cũ | *Knowledge Wiki* chưa bật ở **Hệ thống → Cài đặt hệ thống**; `POST /knowledge/index/rebuild` |
 | Git sync lỗi | Deploy key (`ssh_key_path`), `known_hosts_path`, quyền `600`, `remote_url`/`branch` ([wiki-git-sync-deploy-key](../knowledge/wiki-git-sync-deploy-key.md)) |
 | Memory không ghi | Phải bật cả *Memory* ở **Hệ thống → Cài đặt hệ thống** và `memory_mode` của Device |

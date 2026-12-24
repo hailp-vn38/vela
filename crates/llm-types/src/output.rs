@@ -5,17 +5,25 @@ use crate::{
     media::{LlmDiagnosticMedia, MediaPart, sniff_media_mime_type},
 };
 
-/// Drains a chat event stream into its final text. Tool calls and empty text are rejected.
+/// Drains a chat event stream into its final text. Tool calls and empty text are rejected, and a
+/// stream that ends before `Finished` was cut, so its partial text is not an answer.
 pub async fn collect_chat_stream(mut stream: LlmEventStream) -> Result<LlmOutput, LlmError> {
     let mut text = String::new();
+    let mut finished = false;
     while let Some(item) = stream.next().await {
         match item? {
             LlmEvent::Activity => {}
             LlmEvent::TextDelta(delta) => text.push_str(&delta),
             LlmEvent::ToolCall(_) => return Err(LlmError::Rejected),
             LlmEvent::Usage(_) => {}
-            LlmEvent::Finished => break,
+            LlmEvent::Finished => {
+                finished = true;
+                break;
+            }
         }
+    }
+    if !finished {
+        return Err(LlmError::Failed);
     }
     if text.trim().is_empty() {
         return Err(LlmError::Rejected);

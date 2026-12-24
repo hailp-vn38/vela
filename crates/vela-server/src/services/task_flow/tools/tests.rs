@@ -10,7 +10,7 @@ use crate::services::task_flow::agent_settings::CatalogMediaBackend;
 fn server_tools_keep_the_flow_tool_names() {
     let dir = std::env::temp_dir().join("server-tool-names");
     let backend = Arc::new(CatalogMediaBackend::from_catalog(Vec::new()));
-    let mut tools = server_media_host_tools(&backend, &dir);
+    let mut tools = server_media_host_tools(&backend);
     tools.extend(web_host_tools(Arc::new(HtmlWorkspace::default())));
     tools.extend(report_host_tools(dir));
     let mut names: Vec<String> = tools.iter().map(|t| t.descriptor().name).collect();

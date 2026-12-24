@@ -5,12 +5,14 @@ use thiserror::Error;
 mod canonical_downlink;
 pub(crate) mod enrollment;
 pub use enrollment::QualityProfile;
+mod error_tone;
 mod opus;
 mod resampler;
 mod vad_segmenter;
 
 pub use canonical_downlink::CanonicalDownlinkPipeline;
 pub(crate) use canonical_downlink::{fade_out_tail, float_to_i16};
+pub(crate) use error_tone::error_tone;
 pub use opus::{
     AudioFrameDropReason, DOWNLINK_ENCODE_BUFFER_BYTES, DecodeOutcome, DownlinkOpusEncoder,
     MAX_DOWNLINK_OPUS_PACKET_BYTES, MAX_UPLINK_OPUS_PACKET_BYTES, OpusPacket, UplinkOpusDecoder,

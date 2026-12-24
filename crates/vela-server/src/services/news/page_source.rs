@@ -204,7 +204,7 @@ async fn ensure_public_address(url: &Url) -> Result<(), PageError> {
     }
     if addresses
         .iter()
-        .any(|address| news::is_blocked_ip(*address))
+        .any(|address| web_crawl::is_blocked_ip(*address))
     {
         return Err(PageError::Blocked);
     }

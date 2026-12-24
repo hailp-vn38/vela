@@ -7,6 +7,8 @@ pub enum WikiError {
     NotFound(String),
     #[error("Invalid document path: {0}")]
     InvalidPath(String),
+    #[error("Document already exists: {0}")]
+    AlreadyExists(String),
     #[error("Document changed since it was read")]
     Conflict { current: Revision },
     #[error("This process does not hold the vault write lock")]

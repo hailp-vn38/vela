@@ -14,7 +14,6 @@ use crate::providers::llm::{
 pub(crate) struct ConfiguredOpenAiLlm {
     pub(super) api_key: String,
     base_url: Url,
-    pub(super) base_url_str: String,
     pub(super) model: String,
     /// Lưới an toàn cho `llm` crate và deadline poll: `max_total + 30s` (ADR 0132).
     pub(super) timeout_seconds: u64,
@@ -60,7 +59,6 @@ impl ConfiguredOpenAiLlm {
             .map_err(|_| LlmError::Failed)?;
         Ok(Self {
             api_key: config.api_key.expose().to_owned(),
-            base_url_str: config.base_url.as_str().to_owned(),
             base_url,
             model: config.model.clone(),
             timeout_seconds,
@@ -102,13 +100,13 @@ impl ConfiguredOpenAiLlm {
         &self,
         reasoning_effort: Option<&str>,
         force_reasoning: bool,
-    ) -> Option<llm::chat::ReasoningEffort> {
+    ) -> Option<&'static str> {
         match reasoning_effort {
-            Some("low") => Some(llm::chat::ReasoningEffort::Low),
-            Some("medium") => Some(llm::chat::ReasoningEffort::Medium),
-            Some("high") => Some(llm::chat::ReasoningEffort::High),
+            Some("low") => Some("low"),
+            Some("medium") => Some("medium"),
+            Some("high") => Some("high"),
             _ if force_reasoning || self.tags.contains(&LlmCapabilityTag::Reasoning) => {
-                Some(llm::chat::ReasoningEffort::Medium)
+                Some("medium")
             }
             _ => None,
         }

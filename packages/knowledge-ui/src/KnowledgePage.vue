@@ -1771,6 +1771,8 @@ async function save() {
         page = await adminBackend.apply({ type: 'write', path: pagePath, folderPath: folderPath.value,
           fileName: newFileName.value.trim() || undefined, title: title.value, body: body.value,
           sourceRef: sourceRef.value.trim() || null }) as Page
+        // The server adds frontmatter and a heading; later edits must start from the stored text.
+        body.value = page.body
       } else {
         await knowledgeBackend.apply({ type: 'write', path: toDocPath(pagePath, 'wiki'), content: body.value })
         page = await readKnowledge(pagePath, 'wiki') as Page

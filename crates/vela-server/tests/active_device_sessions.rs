@@ -275,11 +275,24 @@ async fn reminder_two_phase_claim_reaper_fail_and_disconnect_lifecycle() {
             .await
             .unwrap()
     );
+    let (session_tx, _session_rx) = mpsc::channel(4);
+    sessions.register(
+        device_row_id,
+        "sess-2".into(),
+        ClientFeatures {
+            reminders: true,
+            ..Default::default()
+        },
+        session_tx,
+        CancellationToken::new(),
+    );
+    assert!(sessions.set_in_flight_reminder(device_row_id, "sess-2", attempt4.clone()));
 
     // CRITICAL REAPER INVARIANT: while attempt #3 is actively playing (lease_until_ms > now),
     // reap_expired_leases_and_overdue() MUST NOT expire the reminder!
     let reaped_early = coordinator.reap_expired_leases_and_overdue().await.unwrap();
     assert!(reaped_early.is_empty());
+    assert!(sessions.ready_reminder_devices().is_empty());
     let list_during_attempt3 = coordinator.list("esp32-1", None, 1, 10).await.unwrap();
     assert_eq!(list_during_attempt3["items"][0]["status"], "pending");
     assert_eq!(list_during_attempt3["items"][0]["attempts_used"], 3);
@@ -289,6 +302,12 @@ async fn reminder_two_phase_claim_reaper_fail_and_disconnect_lifecycle() {
     let reaped_late = coordinator.reap_expired_leases_and_overdue().await.unwrap();
     assert_eq!(reaped_late.len(), 1);
     assert_eq!(reaped_late[0].0, device_row_id);
+    // The missing ACK must not silence later reminders on the same connection.
+    assert_eq!(sessions.ready_reminder_devices().len(), 1);
+    // A late ACK of the lost attempt does not release the one that replaced it.
+    assert!(sessions.set_in_flight_reminder(device_row_id, "sess-2", "attempt-5".into()));
+    sessions.clear_in_flight_reminder(device_row_id, "sess-2", &attempt4);
+    assert!(sessions.ready_reminder_devices().is_empty());
     let list_after_expire = coordinator.list("esp32-1", None, 1, 10).await.unwrap();
     assert_eq!(list_after_expire["items"][0]["status"], "expired");
 }

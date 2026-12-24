@@ -16,7 +16,6 @@ mod translate;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-pub use address::is_blocked_ip;
 pub use config::NewsConfig;
 pub use error::{LlmError, NewsError, PageError};
 pub use feed::FeedItem;

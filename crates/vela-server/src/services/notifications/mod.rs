@@ -6,7 +6,8 @@ use crate::{
         Database,
         notifications::{
             AgentReminderQuery, CompleteAttemptOutcome, CreateReminder, DeviceNotifications,
-            FailAttemptOutcome, MutationContext, NotificationError, Reminder, UpdateReminder,
+            FailAttemptOutcome, MutationContext, NotificationError, ReapedReminders, Reminder,
+            UpdateReminder,
         },
     },
     services::device::active_sessions::ActiveDeviceSessions,
@@ -413,7 +414,11 @@ impl ReminderCoordinator {
     pub async fn reap_expired_leases_and_overdue(
         &self,
     ) -> Result<Vec<(i64, i64)>, NotificationError> {
-        let changed = self.repo.reap_expired_leases_and_overdue().await?;
+        let ReapedReminders {
+            changed,
+            ack_timeouts,
+        } = self.repo.reap_expired_leases_and_overdue().await?;
+        self.sessions.release_timed_out_reminders(&ack_timeouts);
         if !changed.is_empty() {
             tracing::warn!(
                 expired_devices = ?changed,

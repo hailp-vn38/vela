@@ -91,8 +91,17 @@ impl SessionStore {
     }
 }
 
-use std::future::Future as _;
+/// Awaits database work. Only a paused test clock needs more than that.
+#[cfg(not(any(test, feature = "test-support")))]
 pub(crate) async fn settle_sql<F: std::future::Future>(fut: F) -> F::Output {
+    fut.await
+}
+
+/// A paused test clock jumps while the database thread is still answering, so this gives that
+/// thread real time between two steps of the clock.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) async fn settle_sql<F: std::future::Future>(fut: F) -> F::Output {
+    use std::future::Future as _;
     let mut fut = std::pin::pin!(fut);
     let mut tick = std::pin::pin!(tokio::time::sleep(std::time::Duration::from_millis(1)));
     let mut tick_armed = false;

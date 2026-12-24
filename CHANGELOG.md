@@ -5,6 +5,7 @@
 ## [Chưa phát hành]
 
 ### Thêm
+- Server tự sao lưu ba database cùng cài đặt agent mỗi ngày vào `data/backups/<ngày>/` và giữ 7 ngày; lệnh `vela-server restore-database <thư mục hoặc file>` khôi phục toàn bộ khi server dừng.
 - Firmware cho Luckfox Pico 86 Panel 1408: trợ lý giọng nói trên panel cảm ứng, chạm để nói, chỉnh Wi-Fi và server ngay trên màn. Chưa kiểm trên bo thật. Xem [firmware/luckfox-86-panel](firmware/luckfox-86-panel/README.md).
 - Admin Web: **Inference API → API** liệt kê mọi endpoint `/v1` kèm tham số, ví dụ curl/Python/Node, response mẫu và bảng lỗi.
 - Inference API: `POST /v1/audio/speech` đọc văn bản bằng TTS provider của server và gửi audio dần (`wav`, `pcm`; chưa có `mp3`). `/v1/models` liệt kê thêm `tts/<key>` và `tts`; Usage có số ký tự đã đọc. Xem [Inference API](docs/api/inference-api.md) và [ADR 0174](docs/adr/0174-inference-api-speech.md).
@@ -17,6 +18,7 @@
 - Inference API: cảnh báo lúc khởi động khi bật `/v1` mà `llm_concurrency < 3`.
 
 ### Thay đổi
+- **Backup trước khi nâng cấp:** migration `0005` xóa hẳn 17 bảng của engine Job/plugin/Knowledge cũ trong `vela.db`, kể cả khi còn dữ liệu. Server không còn đọc các bảng này.
 - Admin Web: trang Tổng quan được dựng lại: mở đầu bằng tình trạng hiện tại và việc cần xử lý, sơ đồ đường đi của giọng nói qua VAD, ASR, LLM, TTS, agent kèm trạng thái thiết bị, mức dùng model 7 ngày. Khối tài nguyên máy chủ hiện lại (bản trước bị ẩn).
 - Số luồng ONNX (`runtime.onnx.threads.*`) không ghi trong config được tự giảm lúc khởi động, tối đa bằng nửa số nhân CPU. Máy từ 8 nhân trở lên không đổi.
 - **Cần sửa config:** các cài đặt vận hành chuyển từ file sang Hệ thống → Cài đặt hệ thống trên Admin web; còn khóa cũ trong file thì server không khởi động và nêu tên từng khóa. Giá trị cũ không tự chuyển, hãy ghi lại trước khi xóa rồi nhập trên web. Gồm: `[device_push]`, `[browser.crawl]`, `[browser.site_auth]`, `[browser.news]`, `[llm]`, `mcp.result_delivery`, `mcp.tool_policy`, ngưỡng và độ dài mẫu giọng trong `[speaker_recognition]`, `enabled`/`transport`/`code_ttl_seconds` của enrollment, `enabled`/`retention_days` của `[database.history]`, `api.inference_api_enabled`, và `enabled` của `[vision]`, `[system_mcp]`, `[memory]`, `[wiki]`, `[orchestrator]`. `VOICE_INFERENCE_API_ENABLED` hết tác dụng. Xem [ADR 0173](docs/adr/0173-system-settings-on-the-admin-web.md).
@@ -34,6 +36,26 @@
 - TTS `chillaudio_ws`: không cần token nữa (ChillAudio không kiểm tra token). Provider không có token không còn báo `provider_runtime_unavailable`; form tạo/sửa provider bỏ ô token cho adapter này.
 
 ### Sửa
+- LLM: câu trả lời không qua giọng nói (tóm tắt, dịch) bị cắt giữa chừng giờ là lỗi, không còn được lưu như câu hoàn chỉnh; nhiều request cùng gặp token hỏng không còn lần lượt chờ refresh lại.
+- Wiki: hai lần lưu nguồn cùng lúc không còn ghi đè nhau; lưu một nguồn đã bị xóa thì báo lỗi thay vì tạo lại.
+- Agent nền: Job đã kết thúc quá 90 ngày được tự xóa cùng lịch sử và file kết quả (luôn giữ 10 Job gần nhất của mỗi nguồn); mức dự trữ ổ đĩa `disk_reserve_bytes` giờ kiểm tra dung lượng trống thật.
+- Docker: log của mỗi container giới hạn 5 file × 20 MB.
+- Tin tức: tiêu đề bài không còn bị thay bằng tên ảnh (`<media:title>`); một lượt dịch lỗi không chặn các bài còn lại, tin mới được dịch trước, và nhận cả câu trả lời JSON nằm trong khối mã Markdown.
+- Tắt server: agent nền được dừng ngay khi bắt đầu tắt và nằm trong thời gian chờ chung, nên Job đang chạy được lưu lại để chạy tiếp thay vì bị cắt ngang.
+- Import backup báo rõ những dữ liệu nó không mang theo.
+- Hội thoại trả lời sớm hơn: câu đầu được tổng hợp giọng ngay khi LLM còn đang viết (kể cả khi Agent có tool), bắt đầu phát khi câu đầu xong, và kết nối tới LLM được dùng lại giữa các lượt. Model rảnh ở lại RAM 2 giờ thay vì 10 phút (`provider_runtime.idle_ttl_ms`), vẫn bị gỡ sớm hơn khi thiếu RAM.
+- Thiết bị phát âm báo ngắn khi ASR, LLM hoặc TTS lỗi, thay vì im lặng.
+- Dấu chấm bên trong "TP.HCM", "v.v." không còn cắt câu đọc.
+- LLM kiểu OpenAI: lỗi 401, 429, 5xx được phân loại đúng; kết nối đứt giữa câu là lỗi, không còn được coi là câu trả lời hoàn chỉnh.
+- Số liệu hệ thống có thêm thời gian từ lúc người dùng nói xong tới: có văn bản ASR, có chữ đầu của LLM, có gói âm thanh đầu, và bắt đầu phát.
+- Agent nền: tool đọc web không tải được địa chỉ nội bộ và không giữ trang cũ quá 10 phút; tên file do model đặt không còn ghi được ra ngoài thư mục (file chỉ nằm trong kho artifact của Task, không còn bản sao trong thư mục báo cáo); hủy Job là dừng luôn các tool chưa chạy.
+- Wiki: sửa và lưu trang trên Admin Web hoạt động trở lại (trước đây luôn báo lỗi 400). Hai người cùng sửa một trang thì người lưu sau được hỏi thay vì ghi đè; tạo trang hoặc nguồn trùng tên không còn xoá nội dung cũ.
+- Docker: web proxy chuyển `/v1` (Inference API) tới server; trước đây client nhận trang HTML.
+- LLM Gateway: mất mạng đúng lúc token hết hạn không còn bắt đăng nhập lại; token mới không bị mất khi cuộc gọi bị ngắt giữa chừng.
+- Voice: ở chế độ Auto/Realtime, một câu nói liền quá giới hạn (mặc định 30 giây, ví dụ tiếng TV) được cắt để nhận dạng rồi nghe tiếp. Trước đây câu đó làm hỏng ASR của mọi thiết bị cho tới khi khởi động lại server.
+- Voice: ASR hoặc VAD dọn dẹp chậm được dùng lại sau khi xong việc, không còn mất chỗ tới khi khởi động lại; ASR/VAD rảnh được gỡ khỏi RAM đúng lúc. Provider `chillaudio_task` nạp được cả khi dịch vụ từ xa đang tắt.
+- Voice: hai thiết bị nói cùng lúc không còn giành worker TTS của nhau giữa hai câu.
+- Nhắc nhở thiết bị: thiết bị không báo đã phát xong một nhắc nhở thì các nhắc nhở sau vẫn được phát, không cần kết nối lại.
 - **Cần xem lại lịch:** cron dùng số thứ trong tuần của Unix (0 hoặc 7 là Chủ nhật, 1 là thứ Hai) cho lịch của agent và crawl. Trước đây `1` là Chủ nhật và `0` bị từ chối, nên lịch dạng số đã lưu sẽ đổi ngày chạy. Lịch của agent đã tính sẵn lượt kế tiếp vẫn chạy lượt đó theo ngày cũ.
 - Nhắc nhở thiết bị: dời giờ một nhắc nhở đã quá hạn thì có thông báo mới ở giờ mới; xóa thông báo của nhắc nhở còn chờ không còn làm bộ hẹn giờ quét database liên tục.
 - Thông báo tác vụ và nhắc nhở của agent không còn ngừng hẳn sau khi server xử lý sự kiện không kịp.

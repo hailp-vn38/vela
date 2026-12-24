@@ -361,6 +361,30 @@ async fn tts_stream_keeps_one_voice_permit_across_segments_and_competing_streams
 }
 
 #[tokio::test]
+async fn a_second_stream_does_not_take_the_worker_of_a_stream_between_segments() {
+    let runtime = TtsWorkerRuntime::retained(
+        Arc::new(ShortTts),
+        WorkerRuntimeConfig {
+            max_workers: 2,
+            voice_reserved_capacity: 2,
+            ..WorkerRuntimeConfig::default()
+        },
+    )
+    .expect("valid test worker runtime configuration");
+    let stream_a = runtime.begin_stream();
+    let first_a = runtime.start_in_stream(stream_a, "a one".into()).unwrap();
+    wait_for_finished(&runtime, first_a).await;
+
+    let stream_b = runtime.begin_stream();
+    let first_b = runtime.start_in_stream(stream_b, "b one".into()).unwrap();
+    let second_a = runtime
+        .start_in_stream(stream_a, "a two".into())
+        .expect("the worker pinned to A stays available to A");
+    wait_for_finished(&runtime, second_a).await;
+    wait_for_finished(&runtime, first_b).await;
+}
+
+#[tokio::test]
 async fn later_segment_starts_while_another_stream_waits_for_admission() {
     let runtime = TtsWorkerRuntime::retained(
         Arc::new(ShortTts),

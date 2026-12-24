@@ -1,3 +1,4 @@
+pub mod backup;
 pub mod crawl;
 pub mod device;
 pub mod device_push;

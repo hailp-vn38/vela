@@ -212,7 +212,11 @@ impl TtsWorkerRuntime {
                     .workers
                     .iter()
                     .position(|entry| {
-                        !entry.busy && !entry.quarantined && entry.healthy.load(Ordering::Acquire)
+                        !entry.busy
+                            // Pinned to another stream, which is only between two segments.
+                            && entry.stream.is_none()
+                            && !entry.quarantined
+                            && entry.healthy.load(Ordering::Acquire)
                     })
                     .ok_or(TtsWorkerError::Capacity)?,
             },

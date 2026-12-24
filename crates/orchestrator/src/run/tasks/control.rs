@@ -92,6 +92,34 @@ impl Tasks<'_> {
         Ok(())
     }
 
+    /// Deletes Tasks that finished more than `older_than` ago, with their sessions and artifacts.
+    /// The newest `keep_per_key` Tasks of each `dedupe_key` stay, for callers that count attempts
+    /// from them. Removes at most 100 per call and returns how many.
+    pub async fn prune(
+        &self,
+        older_than: std::time::Duration,
+        keep_per_key: u32,
+    ) -> Result<usize, OrchestratorError> {
+        let core = &self.0.tasks;
+        let age = i64::try_from(older_than.as_millis()).unwrap_or(i64::MAX);
+        let before = core.now_ms().saturating_sub(age);
+        let expired = core
+            .store()
+            .expired_task_ids(before, keep_per_key, 100)
+            .await?;
+        let mut deleted = 0;
+        for id in expired {
+            match self.delete(&id, &ScopeFilter::Any).await {
+                Ok(()) => deleted += 1,
+                // One Task that cannot go yet must not keep the others.
+                Err(error) => {
+                    tracing::warn!(task_id = %id, %error, "expired task could not be deleted");
+                }
+            }
+        }
+        Ok(deleted)
+    }
+
     /// Queues `text` for the Task. A finished Task takes it as a new turn at once; otherwise it
     /// waits until the current turn ends.
     pub async fn send_followup(

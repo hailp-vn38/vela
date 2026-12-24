@@ -15,10 +15,10 @@ async fn second_owner_is_rejected() {
 }
 
 #[tokio::test]
-async fn fresh_store_applies_single_migration() {
+async fn fresh_store_applies_every_migration() {
     let dir = tempfile::tempdir().unwrap();
     let store = StoreProbe::open(dir.path()).await.unwrap();
-    assert_eq!(store.migration_count().await.unwrap(), 1);
+    assert_eq!(store.migration_count().await.unwrap(), 2);
 }
 
 #[tokio::test]
@@ -80,10 +80,10 @@ fn delta_filter_redacts_secret_split_across_fragments() {
 async fn migration_runs_from_empty_db_and_is_rerunnable() {
     let dir = tempfile::tempdir().unwrap();
     let store = StoreProbe::open(dir.path()).await.unwrap();
-    assert_eq!(store.migration_count().await.unwrap(), 1);
+    assert_eq!(store.migration_count().await.unwrap(), 2);
     drop(store);
     let reopened = StoreProbe::open(dir.path()).await.unwrap();
-    assert_eq!(reopened.migration_count().await.unwrap(), 1);
+    assert_eq!(reopened.migration_count().await.unwrap(), 2);
 }
 
 #[tokio::test]

@@ -11,7 +11,7 @@ use sqlx::{
 };
 use std::{path::PathBuf, str::FromStr, time::Duration};
 
-const SQLITE_SNAPSHOT_CONFIG_ONLY_USER_VERSION: i64 = 1;
+pub(crate) const SQLITE_SNAPSHOT_CONFIG_ONLY_USER_VERSION: i64 = 1;
 
 struct TempFileGuard {
     path: PathBuf,

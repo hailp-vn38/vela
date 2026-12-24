@@ -30,6 +30,14 @@ pub struct FailAttemptOutcome {
     pub schedule_revision: i64,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ReapedReminders {
+    /// `(device_row_id, schedule_revision)` of every Device whose reminders expired.
+    pub changed: Vec<(i64, i64)>,
+    /// Started attempts whose playback acknowledgement never came.
+    pub ack_timeouts: Vec<String>,
+}
+
 impl DeviceNotifications {
     /// Atomically claims the earliest due reminder for a specific online, reminder-capable Device
     /// without incrementing `attempts_used` yet. The attempt is created with `status = 'claimed'`
@@ -214,120 +222,6 @@ impl DeviceNotifications {
         Ok(true)
     }
 
-    /// Compatibility claim helper for direct callers/tests.
-    pub async fn claim_due(
-        &self,
-        reminder_id: &str,
-        session_id: &str,
-    ) -> Result<Option<(DueReminder, String)>, NotificationError> {
-        let now = (self.clock)();
-        let mut tx = self.database.pool().begin_with("BEGIN IMMEDIATE").await?;
-        let row = sqlx::query_as::<_, (String, i64, String, i64, String)>(
-            "SELECT r.id, r.device_row_id, d.device_id, r.due_at_ms, r.message \
-             FROM device_reminders r \
-             JOIN devices d ON d.id = r.device_row_id \
-             WHERE r.id = ? \
-               AND d.enabled = 1 \
-               AND r.status = 'pending' \
-               AND r.due_at_ms <= ? \
-               AND (r.next_attempt_at_ms IS NULL OR r.next_attempt_at_ms <= ?) \
-               AND r.attempts_used < ? \
-               AND NOT EXISTS ( \
-                   SELECT 1 FROM reminder_delivery_attempts a \
-                   WHERE a.reminder_id = r.id \
-                     AND a.status = 'claimed' \
-                     AND a.lease_until_ms > ? \
-               )",
-        )
-        .bind(reminder_id)
-        .bind(now)
-        .bind(now)
-        .bind(MAX_REMINDER_ATTEMPTS)
-        .bind(now)
-        .fetch_optional(&mut *tx)
-        .await?;
-        let Some((reminder_id, device_row_id, device_id, due_at_ms, message)) = row else {
-            tx.commit().await?;
-            return Ok(None);
-        };
-        let attempt_id = uuid::Uuid::new_v4().to_string();
-        let changed = sqlx::query(
-            "UPDATE device_reminders SET attempts_used=attempts_used+1,updated_at_ms=? WHERE id=? AND status='pending'",
-        )
-        .bind(now)
-        .bind(&reminder_id)
-        .execute(&mut *tx)
-        .await?
-        .rows_affected();
-        if changed != 1 {
-            tx.commit().await?;
-            return Ok(None);
-        }
-        sqlx::query(
-            "INSERT INTO reminder_delivery_attempts(attempt_id,reminder_id,session_instance_id,status,lease_until_ms,started_at_ms,created_at_ms,updated_at_ms) VALUES (?,?,?,'claimed',?,?,?,?)",
-        )
-        .bind(&attempt_id)
-        .bind(&reminder_id)
-        .bind(session_id)
-        .bind(now.saturating_add(MAX_ACK_TIMEOUT_MS))
-        .bind(now)
-        .bind(now)
-        .bind(now)
-        .execute(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok(Some((
-            DueReminder {
-                reminder_id,
-                device_row_id,
-                device_id,
-                due_at_ms,
-                message,
-            },
-            attempt_id,
-        )))
-    }
-
-    pub async fn due_ids(&self) -> Result<Vec<String>, NotificationError> {
-        let now = (self.clock)();
-        Ok(sqlx::query_scalar(
-            "SELECT r.id \
-             FROM device_reminders r \
-             JOIN devices d ON d.id = r.device_row_id \
-             WHERE r.status = 'pending' \
-               AND d.enabled = 1 \
-               AND r.due_at_ms <= ? \
-               AND (r.next_attempt_at_ms IS NULL OR r.next_attempt_at_ms <= ?) \
-               AND r.attempts_used < ? \
-               AND NOT EXISTS ( \
-                   SELECT 1 FROM reminder_delivery_attempts a \
-                   WHERE a.reminder_id = r.id \
-                     AND a.status = 'claimed' \
-                     AND a.lease_until_ms > ? \
-               ) \
-             ORDER BY r.due_at_ms, r.id \
-             LIMIT 64",
-        )
-        .bind(now)
-        .bind(now)
-        .bind(MAX_REMINDER_ATTEMPTS)
-        .bind(now)
-        .fetch_all(self.database.pool())
-        .await?)
-    }
-
-    pub async fn due_device(&self, reminder_id: &str) -> Result<Option<i64>, NotificationError> {
-        Ok(sqlx::query_scalar(
-            "SELECT r.device_row_id \
-             FROM device_reminders r \
-             JOIN devices d ON d.id = r.device_row_id \
-             WHERE r.id = ? AND r.status = 'pending' AND d.enabled = 1",
-        )
-        .bind(reminder_id)
-        .fetch_optional(self.database.pool())
-        .await?)
-    }
-
     /// Returns reminders whose `due_at_ms` has arrived (regardless of whether the target Device
     /// is online or offline) and whose current due time the Notification Hub has not been told about.
     pub async fn due_for_notification_hub(&self) -> Result<Vec<DueReminder>, NotificationError> {
@@ -391,19 +285,6 @@ impl DeviceNotifications {
         .bind((self.clock)())
         .fetch_one(self.database.pool())
         .await?)
-    }
-
-    pub async fn complete_attempt(
-        &self,
-        device_row_id: i64,
-        session_id: &str,
-        reminder_id: &str,
-        attempt_id: &str,
-    ) -> Result<Option<i64>, NotificationError> {
-        Ok(self
-            .complete_attempt_with_outcome(device_row_id, session_id, reminder_id, attempt_id)
-            .await?
-            .map(|o| o.schedule_revision))
     }
 
     pub async fn complete_attempt_with_outcome(
@@ -722,7 +603,7 @@ impl DeviceNotifications {
     /// revision changed due to reminder expiration.
     pub async fn reap_expired_leases_and_overdue(
         &self,
-    ) -> Result<Vec<(i64, i64)>, NotificationError> {
+    ) -> Result<ReapedReminders, NotificationError> {
         let now = (self.clock)();
         let has_work: Option<i64> = sqlx::query_scalar(
             "SELECT 1 WHERE EXISTS ( \
@@ -739,7 +620,7 @@ impl DeviceNotifications {
         .fetch_optional(self.database.pool())
         .await?;
         if has_work.is_none() {
-            return Ok(Vec::new());
+            return Ok(ReapedReminders::default());
         }
 
         let mut tx = self.database.pool().begin_with("BEGIN IMMEDIATE").await?;
@@ -768,6 +649,7 @@ impl DeviceNotifications {
         .fetch_all(&mut *tx)
         .await?;
 
+        let mut ack_timeouts = Vec::with_capacity(expired_started.len());
         let mut affected_devices = std::collections::BTreeSet::new();
         for (attempt_id, reminder_id, device_row_id, attempts_used, due_at_ms) in expired_started {
             sqlx::query(
@@ -785,6 +667,7 @@ impl DeviceNotifications {
             {
                 affected_devices.insert(device_row_id);
             }
+            ack_timeouts.push(attempt_id);
         }
 
         // 3. Expire pending reminders past the 24h lateness grace window that have no active lease.
@@ -829,7 +712,10 @@ impl DeviceNotifications {
         }
 
         tx.commit().await?;
-        Ok(updated_revisions)
+        Ok(ReapedReminders {
+            changed: updated_revisions,
+            ack_timeouts,
+        })
     }
 
     /// Computes the earliest epoch timestamp (in milliseconds) at which the scheduler must wake up

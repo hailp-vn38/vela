@@ -21,6 +21,7 @@ tokio-tungstenite.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
+web-crawl = { path = "../web-crawl" }
 
 [dev-dependencies]
 axum.workspace = true

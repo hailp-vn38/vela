@@ -653,7 +653,7 @@ impl Store {
              WHERE s.enabled = 1 AND s.translate = 'auto'
                AND lower(s.language) != lower(?1)
                AND (a.title_translated IS NULL OR COALESCE(a.title_translated_lang, '') != ?1)
-             ORDER BY a.id",
+             ORDER BY a.id DESC",
         )?;
         let rows = statement.query_map([target_language], |row| {
             Ok(PendingTitle {

@@ -1,5 +1,6 @@
 //! TTS provider boundary.
 
+mod onnx_factory;
 mod rules;
 pub use rules::TtsAdapterRules;
 

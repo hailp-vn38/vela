@@ -159,10 +159,8 @@ fn asr_background_backpressure_keeps_finish_atomic_and_quarantines_unreaped_deco
         assert!(Instant::now() < deadline);
         thread::yield_now();
     }
-    assert!(matches!(
-        runtime.open_background(),
-        Err(AsrWorkerError::Capacity)
-    ));
+    // Quarantine lasts only as long as the decode it could not interrupt.
+    assert!(runtime.open_background().is_ok());
 }
 #[test]
 fn asr_background_drop_waits_for_exact_cleanup_acknowledgement() {

@@ -352,7 +352,37 @@ fn only_capacity_refusals_are_reported_as_admission_refused() {
         }]
     );
     refused.release();
+
+    // Refused while the round may still turn into a tool call: tried again once it is the answer.
+    let mut held = SpeechOutput::with_worker(
+        Arc::clone(&provider),
+        Arc::clone(&runtime),
+        SpeechOutputConfig::default(),
+    )
+    .unwrap();
+    let now = Instant::now();
+    held.hold();
+    held.push_delta("Xin chào bạn. ").unwrap();
+    for _ in 0..3 {
+        assert!(held.poll_at(now).unwrap().is_none());
+    }
+    assert_eq!(held.take_admission_events().count(), 1, "one attempt");
     runtime.close_stream(held_stream);
+    held.release_hold();
+    assert!(matches!(
+        held.poll_at(now),
+        Ok(Some(SpeechOutputEvent::SegmentReady { .. }))
+    ));
+    assert!(held.poll_at(now).is_ok());
+    assert!(held.active_worker.is_some());
+    held.cancel();
+    held.release();
+    // The cancelled worker is acknowledged on a thread of its own.
+    let deadline = Instant::now() + std::time::Duration::from_secs(2);
+    while runtime.active_work() > 0 {
+        assert!(Instant::now() < deadline, "cancelled worker still active");
+        std::thread::yield_now();
+    }
 
     // A stream the runtime no longer knows fails without a Capacity Refusal.
     let mut failed = SpeechOutput::with_worker(
@@ -444,7 +474,7 @@ fn short_streaming_segment_waits_for_completion_before_starting_playback() {
     let mut output =
         SpeechOutput::with_worker(provider, runtime, SpeechOutputConfig::default()).unwrap();
     output
-        .push_delta("Một câu có âm thanh phát từng phần.")
+        .push_delta("Một câu có âm thanh phát từng phần. ")
         .unwrap();
     assert!(matches!(
         output.poll().unwrap(),
@@ -559,7 +589,7 @@ fn long_streaming_segment_starts_at_bounded_initial_buffer() {
     let mut output =
         SpeechOutput::with_worker(provider, runtime, SpeechOutputConfig::default()).unwrap();
     output
-        .push_delta("Một câu đủ dài để kiểm tra bộ đệm đầu lượt.")
+        .push_delta("Một câu đủ dài để kiểm tra bộ đệm đầu lượt. ")
         .unwrap();
     assert!(matches!(
         output.poll().unwrap(),
@@ -901,7 +931,7 @@ fn next_segment_starts_while_previous_audio_is_queued() {
         SpeechOutputConfig::default(),
     )
     .unwrap();
-    output.push_delta("Câu thứ nhất. Câu thứ hai.").unwrap();
+    output.push_delta("Câu thứ nhất. Câu thứ hai. ").unwrap();
     assert!(matches!(
         output.poll().unwrap(),
         Some(SpeechOutputEvent::SegmentReady { .. })
@@ -1028,7 +1058,7 @@ fn does_not_send_a_partial_version_to_tts_when_decimal_dots_span_deltas() {
     let mut segmenter = SentenceSegmenter::new(SpeechOutputConfig::default());
     assert!(segmenter.push("Phiên bản phần mềm hiện là v1.").is_empty());
     assert_eq!(
-        segmenter.push("2.3 và đã sẵn sàng."),
+        segmenter.push("2.3 và đã sẵn sàng. "),
         ["Phiên bản phần mềm hiện là v1.2.3 và đã sẵn sàng."]
     );
     assert_eq!(segmenter.finish(), None);
@@ -1038,7 +1068,7 @@ fn does_not_send_a_partial_version_to_tts_when_decimal_dots_span_deltas() {
 fn emits_a_complete_sentence_before_the_llm_finishes() {
     let mut segmenter = SentenceSegmenter::new(SpeechOutputConfig::default());
     assert_eq!(
-        segmenter.push("Phản hồi âm thanh hoàn chỉnh cho Reference Client."),
+        segmenter.push("Phản hồi âm thanh hoàn chỉnh cho Reference Client. "),
         ["Phản hồi âm thanh hoàn chỉnh cho Reference Client."]
     );
     assert_eq!(segmenter.finish(), None);
@@ -1451,4 +1481,73 @@ fn dropping_a_cancelled_output_closes_its_reopened_tts_stream() {
         runtime.shutdown_acknowledged(),
         "an ended output must leave no stream registered on the shared TTS runtime"
     );
+}
+
+#[test]
+fn a_dot_inside_an_abbreviation_does_not_end_the_sentence() {
+    let mut segmenter = SentenceSegmenter::new(SpeechOutputConfig::default());
+    let mut segments = Vec::new();
+    for ch in "Trời ở TP.HCM hôm nay nắng. Mai mưa.".chars() {
+        segments.extend(segmenter.push(ch.encode_utf8(&mut [0; 4])));
+    }
+    assert_eq!(segments, ["Trời ở TP.HCM hôm nay nắng."]);
+    assert_eq!(segmenter.finish().as_deref(), Some("Mai mưa."));
+}
+
+#[test]
+fn held_speech_is_synthesized_but_stays_silent_until_released() {
+    use super::{SpeechOutput, SpeechOutputEvent};
+    use std::sync::Arc;
+
+    let mut output =
+        SpeechOutput::with_config(Arc::new(HeldTts), SpeechOutputConfig::default()).unwrap();
+    output.hold();
+    output.push_delta("Câu thứ nhất. Câu thứ hai. ").unwrap();
+    for _ in 0..5 {
+        assert!(output.poll().unwrap().is_none());
+    }
+    assert!(output.has_audio());
+    assert_eq!(
+        output.segments_finished, 1,
+        "only the first segment is made"
+    );
+
+    output.release_hold();
+    assert!(matches!(
+        output.poll().unwrap(),
+        Some(SpeechOutputEvent::SegmentReady { text }) if text == "Câu thứ nhất."
+    ));
+
+    output.cancel();
+    assert!(!output.has_audio());
+    assert!(output.poll().unwrap().is_none());
+}
+
+struct HeldTts;
+
+impl crate::providers::TtsProvider for HeldTts {
+    fn adapter(&self) -> &'static str {
+        "held"
+    }
+
+    fn open_worker(
+        &self,
+    ) -> Result<Box<dyn crate::providers::TtsWorker>, crate::providers::TtsError> {
+        Ok(Box::new(Self))
+    }
+}
+
+impl crate::providers::TtsWorker for HeldTts {
+    fn synthesize(
+        &mut self,
+        _: &crate::providers::TtsSynthesisRequest,
+        _: &std::sync::atomic::AtomicBool,
+        on_pcm: &mut dyn FnMut(crate::audio::PcmF32Mono) -> Result<(), crate::providers::TtsError>,
+    ) -> Result<(), crate::providers::TtsError> {
+        on_pcm(crate::audio::PcmF32Mono::new(vec![0.1; 24_000], 24_000))
+    }
+
+    fn reset(&mut self) -> Result<(), crate::providers::TtsError> {
+        Ok(())
+    }
 }

@@ -15,7 +15,9 @@ use crate::{
     lifecycle::AdmissionGate,
     protocol::{ClientMessage, ListenCommand, ListenMode},
     providers::llm::{ChatMessage, ToolCall},
-    session::metrics::{VoiceAdmissionEvent, VoiceAdmissionOutcome, VoiceAdmissionWorkload},
+    session::metrics::{
+        SessionStage, VoiceAdmissionEvent, VoiceAdmissionOutcome, VoiceAdmissionWorkload,
+    },
     tools::{
         catalog::SessionToolCatalog,
         device_mcp::DeviceMcpLink,
@@ -73,6 +75,7 @@ pub struct SessionActor {
     pipeline_permit: Option<crate::session::pilot::PilotPermit>,
     pipeline_status: bool,
     turn_status: bool,
+    error_tone: bool,
     tool_status: bool,
     turn_status_active: bool,
     turn_status_outcome: &'static str,
@@ -93,6 +96,9 @@ pub struct SessionActor {
     listening_mode: Option<ListenMode>,
     listen_arm_pending: bool,
     auto_speech_active: bool,
+    /// Samples given to ASR since the onset of the current Auto/Realtime utterance.
+    auto_utterance_samples: usize,
+    max_utterance_samples: usize,
     active_turn_limiter: std::sync::Arc<ActiveTurnLimiter>,
     generation: u64,
     next_turn_id: u64,
@@ -144,6 +150,8 @@ pub struct SessionActor {
     job_pending: Option<tools::job::PendingJobSubmit>,
     llm_messages: Vec<ChatMessage>,
     llm_round: Option<LlmRoundBuffer>,
+    /// End of the user's speech and the first turn stage not yet measured from it.
+    turn_latency: Option<(Instant, SessionStage)>,
     /// The shared Tool-round Executor's per-turn state: the caps this deployment validated, how
     /// many tool rounds this turn has continued past its first, and the Tool Execution Budget that
     /// started at its first ToolCall.
@@ -427,6 +435,8 @@ struct InFlightAsyncCall {
 #[derive(Default)]
 struct LlmRoundBuffer {
     prose: String,
+    /// Bytes of `prose` already given to the held speech output.
+    spoken: usize,
     calls: Vec<ToolCall>,
 }
 

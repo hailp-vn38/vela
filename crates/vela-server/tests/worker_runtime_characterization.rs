@@ -468,7 +468,7 @@ fn retained_vad_reset_failure_marks_pool_unhealthy_without_replacement() {
 }
 
 #[test]
-fn released_events_arriving_after_quarantine_do_not_reclaim_slots() {
+fn quarantined_slots_are_reclaimed_once_the_native_work_ends() {
     let (asr_gate, asr_entered, asr_release) = Gate::new();
     let asr_runtime = asr(AsrBehavior::BlockCancel, Some(asr_gate), false);
     let mut asr_events = asr_runtime.register_session("quarantined-asr");
@@ -486,12 +486,14 @@ fn released_events_arriving_after_quarantine_do_not_reclaim_slots() {
         next_asr(&asr_runtime, &mut asr_events),
         AsrWorkerEvent::Cancelled { .. }
     ));
-    let asr_reuse_deadline = Instant::now() + Duration::from_millis(100);
-    while Instant::now() < asr_reuse_deadline {
-        assert!(asr_runtime.open(identity("replacement", 2)).is_err());
+    let asr_reuse_deadline = Instant::now() + EVENT_WAIT;
+    while asr_runtime.open(identity("replacement", 2)).is_err() {
+        assert!(
+            Instant::now() < asr_reuse_deadline,
+            "slot was not reclaimed"
+        );
         thread::yield_now();
     }
-    assert!(!asr_runtime.shutdown_acknowledged());
 
     let (vad_gate, vad_entered, vad_release) = Gate::new();
     let vad_runtime = vad(VadBehavior::BlockClose, Some(vad_gate), false);
@@ -512,12 +514,14 @@ fn released_events_arriving_after_quarantine_do_not_reclaim_slots() {
         next_vad(&vad_runtime, &mut vad_events),
         VadWorkerEvent::Closed { .. }
     ));
-    let vad_reuse_deadline = Instant::now() + Duration::from_millis(100);
-    while Instant::now() < vad_reuse_deadline {
-        assert!(vad_runtime.open(identity("replacement", 2)).is_err());
+    let vad_reuse_deadline = Instant::now() + EVENT_WAIT;
+    while vad_runtime.open(identity("replacement", 2)).is_err() {
+        assert!(
+            Instant::now() < vad_reuse_deadline,
+            "slot was not reclaimed"
+        );
         thread::yield_now();
     }
-    assert!(!vad_runtime.shutdown_acknowledged());
 
     let (gate, entered, release) = Gate::new();
     let runtime = asr(AsrBehavior::BlockCancel, Some(gate), true);
@@ -540,12 +544,11 @@ fn released_events_arriving_after_quarantine_do_not_reclaim_slots() {
         next_asr(&runtime, &mut events),
         AsrWorkerEvent::Cancelled { .. }
     ));
-    let deadline = Instant::now() + Duration::from_millis(100);
-    while Instant::now() < deadline {
-        assert!(runtime.open(identity("replacement", 3)).is_err());
+    let deadline = Instant::now() + EVENT_WAIT;
+    while runtime.open(identity("replacement", 3)).is_err() {
+        assert!(Instant::now() < deadline, "slot was not reclaimed");
         thread::yield_now();
     }
-    assert!(!runtime.shutdown_acknowledged());
 
     let (gate, entered, release) = Gate::new();
     let runtime = vad(VadBehavior::BlockClose, Some(gate), true);
@@ -568,12 +571,11 @@ fn released_events_arriving_after_quarantine_do_not_reclaim_slots() {
         next_vad(&runtime, &mut events),
         VadWorkerEvent::Closed { .. }
     ));
-    let deadline = Instant::now() + Duration::from_millis(100);
-    while Instant::now() < deadline {
-        assert!(runtime.open(identity("replacement", 3)).is_err());
+    let deadline = Instant::now() + EVENT_WAIT;
+    while runtime.open(identity("replacement", 3)).is_err() {
+        assert!(Instant::now() < deadline, "slot was not reclaimed");
         thread::yield_now();
     }
-    assert!(!runtime.shutdown_acknowledged());
 }
 
 #[test]
@@ -832,4 +834,87 @@ fn full_session_mailbox_does_not_block_supervision() {
     });
     done_rx.recv_timeout(EVENT_WAIT).unwrap();
     supervisor.join().unwrap();
+}
+
+/// Refuses an utterance past its limit like the offline providers do, and works after a reset.
+struct CappedAsr {
+    samples: usize,
+}
+
+impl AsrSession for CappedAsr {
+    fn push_pcm(&mut self, pcm: &PcmF32Mono) -> Result<Vec<AsrEvent>, AsrError> {
+        self.samples += pcm.samples().len();
+        if self.samples > 32_000 {
+            return Err(AsrError::Utterance("too long".into()));
+        }
+        Ok(Vec::new())
+    }
+
+    fn finish(&mut self) -> Result<AsrResult, AsrError> {
+        Ok(AsrResult::new(self.samples.to_string()))
+    }
+
+    fn cancel(&mut self) {}
+
+    fn reset(&mut self) -> Result<(), AsrError> {
+        self.samples = 0;
+        Ok(())
+    }
+}
+
+struct CappedAsrProvider;
+
+impl AsrProvider for CappedAsrProvider {
+    fn open(&self) -> Result<Box<dyn AsrSession>, AsrError> {
+        Ok(Box::new(CappedAsr { samples: 0 }))
+    }
+}
+
+#[test]
+fn an_utterance_that_fails_on_its_own_leaves_the_shared_asr_pool_usable() {
+    let runtime = AsrWorkerRuntime::retained(
+        Arc::new(CappedAsrProvider),
+        WorkerRuntimeConfig {
+            max_workers: 1,
+            voice_reserved_capacity: 1,
+            ..WorkerRuntimeConfig::default()
+        },
+    )
+    .unwrap();
+    let mut first = runtime.register_session("too-long");
+    let lease = runtime.open(identity("too-long", 1)).unwrap();
+    assert!(matches!(
+        next_asr(&runtime, &mut first),
+        AsrWorkerEvent::Opened { .. }
+    ));
+    runtime
+        .send(
+            lease,
+            AsrCommand::Push(PcmF32Mono::new(vec![0.0; 33_000], 16_000)),
+        )
+        .unwrap();
+    assert!(matches!(
+        next_asr(&runtime, &mut first),
+        AsrWorkerEvent::Failed { .. }
+    ));
+
+    let mut second = runtime.register_session("other-device");
+    let lease = runtime
+        .open(identity("other-device", 1))
+        .expect("another device can still open ASR");
+    assert!(matches!(
+        next_asr(&runtime, &mut second),
+        AsrWorkerEvent::Opened { .. }
+    ));
+    runtime
+        .send(
+            lease,
+            AsrCommand::Push(PcmF32Mono::new(vec![0.0; 960], 16_000)),
+        )
+        .unwrap();
+    runtime.send(lease, AsrCommand::Finish).unwrap();
+    assert!(
+        matches!(next_asr(&runtime, &mut second), AsrWorkerEvent::Final { text, .. } if text == "960"),
+        "the failed utterance must not leak into the next one"
+    );
 }

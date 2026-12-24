@@ -1,7 +1,5 @@
 //! Stores the clips a backend returned, merges multi-clip results and commits the operation.
 
-use std::path::PathBuf;
-
 use orchestrator::{
     ArtifactInput, ArtifactRole, OperationUpdate, ToolContext, ToolError, ToolOperationStatus,
     ToolOutcome,
@@ -12,7 +10,6 @@ use super::backend::normalize_video_stem;
 use super::concat_backend::{VideoConcatBackend, VideoConcatInputClip, VideoConcatRequest};
 use super::inspect_mp4_duration_secs;
 use super::journal::journal_outcome_unknown;
-use crate::services::task_flow::tools::media::mirror_artifact_to_dir;
 use crate::services::task_flow::tools::media::types::{
     GeneratedVideoPayload, VideoGenerationRequest,
 };
@@ -23,7 +20,6 @@ const VIDEO_DURATION_TOLERANCE_SECS: u32 = 5;
 
 /// Where and how a finished generation is persisted.
 pub(super) struct VideoSink<'a> {
-    pub output_dir: Option<&'a PathBuf>,
     pub concat_backend: &'a dyn VideoConcatBackend,
     pub requested_role: ArtifactRole,
 }
@@ -35,7 +31,6 @@ pub(super) async fn store_and_commit(
     mut generated: GeneratedVideoPayload,
 ) -> Result<ToolOutcome, ToolError> {
     let VideoSink {
-        output_dir,
         concat_backend,
         requested_role,
     } = *sink;
@@ -52,7 +47,6 @@ pub(super) async fn store_and_commit(
     let mut total_duration_secs: u32 = 0;
     let mut duration_measurable = true;
     let mut first_artifact = None;
-    let mut first_mirrored_path = None;
 
     for (idx, clip) in clips.into_iter().enumerate() {
         let clip_filename = if is_multi_clip {
@@ -75,11 +69,6 @@ pub(super) async fn store_and_commit(
             }
         };
         total_duration_secs = total_duration_secs.saturating_add(clip_duration);
-
-        let mirrored_path = mirror_artifact_to_dir(output_dir, &clip_filename, &clip.bytes);
-        if idx == 0 {
-            first_mirrored_path = mirrored_path.clone();
-        }
 
         let concat_bytes = if is_multi_clip {
             Some(clip.bytes.clone())
@@ -116,7 +105,6 @@ pub(super) async fn store_and_commit(
             "height": clip.height,
             "duration_secs": clip_duration,
             "role": if clip_role == ArtifactRole::Intermediate { "intermediate" } else { "primary" },
-            "path": mirrored_path,
         }));
         if idx == 0 {
             first_artifact = Some(artifact);
@@ -125,7 +113,6 @@ pub(super) async fn store_and_commit(
 
     let mut primary = first_artifact
         .ok_or_else(|| host_tool_err("VIDEO_GENERATION_FAILED", "No video clips returned"))?;
-    let mut primary_mirrored_path = first_mirrored_path;
     let mut requires_concat = false;
     let mut intermediate_artifact_ids = Vec::new();
 
@@ -136,8 +123,6 @@ pub(super) async fn store_and_commit(
         };
         match concat_backend.concat_videos(&concat_req).await {
             Ok(merged) => {
-                primary_mirrored_path =
-                    mirror_artifact_to_dir(output_dir, &merged.filename, &merged.bytes);
                 if let Some(merged_dur) = inspect_mp4_duration_secs(&merged.bytes) {
                     duration_measurable = true;
                     total_duration_secs = merged_dur.max(total_duration_secs);
@@ -239,8 +224,7 @@ pub(super) async fn store_and_commit(
         "clips": clip_entries,
         "requires_concat": requires_concat,
         "provider_message": generated.provider_message,
-        "provider": generated.provider,
-        "path": primary_mirrored_path
+        "provider": generated.provider
     });
 
     if has_op_store {

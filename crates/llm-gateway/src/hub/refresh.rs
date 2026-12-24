@@ -95,8 +95,7 @@ impl LlmGatewayHub {
         account_key: &str,
         skip_if_expires_after: Option<i64>,
     ) -> Result<GatewayAccountView, GatewayError> {
-        let lock = self.refresh_lock_for(account_key);
-        let _single_flight = lock.lock().await;
+        let single_flight = self.refresh_lock_for(account_key).lock_owned().await;
 
         let (vendor, current_bundle, current_expires_at) = {
             let guard = self
@@ -122,21 +121,10 @@ impl LlmGatewayHub {
             return self.get_account_view(account_key).await;
         }
 
-        let driver = self.driver_for(vendor)?;
-        match driver.refresh_token(&current_bundle).await {
-            Ok(exchanged) => {
-                self.leases
-                    .persist_refreshed_bundle(account_key, vendor, exchanged)
-                    .await?;
-                self.get_account_view(account_key).await
-            }
-            Err(err) => {
-                self.leases
-                    .record_refresh_failure(account_key, driver.as_ref(), &err)
-                    .await;
-                Err(err)
-            }
-        }
+        self.leases
+            .refresh_credential(account_key, vendor, current_bundle, single_flight)
+            .await?;
+        self.get_account_view(account_key).await
     }
 
     pub async fn refresh_account_now(

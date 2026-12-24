@@ -26,6 +26,18 @@ const MAX_POOL_FAILOVER_ATTEMPTS: usize = 4;
 const DEFAULT_COOLDOWN_SECS: u64 = 60;
 const MIN_COOLDOWN_SECS: u64 = 15;
 const MAX_COOLDOWN_SECS: u64 = 600;
+const PERSIST_ATTEMPTS: u32 = 4;
+const PERSIST_RETRY_DELAY: Duration = Duration::from_millis(250);
+
+/// What a rejected access token led to.
+pub(crate) enum CallRefresh {
+    Refreshed(GatewayLease),
+    /// Nothing to refresh with: the rejection stands and the account needs a login.
+    Impossible,
+    /// The refresh did not give a usable lease. It already recorded why, and that reason decides
+    /// whether the account heals itself, so the rejection must not overwrite it.
+    Failed,
+}
 
 #[derive(Debug, Clone)]
 pub struct LoadedGatewayAccount {
@@ -332,42 +344,91 @@ impl GatewayLeases {
     }
 
     pub(crate) async fn try_refresh_on_unauthorized(
-        &self,
+        self: &Arc<Self>,
         account_key: &str,
         rejected_token: &str,
-    ) -> Option<GatewayLease> {
-        let lock = self.refresh_lock_for(account_key);
-        let _single_flight = lock.lock().await;
+    ) -> CallRefresh {
+        let guard = self.refresh_lock_for(account_key).lock_owned().await;
         let (vendor, current_bundle) = {
             let records = self.records.read().unwrap_or_else(|p| p.into_inner());
-            let account = records.accounts.get(account_key)?;
-            let bundle = account.bundle.clone()?;
+            let Some((vendor, bundle)) = records
+                .accounts
+                .get(account_key)
+                .and_then(|account| Some((account.vendor, account.bundle.clone()?)))
+            else {
+                return CallRefresh::Impossible;
+            };
             if bundle.access_token != rejected_token {
                 drop(records);
-                return self
-                    .acquire_lease(&GatewayBinding::Account(account_key.to_owned()))
-                    .ok();
+                return self.lease_after_refresh(account_key);
             }
             if bundle.refresh_token.is_none() && bundle.upstream_oauth_token.is_none() {
-                return None;
+                return CallRefresh::Impossible;
             }
-            (account.vendor, bundle)
+            // The caller ahead in the queue may have just failed with this same token.
+            let refused = records
+                .accounts
+                .get(account_key)
+                .is_some_and(|account| account.status == GatewayAccountStatus::ReauthRequired);
+            let health = self.health.read().unwrap_or_else(|p| p.into_inner());
+            let cooling = health
+                .get(account_key)
+                .and_then(|state| state.cooldown_until)
+                .is_some_and(|until| until > Instant::now());
+            if refused || cooling {
+                return CallRefresh::Failed;
+            }
+            (vendor, bundle)
         };
-        let driver = self.driver_for(vendor).ok()?;
-        match driver.refresh_token(&current_bundle).await {
-            Ok(exchanged) => {
-                self.persist_refreshed_bundle(account_key, vendor, exchanged)
-                    .await
-                    .ok()?;
-                self.acquire_lease(&GatewayBinding::Account(account_key.to_owned()))
-                    .ok()
-            }
-            Err(error) => {
-                self.record_refresh_failure(account_key, driver.as_ref(), &error)
-                    .await;
-                None
-            }
+        match self
+            .refresh_credential(account_key, vendor, current_bundle, guard)
+            .await
+        {
+            Ok(()) => self.lease_after_refresh(account_key),
+            Err(_) => CallRefresh::Failed,
         }
+    }
+
+    fn lease_after_refresh(&self, account_key: &str) -> CallRefresh {
+        self.acquire_lease(&GatewayBinding::Account(account_key.to_owned()))
+            .map_or(CallRefresh::Failed, CallRefresh::Refreshed)
+    }
+
+    /// Exchanges the refresh token and stores the result. The vendor may rotate the refresh token,
+    /// so this runs in its own task: a caller that goes away (barge-in, closed HTTP request) must
+    /// not drop the new token between the exchange and SQLite. `guard` keeps it single-flight.
+    pub(crate) async fn refresh_credential(
+        self: &Arc<Self>,
+        account_key: &str,
+        vendor: GatewayVendor,
+        bundle: super::types::OAuthTokenBundle,
+        guard: tokio::sync::OwnedMutexGuard<()>,
+    ) -> Result<(), GatewayError> {
+        let driver = Arc::clone(self.driver_for(vendor)?);
+        let leases = Arc::clone(self);
+        let account_key = account_key.to_owned();
+        tokio::spawn(async move {
+            let _single_flight = guard;
+            match driver.refresh_token(&bundle).await {
+                Ok(exchanged) => {
+                    leases
+                        .persist_refreshed_bundle(&account_key, vendor, exchanged)
+                        .await
+                }
+                Err(error) => {
+                    leases
+                        .record_refresh_failure(&account_key, driver.as_ref(), &error)
+                        .await;
+                    Err(error)
+                }
+            }
+        })
+        .await
+        .unwrap_or_else(|_| {
+            Err(GatewayError::OAuthExchangeFailed(
+                "refresh_task_failed".to_owned(),
+            ))
+        })
     }
 
     /// Single owner of persisting a refreshed credential: SQLite row, in-memory record and the
@@ -388,28 +449,14 @@ impl GatewayLeases {
             .get(&vendor)
             .map(|driver| driver.extra_headers_for(&exchanged.bundle))
             .unwrap_or_default();
-        if let Some(pool) = &self.pool {
-            crate::store::accounts::store_refreshed_credential(
-                pool,
-                account_key,
-                crate::store::accounts::RefreshedCredential {
-                    credential_json: &credential_json,
-                    account_email: &exchanged.account_email,
-                    expires_at: exchanged.expires_at,
-                    now: now_epoch,
-                },
-            )
-            .await
-            .map_err(|_| GatewayError::DatabaseUnavailable)?;
-        }
         let updated = {
             let mut records = self.records.write().unwrap_or_else(|p| p.into_inner());
             if let Some(account) = records.accounts.get_mut(account_key) {
-                account.credential_json = credential_json;
+                account.credential_json = credential_json.clone();
                 account.bundle = Some(exchanged.bundle);
                 account.extra_headers = extra_headers;
                 if exchanged.account_email.is_some() {
-                    account.account_email = exchanged.account_email;
+                    account.account_email = exchanged.account_email.clone();
                 }
                 account.expires_at = exchanged.expires_at;
                 account.status = if account.enabled {
@@ -431,6 +478,33 @@ impl GatewayLeases {
             state.observed_unauthorized = None;
             state.last_error = None;
         }
+        // Memory already holds the new credential, so calls keep working while SQLite is busy.
+        if let Some(pool) = &self.pool {
+            let mut attempt = 1;
+            while let Err(error) = crate::store::accounts::store_refreshed_credential(
+                pool,
+                account_key,
+                crate::store::accounts::RefreshedCredential {
+                    credential_json: &credential_json,
+                    account_email: &exchanged.account_email,
+                    expires_at: exchanged.expires_at,
+                    now: now_epoch,
+                },
+            )
+            .await
+            {
+                if attempt == PERSIST_ATTEMPTS {
+                    tracing::error!(
+                        account_key,
+                        %error,
+                        "refreshed gateway credential is only in memory; the account may need a new login after a restart"
+                    );
+                    break;
+                }
+                tokio::time::sleep(PERSIST_RETRY_DELAY * attempt).await;
+                attempt += 1;
+            }
+        }
         Ok(())
     }
 
@@ -440,7 +514,14 @@ impl GatewayLeases {
         driver: &dyn OAuthVendorDriver,
         error: &GatewayError,
     ) {
-        if driver.is_transient_refresh_error(error) {
+        let transient = driver.is_transient_refresh_error(error);
+        tracing::warn!(
+            account_key,
+            code = error.code(),
+            transient,
+            "gateway credential refresh failed"
+        );
+        if transient {
             self.mark_account_transient_refresh_cooldown(account_key, error.code());
         } else {
             self.mark_account_reauth_required(account_key, error.code())
@@ -488,7 +569,7 @@ impl GatewayLeases {
     }
 
     pub async fn run<T, F, Fut>(
-        &self,
+        self: &Arc<Self>,
         binding: &GatewayBinding,
         attempt: F,
     ) -> Result<GatewayCallOk<T>, GatewayCallError>
@@ -501,7 +582,7 @@ impl GatewayLeases {
     }
 
     async fn run_from_lease<T, F, Fut>(
-        &self,
+        self: &Arc<Self>,
         binding: &GatewayBinding,
         mut lease: GatewayLease,
         mut attempt: F,
@@ -522,15 +603,22 @@ impl GatewayLeases {
             let rejected_token = lease.access_token.expose().to_owned();
             excluded.insert(account_key.clone());
             let mut result = attempt(lease.clone()).await;
+            let mut rejection_stands = true;
             if let Err(failure) = &result
                 && failure.kind == FailureKind::Unauthorized
                 && !failure.committed
-                && let Some(refreshed) = self
+            {
+                match self
                     .try_refresh_on_unauthorized(&account_key, &rejected_token)
                     .await
-            {
-                result = attempt(refreshed.clone()).await;
-                lease = refreshed;
+                {
+                    CallRefresh::Refreshed(refreshed) => {
+                        result = attempt(refreshed.clone()).await;
+                        lease = refreshed;
+                    }
+                    CallRefresh::Impossible => {}
+                    CallRefresh::Failed => rejection_stands = false,
+                }
             }
             match result {
                 Ok(value) => {
@@ -546,10 +634,13 @@ impl GatewayLeases {
                             &account_key,
                             GatewayCallOutcome::RateLimited { retry_after_secs },
                         ),
-                        FailureKind::Unauthorized => {
+                        FailureKind::Unauthorized if rejection_stands => {
                             self.report_outcome(&account_key, GatewayCallOutcome::Unauthorized)
                         }
-                        FailureKind::Transient | FailureKind::Rejected | FailureKind::Fatal => {}
+                        FailureKind::Unauthorized
+                        | FailureKind::Transient
+                        | FailureKind::Rejected
+                        | FailureKind::Fatal => {}
                     }
                     let failover = is_pool
                         && attempt_index + 1 < max_attempts

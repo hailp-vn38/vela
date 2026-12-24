@@ -25,6 +25,11 @@ impl SpeechOutput {
         self.segmenter.reset();
         self.pending_filtered_text.clear();
         self.finish_requested = false;
+        self.held = false;
+        self.held_error = None;
+        self.held_start_refused = false;
+        self.held_announcement = None;
+        self.segments_finished = 0;
         if let (Some(runtime), Some(stream)) = (&self.tts_runtime, self.tts_stream.take()) {
             runtime.close_stream(stream);
             self.tts_stream = Some(runtime.begin_stream());
@@ -54,6 +59,34 @@ impl SpeechOutput {
         &mut self,
         now: Instant,
     ) -> Result<Option<SpeechOutputEvent>, SpeechOutputError> {
+        if self.held {
+            if self.held_error.is_none() {
+                self.held_error = self.advance_synthesis(now).err();
+            }
+            return Ok(None);
+        }
+        if let Some(error) = self.held_error.take() {
+            return Err(error);
+        }
+        if let Some(text) = self.held_announcement.take() {
+            return Ok(Some(SpeechOutputEvent::SegmentReady { text }));
+        }
+        if let Some(event) = self.advance_synthesis(now)? {
+            return Ok(Some(event));
+        }
+        // Capacity for the next segment is still being waited for.
+        if self.start_wait.is_some() {
+            return Ok(None);
+        }
+        self.poll_playback()
+    }
+
+    /// Moves synthesis one step: takes granted capacity, starts the next segment, reads the
+    /// running worker. While held it goes no further than the first segment.
+    fn advance_synthesis(
+        &mut self,
+        now: Instant,
+    ) -> Result<Option<SpeechOutputEvent>, SpeechOutputError> {
         self.advance_filtered_text()?;
         if let Some(mut wait) = self.start_wait.take() {
             let outcome = match wait.poll(now) {
@@ -76,11 +109,16 @@ impl SpeechOutput {
                     waited_ms: wait.waited_ms(now),
                 });
             if outcome == VoiceAdmissionOutcome::Refused {
+                if self.held {
+                    self.held_start_refused = true;
+                    return Ok(None);
+                }
                 return Err(SpeechOutputError::Synthesis);
             }
         }
         // Only one segment is synthesized at a time; packet pacing may overlap the next poll.
         if self.packets.len() < MAX_BUFFERED_PACKETS
+            && !(self.held && (self.segments_finished > 0 || self.held_start_refused))
             && self.active_worker.is_none()
             && !self.pending.is_empty()
         {
@@ -93,15 +131,20 @@ impl SpeechOutput {
                     chars = segment.display_text.chars().count(),
                     "Speech segment ready"
                 );
-                return Ok(Some(SpeechOutputEvent::SegmentReady {
-                    text: segment.display_text.clone(),
-                }));
+                let text = segment.display_text.clone();
+                if !self.held {
+                    return Ok(Some(SpeechOutputEvent::SegmentReady { text }));
+                }
+                self.held_announcement = Some(text);
             }
             self.synthesize_next(now)?;
         }
-        // Complete-segment delivery must keep consuming PCM to observe progress and Finished.
+        // Complete-segment delivery must keep consuming PCM to observe progress and Finished. A
+        // held segment is read to its end too, so its worker never waits for playback.
         if let Some(lease) = self.active_worker.filter(|_| {
-            self.segment_packet_limit.is_some() || self.packets.len() < MAX_BUFFERED_PACKETS
+            self.held
+                || self.segment_packet_limit.is_some()
+                || self.packets.len() < MAX_BUFFERED_PACKETS
         }) {
             let event = self
                 .tts_runtime
@@ -144,6 +187,10 @@ impl SpeechOutput {
                 }
             }
         }
+        Ok(None)
+    }
+
+    fn poll_playback(&mut self) -> Result<Option<SpeechOutputEvent>, SpeechOutputError> {
         if self.packets.is_empty()
             && self.finish_input
             && self.pending.is_empty()
@@ -167,11 +214,13 @@ impl SpeechOutput {
         }
         if !self.started {
             // A five-packet burst alone cannot cover the native decoder's next-chunk
-            // latency. Finish short initial segments before playback; a long segment
-            // starts at the bounded audio high-water mark so the worker can continue.
+            // latency. Start once the first segment is complete and long enough to cover that;
+            // a long segment starts at the bounded audio high-water mark so the worker can
+            // continue.
             if self.segment_packet_limit.is_none()
                 && self.packets.len() < MAX_BUFFERED_PACKETS
                 && (self.active_worker.is_some() || !self.pending.is_empty())
+                && (self.segments_finished == 0 || self.packets.len() < MIN_START_PACKETS)
             {
                 return Ok(None);
             }

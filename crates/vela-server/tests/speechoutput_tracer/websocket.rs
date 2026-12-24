@@ -208,7 +208,7 @@ async fn auto_listening_accepts_digital_human_detect_as_a_text_turn() {
 }
 
 #[tokio::test]
-async fn public_tts_failure_before_first_packet_emits_no_playback_controls() {
+async fn public_tts_failure_before_first_packet_plays_only_the_error_tone() {
     let calls = Arc::new(AtomicUsize::new(0));
     let providers = Arc::new(ProviderSet::with_all(
         Arc::new(FakeVad),
@@ -237,20 +237,28 @@ async fn public_tts_failure_before_first_packet_emits_no_playback_controls() {
         ))
         .await
         .unwrap();
-    let deadline = tokio::time::Instant::now() + Duration::from_millis(300);
-    while let Ok(Some(Ok(frame))) = tokio::time::timeout_at(deadline, socket.next()).await {
+    let mut states = Vec::new();
+    let mut packets = 0;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
+    while states.last().map(String::as_str) != Some("stop") {
+        let frame = tokio::time::timeout_at(deadline, socket.next())
+            .await
+            .expect("the tone plays to its end")
+            .unwrap()
+            .unwrap();
         match frame {
             Message::Text(text) => {
                 let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-                assert_ne!(
-                    value["type"], "tts",
-                    "provider failure fabricated playback: {value}"
-                );
+                if value["type"] == "tts" {
+                    states.push(value["state"].as_str().unwrap().to_owned());
+                }
             }
-            Message::Binary(_) => panic!("failed provider emitted audio"),
+            Message::Binary(_) => packets += 1,
             _ => {}
         }
     }
+    assert_eq!(states, ["start", "stop"]);
+    assert!((5..15).contains(&packets), "{packets} packets");
     assert_eq!(
         calls.load(Ordering::SeqCst),
         1,

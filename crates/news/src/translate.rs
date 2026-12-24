@@ -26,7 +26,7 @@ pub(crate) async fn translate_titles(
             &user,
         )
         .await?;
-    let response: TranslationResponse = serde_json::from_str(&response)
+    let response: TranslationResponse = serde_json::from_str(without_code_fence(&response))
         .map_err(|_| LlmError("translation response was not valid JSON".into()))?;
     if titles.len() > BATCH_SIZE
         || response.translations.len() != titles.len()
@@ -40,6 +40,17 @@ pub(crate) async fn translate_titles(
         ));
     }
     Ok(response.translations)
+}
+
+/// Models often wrap JSON in a Markdown code fence even when told not to.
+fn without_code_fence(response: &str) -> &str {
+    let response = response.trim();
+    response
+        .strip_prefix("```")
+        .and_then(|inner| inner.strip_suffix("```"))
+        .map_or(response, |inner| {
+            inner.strip_prefix("json").unwrap_or(inner).trim()
+        })
 }
 
 /// Marks the end of a summary, so an answer cut off by an output limit is not stored.
@@ -74,4 +85,27 @@ pub(crate) async fn summarize_article(
 #[derive(Deserialize)]
 struct TranslationResponse {
     translations: Vec<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::FakeLlm;
+
+    #[tokio::test]
+    async fn titles_are_read_from_a_fenced_answer() {
+        let titles = [PendingTitle {
+            id: 1,
+            title: "Hello".into(),
+        }];
+        for answer in [
+            "```json\n{\"translations\":[\"Xin chào\"]}\n```",
+            "```\n{\"translations\":[\"Xin chào\"]}\n```",
+            "{\"translations\":[\"Xin chào\"]}",
+        ] {
+            let llm = FakeLlm::with_response(answer);
+            let translated = translate_titles(&llm, "llm", "vi", &titles).await.unwrap();
+            assert_eq!(translated, ["Xin chào"]);
+        }
+    }
 }

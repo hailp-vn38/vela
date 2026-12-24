@@ -13,12 +13,21 @@ use crate::providers::llm::{LlmError, LlmEvent, LlmEventStream, LlmRequest, Tool
 
 use super::errors::classify_status;
 
+/// What a response cut off at its output token limit means to the caller.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Truncated {
+    /// The text so far is the answer: speech keeps what it already spoke.
+    Accept,
+    Fail,
+}
+
 pub(crate) async fn open_turn(
     http: &reqwest::Client,
     endpoint: Url,
     api_key: &str,
     model: &str,
     request: &LlmRequest,
+    truncated: Truncated,
 ) -> Result<LlmEventStream, LlmError> {
     let (instructions, input) = response_input(&request.messages);
     let mut body = json!({
@@ -60,7 +69,7 @@ pub(crate) async fn open_turn(
     // Own the response in the returned stream. Dropping it closes the request on cancellation.
     let events = response
         .bytes_stream()
-        .scan(Parser::default(), |parser, chunk| {
+        .scan(Parser::new(truncated), |parser, chunk| {
             futures_util::future::ready(Some(match chunk {
                 Ok(bytes) => parser.push(&bytes),
                 Err(error) => vec![Err(http_error(error))],
@@ -79,13 +88,13 @@ fn http_error(error: reqwest::Error) -> LlmError {
     }
 }
 
-#[derive(Default)]
 struct Parser {
     bytes: Vec<u8>,
     tools: BTreeMap<u64, PendingTool>,
     // Responses identifies delta events by item ID and may omit their output index.
     item_indices: std::collections::HashMap<String, u64>,
     finished: bool,
+    truncated: Truncated,
 }
 
 #[derive(Default)]
@@ -96,6 +105,16 @@ struct PendingTool {
 }
 
 impl Parser {
+    fn new(truncated: Truncated) -> Self {
+        Self {
+            bytes: Vec::new(),
+            tools: BTreeMap::new(),
+            item_indices: std::collections::HashMap::new(),
+            finished: false,
+            truncated,
+        }
+    }
+
     fn push(&mut self, bytes: &[u8]) -> Vec<Result<LlmEvent, LlmError>> {
         self.bytes.extend_from_slice(bytes);
         let mut events = vec![Ok(LlmEvent::Activity)];
@@ -131,7 +150,9 @@ impl Parser {
     ) -> Result<(), LlmError> {
         match value.get("type").and_then(Value::as_str) {
             Some("response.output_text.delta") => {
-                if let Some(text) = value.get("delta").and_then(Value::as_str) {
+                if let Some(text) = value.get("delta").and_then(Value::as_str)
+                    && !text.is_empty()
+                {
                     events.push(Ok(LlmEvent::TextDelta(text.to_owned())));
                 }
             }
@@ -196,6 +217,19 @@ impl Parser {
                         signature: None,
                     })));
                 }
+                if let Some(usage) = value.get("response").and_then(parse_response_usage) {
+                    events.push(Ok(LlmEvent::Usage(usage)));
+                }
+                self.finished = true;
+                events.push(Ok(LlmEvent::Finished));
+            }
+            // A cut-off tool call has no usable arguments, so it still fails.
+            Some("response.incomplete")
+                if self.truncated == Truncated::Accept
+                    && self.tools.is_empty()
+                    && value.pointer("/response/incomplete_details/reason")
+                        == Some(&json!("max_output_tokens")) =>
+            {
                 if let Some(usage) = value.get("response").and_then(parse_response_usage) {
                     events.push(Ok(LlmEvent::Usage(usage)));
                 }
