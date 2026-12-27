@@ -11,6 +11,7 @@ pub(crate) mod admin_auth;
 pub(crate) mod autoflow_ledger;
 pub mod backup;
 pub mod crawl;
+pub(crate) mod device_firmware;
 pub(crate) mod device_presence;
 pub(crate) mod gateway_pins;
 pub mod history;

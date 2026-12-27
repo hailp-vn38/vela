@@ -2,7 +2,7 @@
 
 use super::{
     AppState, MAX_ASR_TEST_BODY, agents, auth, authenticate, background, deletion, devices,
-    history, inference_api, knowledge, llm_gateway, mcp, models, news, notifications,
+    firmware, history, inference_api, knowledge, llm_gateway, mcp, models, news, notifications,
     provider_defaults, providers, request_id, speakers, system, system_settings, templates,
     transport,
 };
@@ -30,6 +30,7 @@ pub(in crate::app) fn router(state: AppState) -> Router<AppState> {
         .merge(admin_stream_routes(state.clone()))
         .merge(super::crawl::routes())
         .merge(news::routes())
+        .merge(firmware::routes())
         .merge(models::routes())
         .merge(provider_defaults::routes())
         .merge(system_settings::routes())

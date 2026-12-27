@@ -116,6 +116,7 @@ pub(super) async fn export_sqlite_snapshot(
             "device_reminder_sync",
             "history_messages",
             "device_enrollments",
+            "device_firmware",
             "speaker_enrollment_samples",
             "speaker_enrollment_drafts",
             "speaker_quick_captures",

@@ -9,6 +9,7 @@ import { systemPageMessages } from './system-pages'
 import { systemSettingsMessages } from './system-settings'
 import { overviewMessages } from './overview'
 import { providerUsageMessages } from './provider-usage'
+import { firmwareMessages } from './firmware'
 import { inferenceApiMessages } from './inference-api'
 import { inferenceApiReferenceMessages } from './inference-api-reference'
 
@@ -27,6 +28,7 @@ export const en = {
   ...systemPageMessages.en,
   ...overviewMessages.en,
   ...providerUsageMessages.en,
+  ...firmwareMessages.en,
   ...inferenceApiMessages.en,
   ...inferenceApiReferenceMessages.en,
 
@@ -2662,6 +2664,7 @@ export const vi: Record<MessageKey, MessageValue> = {
   ...systemPageMessages.vi,
   ...overviewMessages.vi,
   ...providerUsageMessages.vi,
+  ...firmwareMessages.vi,
   ...inferenceApiMessages.vi,
   ...inferenceApiReferenceMessages.vi,
 

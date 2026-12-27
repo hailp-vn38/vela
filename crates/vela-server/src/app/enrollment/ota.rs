@@ -1,7 +1,8 @@
 use crate::app::AppState;
 use crate::{
     database::{DeviceRegistration, EnrollmentClaim, EnrollmentCreateError, EnrollmentRequest},
-    protocol::{Firmware, OtaActivation, OtaResponse, OtaWebsocket, ServerTime},
+    protocol::{Firmware, FirmwareFile, OtaActivation, OtaResponse, OtaWebsocket, ServerTime},
+    services::firmware::{ArtifactKind, FirmwareReport, Offer, offer_for},
 };
 use axum::{
     body::to_bytes,
@@ -30,13 +31,13 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
         Ok(value) => value,
         Err(response) => return response,
     };
-    let metadata_json = if request.method() == axum::http::Method::POST {
+    let (metadata_json, report) = if request.method() == axum::http::Method::POST {
         match ota_metadata(request, &identity.client_id).await {
             Ok(value) => value,
             Err(response) => return response,
         }
     } else {
-        metadata(&identity.client_id, None, None).to_string()
+        (metadata(&identity.client_id, None, None).to_string(), None)
     };
     let Some(database) = state.database.as_ref() else {
         return ota_error(StatusCode::SERVICE_UNAVAILABLE, "database_unavailable");
@@ -44,7 +45,14 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
     let now = unix_seconds();
     match database.device_registration(&identity.device_id).await {
         Ok(DeviceRegistration::Registered) => {
-            registered_ota_response(&state, &headers, database, &identity.device_id).await
+            registered_ota_response(
+                &state,
+                &headers,
+                database,
+                &identity.device_id,
+                report.as_ref(),
+            )
+            .await
         }
         Ok(DeviceRegistration::Blocked) => ota_error(StatusCode::FORBIDDEN, "device_not_admitted"),
         Ok(DeviceRegistration::Unknown) => {
@@ -94,7 +102,14 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
                     )
                 }
                 Ok(EnrollmentClaim::Registered) => {
-                    registered_ota_response(&state, &headers, database, &identity.device_id).await
+                    registered_ota_response(
+                        &state,
+                        &headers,
+                        database,
+                        &identity.device_id,
+                        report.as_ref(),
+                    )
+                    .await
                 }
                 Ok(EnrollmentClaim::Blocked) => {
                     ota_error(StatusCode::FORBIDDEN, "device_not_admitted")
@@ -116,11 +131,12 @@ pub(crate) async fn handler(State(state): State<AppState>, request: Request) -> 
     }
 }
 
+/// Records the presence signal; the row id of a physical Device.
 async fn record_device_ota_seen(
     state: &AppState,
     database: &crate::database::Database,
     id: &str,
-) -> bool {
+) -> Option<i64> {
     match database.device_row_identity(id).await {
         Ok(Some((device_row_id, kind))) => {
             state
@@ -131,15 +147,16 @@ async fn record_device_ota_seen(
                     crate::services::device::presence::DevicePresenceSignal::DeviceOta,
                 )
                 .await;
-            crate::services::memory::DeviceKind::from_stored(&kind)
-                == crate::services::memory::DeviceKind::Physical
+            (crate::services::memory::DeviceKind::from_stored(&kind)
+                == crate::services::memory::DeviceKind::Physical)
+                .then_some(device_row_id)
         }
         Ok(None) => {
             tracing::warn!(
                 event = "device_presence_ota_device_missing",
                 "registered Device row was missing while recording OTA"
             );
-            false
+            None
         }
         Err(error) => {
             tracing::warn!(
@@ -147,7 +164,7 @@ async fn record_device_ota_seen(
                 %error,
                 "could not resolve Device row while recording OTA"
             );
-            false
+            None
         }
     }
 }
@@ -216,6 +233,7 @@ enum OtaGrant<'a> {
     Registered {
         device_id: &'a str,
         supports_presence: bool,
+        firmware: Firmware,
     },
 }
 
@@ -225,17 +243,78 @@ async fn registered_ota_response(
     headers: &HeaderMap,
     database: &crate::database::Database,
     device_id: &str,
+    report: Option<&FirmwareReport>,
 ) -> Response {
-    let supports_presence = record_device_ota_seen(state, database, device_id).await;
+    let physical_row_id = record_device_ota_seen(state, database, device_id).await;
+    let firmware = match physical_row_id.zip(report) {
+        Some((row_id, report)) => offered_firmware(state, database, row_id, report).await,
+        None => Firmware::default(),
+    };
     ota_response(
         state,
         headers,
         None,
         OtaGrant::Registered {
             device_id,
-            supports_presence,
+            supports_presence: physical_row_id.is_some(),
+            firmware,
         },
     )
+}
+
+async fn offered_firmware(
+    state: &AppState,
+    database: &crate::database::Database,
+    device_row_id: i64,
+    report: &FirmwareReport,
+) -> Firmware {
+    let Some(store) = state.devices.firmware.as_ref() else {
+        return Firmware::default();
+    };
+    match offer_for(database, store, device_row_id, report, unix_seconds()).await {
+        Ok(Some(offer)) => firmware_response(&state.config.server.public_ws_url, offer),
+        Ok(None) => Firmware::default(),
+        Err(error) => {
+            // The voice endpoint matters more than an update; the Device asks again later.
+            tracing::warn!(event = "firmware_offer_failed", %error, "could not look up a firmware update");
+            Firmware::default()
+        }
+    }
+}
+
+fn firmware_response(public_ws_url: &url::Url, offer: Offer) -> Firmware {
+    let files: Vec<FirmwareFile> = offer
+        .release
+        .over_the_air()
+        .map(|artifact| FirmwareFile {
+            kind: artifact.kind.as_str(),
+            url: download_url(public_ws_url, &offer.ticket, artifact.kind),
+            size: artifact.size,
+            sha256: artifact.sha256.clone(),
+        })
+        .collect();
+    Firmware {
+        url: files
+            .iter()
+            .find(|file| file.kind == ArtifactKind::Ota.as_str())
+            .map(|file| file.url.clone())
+            .unwrap_or_default(),
+        version: offer.release.version,
+        force: Some(1),
+        build_id: Some(offer.release.build_id),
+        files,
+    }
+}
+
+/// Next to the voice endpoint, which is the one address known to be reachable from Devices.
+fn download_url(public_ws_url: &url::Url, ticket: &str, kind: ArtifactKind) -> String {
+    let voice = public_ws_url.as_str();
+    let voice = voice.split(['?', '#']).next().unwrap_or(voice);
+    let base = voice
+        .trim_end_matches('/')
+        .trim_end_matches("/v1")
+        .replacen("ws", "http", 1);
+    format!("{base}/firmware/{ticket}/{}", kind.as_str())
 }
 
 fn ota_response(
@@ -244,23 +323,21 @@ fn ota_response(
     activation: Option<OtaActivation>,
     grant: OtaGrant<'_>,
 ) -> Response {
-    let (registered, push_device_id) = match grant {
-        OtaGrant::Unregistered => (false, None),
-        OtaGrant::VoiceOnly => (true, None),
+    let (registered, push_device_id, firmware) = match grant {
+        OtaGrant::Unregistered => (false, None, Firmware::default()),
+        OtaGrant::VoiceOnly => (true, None, Firmware::default()),
         OtaGrant::Registered {
             device_id,
             supports_presence,
-        } => (true, Some((device_id, supports_presence))),
+            firmware,
+        } => (true, Some((device_id, supports_presence)), firmware),
     };
     let mut response = axum::Json(OtaResponse {
         server_time: ServerTime {
             timestamp: unix_millis(),
             timezone_offset: 420,
         },
-        firmware: Firmware {
-            version: "",
-            url: "",
-        },
+        firmware,
         websocket: registered.then(|| OtaWebsocket {
             url: state.config.server.public_ws_url.to_string(),
             token: state.config.auth.token.clone(),
@@ -327,7 +404,10 @@ fn valid_identity(value: &str) -> bool {
     !value.is_empty() && value.len() <= 128 && value.bytes().all(|byte| byte > 0x1f && byte != 0x7f)
 }
 #[allow(clippy::result_large_err)] // The OTA handler returns protocol errors without translation.
-async fn ota_metadata(request: Request, client_id: &str) -> Result<String, Response> {
+async fn ota_metadata(
+    request: Request,
+    client_id: &str,
+) -> Result<(String, Option<FirmwareReport>), Response> {
     let content_type = request
         .headers()
         .get(header::CONTENT_TYPE)
@@ -373,7 +453,10 @@ async fn ota_metadata(request: Request, client_id: &str) -> Result<String, Respo
         .and_then(Value::as_str)
         .filter(|value| value.len() <= 256)
         .map(str::to_owned);
-    Ok(metadata(client_id, firmware, kind.zip(name)).to_string())
+    Ok((
+        metadata(client_id, firmware, kind.zip(name)).to_string(),
+        FirmwareReport::parse(&value),
+    ))
 }
 fn metadata(client_id: &str, firmware: Option<String>, board: Option<(String, String)>) -> Value {
     let mut output = serde_json::Map::from_iter([
@@ -401,7 +484,7 @@ async fn compatible_activate_body(request: Request) -> Result<(), Response> {
         .and_then(|value| value.is_object().then_some(()))
         .ok_or_else(|| ota_error(StatusCode::BAD_REQUEST, "invalid_json"))
 }
-pub(super) fn unix_seconds() -> i64 {
+pub(in crate::app) fn unix_seconds() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

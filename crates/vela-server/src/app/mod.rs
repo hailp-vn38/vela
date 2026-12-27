@@ -118,6 +118,10 @@ fn router_with_wired_state(state: AppState) -> Router {
         .route("/voice/ota/", ota())
         .route("/voice/ota/activate", activate())
         .route("/voice/ota/activate/", activate())
+        .route(
+            "/voice/firmware/{ticket}/{kind}",
+            get(transport::firmware::download),
+        )
         .route("/voice/news", get(transport::news::headlines))
         .route("/voice/news/photos/{id}", get(transport::news::photo))
         .route(

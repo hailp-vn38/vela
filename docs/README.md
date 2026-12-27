@@ -56,6 +56,7 @@
 | Studio (admin web) | [apps/admin-web/docs/](../apps/admin-web/docs/README.md) |
 | Firmware | [firmware/esp32](../firmware/esp32/README.md) |
 | Firmware Luckfox 86 Panel | [firmware/luckfox-86-panel](../firmware/luckfox-86-panel/README.md) |
+| Cập nhật firmware | [Thiết kế cập nhật firmware](firmware-update-design.md) |
 
 ## Vận hành
 

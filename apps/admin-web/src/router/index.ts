@@ -43,6 +43,12 @@ const routes: RouteRecordRaw[] = [
     meta: { titleKey: 'nav.devices' },
   },
   {
+    path: '/firmware',
+    name: 'firmware',
+    component: () => import('@/pages/firmware/FirmwarePage.vue'),
+    meta: { titleKey: 'firmware.title' },
+  },
+  {
     path: '/agents',
     name: 'agents',
     component: () => import('@/views/AgentsView.vue'),

@@ -5,6 +5,7 @@
 ## [Chưa phát hành]
 
 ### Thêm
+- Cập nhật firmware từ Admin Web: tải bản build lên trang **Firmware**, chọn bản cho từng thiết bị, theo dõi kết quả. Thiết bị tự tải và quay về bản cũ nếu bản mới hỏng. Bo ESP32 còn nạp được qua USB ngay trên trình duyệt. Chưa thử trên bo thật. Xem [thiết kế](docs/firmware-update-design.md) và [ADR 0177](docs/adr/0177-device-firmware-updates.md).
 - Server tự sao lưu ba database cùng cài đặt agent mỗi ngày vào `data/backups/<ngày>/` và giữ 7 ngày; lệnh `vela-server restore-database <thư mục hoặc file>` khôi phục toàn bộ khi server dừng.
 - Firmware cho Luckfox Pico 86 Panel 1408: trợ lý giọng nói trên panel cảm ứng, chạm để nói, chỉnh Wi-Fi và server ngay trên màn. Chưa kiểm trên bo thật. Xem [firmware/luckfox-86-panel](firmware/luckfox-86-panel/README.md).
 - Admin Web: **Inference API → API** liệt kê mọi endpoint `/v1` kèm tham số, ví dụ curl/Python/Node, response mẫu và bảng lỗi.

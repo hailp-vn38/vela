@@ -201,6 +201,7 @@ impl Startup {
         }
         prepare_services(&mut state).await?;
         prepare_news(&mut state)?;
+        prepare_firmware(&mut state);
         super::wire_services(&mut state);
         // Recovery only touches the database; the crawl service (and its wiki) opens on first use.
         if let Some(database) = state.database.as_deref()
@@ -298,6 +299,22 @@ fn prepare_news(state: &mut AppState) -> Result<(), BootstrapError> {
         news::Ports { pages, llm },
     )?);
     Ok(())
+}
+
+/// Unreadable storage turns firmware updates off; the server runs either way.
+fn prepare_firmware(state: &mut AppState) {
+    let Some((_, data_dir)) = crate::services::backup::data_layout(&state.config.database.url)
+    else {
+        return;
+    };
+    match crate::services::firmware::FirmwareStore::open(data_dir.join("firmware")) {
+        Ok(store) => state.devices.firmware = Some(Arc::new(store)),
+        Err(error) => tracing::warn!(
+            event = "firmware_storage_unavailable",
+            %error,
+            "firmware updates are off"
+        ),
+    }
 }
 
 pub(super) fn news_database_path(database_url: &str) -> Option<PathBuf> {

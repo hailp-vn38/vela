@@ -44,6 +44,8 @@ pub(super) async fn transport(request: Request, next: Next) -> Response {
             || request.uri().path().ends_with("/system/backup/inspect")
         {
             crate::database::backup::MAX_BACKUP_BODY_BYTES + 80 * 1024
+        } else if request.uri().path().contains("/firmware/uploads/") {
+            crate::services::firmware::MAX_ARTIFACT_BYTES
         } else if request.uri().path().ends_with("/speakers/captures") {
             MAX_QUICK_CAPTURE_BODY
         } else if request.uri().path().contains("/enrollments/")

@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { formatApiError } from '@/api/errors'
+import DeviceFirmwareCard from '@/components/devices/DeviceFirmwareCard.vue'
 import DeviceReminders from '@/components/devices/DeviceReminders.vue'
 import { devicesApi } from '@/api/devices'
 import type { AdminDevice, MemoryMode } from '@/api/types/devices'
@@ -311,6 +312,7 @@ onBeforeUnmount(() => activeRequest?.abort())
             </div>
           </dl>
         </section>
+      <DeviceFirmwareCard v-if="device.kind !== 'web_assistant'" :key="device.device_id" class="device-section" :device-id="device.device_id" />
       <section class="studio-panel device-section device-access-section">
         <div class="flex min-w-0 items-start gap-3">
           <ShieldCheck class="mt-0.5 size-5 shrink-0 text-studio-violet" aria-hidden="true" />

@@ -7,6 +7,7 @@ mod common;
 mod crawl;
 mod deletion;
 mod devices;
+mod firmware;
 mod history;
 mod inference_api;
 pub(super) mod knowledge;
