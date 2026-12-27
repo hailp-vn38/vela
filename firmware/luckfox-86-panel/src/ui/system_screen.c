@@ -13,6 +13,8 @@
 #include "setup.h"
 #include "speakers.h"
 #include "sysinfo.h"
+#include "update.h"
+#include "updater.h"
 #include "voice.h"
 #include "wake_word.h"
 #include "widgets.h"
@@ -50,6 +52,9 @@ typedef struct {
     int speaker;                              /* loa Bluetooth đang dùng, -1: không có */
     voice_link_t link;
     power_state_t power;
+    update_state_t update;
+    int update_pct;
+    bool update_wait;                         /* có bản mới nhưng đang có việc dở */
     char ssid[WIFI_SSID_MAX], ip[20], server[SERVER_MAX], place[64], clock[40], zone[16], uptime[32];
 } view_t;
 
@@ -120,6 +125,8 @@ static void read_view(view_t *v)
     } else if (tier == DEVICE) {
         int s = sysinfo_uptime();
         v->mem = sysinfo_free_mb();
+        v->update = update_state(&v->update_pct);
+        v->update_wait = v->update == UPDATE_READY && !updater_free();
         if (s < 3600) snprintf(v->uptime, sizeof(v->uptime), "%d phút", s / 60);
         else if (s < 86400) snprintf(v->uptime, sizeof(v->uptime), "%d giờ", s / 3600);
         else snprintf(v->uptime, sizeof(v->uptime), "%d ngày", s / 86400);
@@ -278,6 +285,7 @@ static void open_place(lv_event_t *e) { (void)e; place_open(&screen_system); }
 static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_enabled()); refresh(); }
 static void toggle_chime(lv_event_t *e) { (void)e; chime_set(!chime_enabled()); refresh(); }
 static void toggle_nightly(lv_event_t *e) { (void)e; quiet_set_nightly(!quiet_nightly()); refresh(); }
+static void tap_update(lv_event_t *e) { (void)e; updater_tap(); refresh(); }
 static void pick_idle(lv_event_t *e) { screensaver_set_idle((int)(intptr_t)lv_event_get_user_data(e)); refresh(); }
 
 static void pick_swipe(lv_event_t *e) { picking = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_current_target_obj(e)); refresh(); }
@@ -455,6 +463,15 @@ static void build_device(int y)
     snprintf(t, sizeof(t), "%d MB", shown.mem);
     if (shown.mem) fact(440, y - 6, "Bộ nhớ còn trống", t);
     fact(48, y + 72, "Device ID", device_id());
+    static const char *const UPDATE[] = { [UPDATE_NONE] = "Không có bản mới", [UPDATE_CHECKING] = "Đang hỏi server", [UPDATE_DOWNLOADING] = "Đang tải",
+        [UPDATE_READY] = "Cài bản mới", [UPDATE_UNREACHABLE] = "Không hỏi được", [UPDATE_FAILED] = "Tải bản mới hỏng" };
+    if (shown.update != UPDATE_OFF) {
+        lv_obj_t *o = tile(391, y + 62, 305, 84, TIER[DEVICE].tile, CREAM, tap_update, 0);
+        char s[40];
+        snprintf(s, sizeof(s), shown.update == UPDATE_DOWNLOADING ? "%s %d%%" : "%s", shown.update_wait ? "Chờ panel rảnh" : UPDATE[shown.update], shown.update_pct);
+        note(o, 22, 34, "Cập nhật");
+        word(o, 26, 22, 66, s);
+    }
     for (int i = 0; i < 2; i++) {
         meter(&hold[i], 24 + i * 343, y + 156, 110, i ? 0x5a2440 : TIER[DEVICE].tile, i ? 0xff7a7f : 0xffc15a, hold_btn, i, hold_content);
         meter_set(&hold[i], 0, hold_hint(i, false));

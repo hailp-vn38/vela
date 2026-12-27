@@ -10,6 +10,7 @@
 #include "player.h"
 #include "speaker.h"
 #include "storage.h"
+#include "update.h"
 #include "wake_word.h"
 #include "ws.h"
 #include <fcntl.h>
@@ -129,15 +130,14 @@ static const char *reject_text(int status)
 /* Trả câu báo lỗi, NULL nếu ota dùng được */
 static const char *fetch_ota(ota_t *ota)
 {
-    char addr[SERVER_MAX], url[SERVER_MAX + 40], headers[300], reply[8192];
+    char addr[SERVER_MAX], url[SERVER_MAX + 40], headers[300], body[512], reply[8192];
     url_t u;
     server_address(addr, sizeof(addr));
     if (!addr[0]) return fail(FAULT_ADDRESS, "Chưa đặt địa chỉ server. Mở Cài đặt → Server.");
     if (server_ota_url(addr, url, sizeof(url)) || url_parse(url, &u)) return fail(FAULT_ADDRESS, "Địa chỉ server không hợp lệ.");
     snprintf(headers, sizeof(headers), "Device-Id: %s\r\nClient-Id: %s\r\n", device_id(), device_client_id());
-    int st = http_post_json(&u, headers, "{\"application\":{\"version\":\"" FIRMWARE_VERSION "\"},"
-                            "\"board\":{\"type\":\"luckfox-86-panel\",\"name\":\"luckfox-86-panel-1408\"}}",
-                            reply, sizeof(reply), NET_TIMEOUT_MS);
+    update_request(body, sizeof(body));
+    int st = http_post_json(&u, headers, body, reply, sizeof(reply), NET_TIMEOUT_MS);
     if (st != 200) log_line("thoại: hỏi server hỏng, mã %d", st);
     if (st < 0) return fail(FAULT_NO_SERVER, "Không kết nối được tới server. Kiểm tra Wi-Fi và địa chỉ server.");
     if (st != 200) return reject_text(st);

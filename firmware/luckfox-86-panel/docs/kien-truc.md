@@ -1,6 +1,6 @@
 # Kiến trúc firmware
 
-Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên kết tĩnh, cài ở `/usr/bin/t_s`. Hệ điều hành xuất xưởng giữ nguyên.
+Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên kết tĩnh, cài ở `/usr/lib/vela/<mã bản build>/vela-panel`. Hệ điều hành xuất xưởng giữ nguyên.
 
 ## Các luồng
 
@@ -160,7 +160,23 @@ Device ID gửi lên server là MAC của `wlan0`. Không đọc được MAC th
 
 `scripts/S99lvgl` thay bản cùng tên trong `/etc/init.d/`:
 
-- Chạy `/usr/bin/t_s`, không có thì chạy `86UI_demo` của nhà sản xuất.
+- Chạy bản ghi trong `/usr/lib/vela/current`, không có thì chạy `/usr/bin/t_s` của cách cài cũ, rồi `86UI_demo` của nhà sản xuất.
 - Log của ứng dụng (`log_line()`, ra stderr) nối vào `/tmp/t_s.log`, tối đa 256 KB.
 - Ứng dụng thoát thì ghi một dòng vào `/tmp/t_s.crash` rồi chạy lại sau 1 giây. Chết trong vòng 30 giây ba lần liên tiếp thì chờ 10 giây, từ sáu lần thì chờ 60 giây.
 - Bản init trước lần cài đầu được giữ ở `/etc/S99lvgl.v1.bak`.
+
+## Cập nhật
+
+`src/net/update.c` hỏi server mỗi 15 phút, tải bản mới và kiểm tra SHA-256. `src/ui/updater.c` cài lúc panel rảnh. Thiết kế chung với server: [firmware-update-design.md](../../../docs/firmware-update-design.md).
+
+| `/usr/lib/vela/` | Nội dung |
+| --- | --- |
+| `<mã bản build>/` | `vela-panel` và `music-player` của một bản |
+| `current` | bản đang dùng |
+| `previous` | bản trước, để quay về |
+| `staged` | bản đã tải xong, chờ cài |
+| `trial` | có khi `current` đang chạy thử; số lần đã khởi động |
+
+- Các file chữ được thay bằng ghi file tạm, `fsync` rồi đổi tên. `current` đổi sau cùng, nên mất điện lúc nào cũng còn một bản chạy được.
+- Bản mới sống được 60 giây và hỏi được server thì xóa `trial`. Quá 10 phút chưa hỏi được thì ứng dụng thoát mã 75.
+- `S99lvgl` quay về `previous` khi gặp mã 75 hoặc khi chạy thử quá ba lần. `S99lvgl` không nằm trong gói cập nhật, muốn đổi nó phải chạy `scripts/install.sh`.

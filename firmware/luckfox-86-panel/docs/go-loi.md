@@ -3,7 +3,7 @@
 ## Xem gì trước
 
 ```bash
-adb shell 'pidof t_s; cat /tmp/t_s.crash; tail -20 /tmp/t_s.log; tail -20 /tmp/wifi_events.log'
+adb shell 'pidof vela-panel; cat /tmp/t_s.crash; tail -20 /tmp/t_s.log; tail -20 /tmp/wifi_events.log'
 ```
 
 | File | Nội dung |
@@ -44,6 +44,9 @@ Mã thoát 139 là SIGSEGV, 134 là SIGABRT. Muốn xem log trực tiếp thì [
 
 | Hiện tượng | Nguyên nhân và cách xử lý |
 | --- | --- |
+| Hệ thống → Thiết bị không có ô "Cập nhật" | Bản đang chạy không được cài theo cách có hai bản. Chạy `scripts/install.sh` |
+| Web báo "cài không thành công" | Bản mới không sống được hoặc không gọi được server nên đã quay về bản cũ. Xem dòng "bỏ bản" trong `/tmp/t_s.crash` và lỗi trong `/tmp/t_s.log` |
+| Web cứ báo đang cài dù panel đã tải xong | Panel chỉ cài lúc rảnh. Chạm "Cài bản mới" ở Hệ thống → Thiết bị. Ô đó ghi "Chờ panel rảnh" thì còn phiên thoại, nhạc, chuông, hẹn giờ đang đếm hoặc lời nhắc trong 5 phút tới |
 | Giờ sai múi | glibc tĩnh không tự đọc `/etc/TZ`, `sysinfo_init()` làm việc này. Kiểm tra nội dung file |
 | Giờ hiện `--:--` | Bo chưa có giờ từ NTP hoặc RTC. Kiểm tra mạng và pin CR1220 |
 | Chương trình chạy nền chết khi thoát `adb shell` | Dùng `start-stop-daemon -S -b -m -p <pidfile>` như trong `scripts/S99lvgl` |
@@ -64,4 +67,4 @@ Làm theo thứ tự, dừng khi bo chạy lại:
 2. **ADB và SSH không trả lời.** Cắm bộ chuyển USB–TTL vào [đầu nối debug](phan-cung.md#đầu-nối), 115200 8N1. Đăng nhập, hoặc gõ `fiq` rồi `ps`, `bt`, `kmsg` để xem, `reset` để khởi động lại.
 3. **Không khởi động được.** Nạp lại hệ điều hành theo [wiki Luckfox](https://wiki.luckfox.com/Luckfox-Pico-RV1106/Getting-Started/Image-flashing). Vào được shell thì `reboot loader` đưa bo về chế độ nạp. Nạp lại có thể xóa `/data`.
 
-Không xóa `/usr/bin/86UI_demo`: đó là giao diện dự phòng khi không có `t_s`, và dự án không giữ bản sao.
+Không xóa `/usr/bin/86UI_demo`: đó là giao diện dự phòng khi chưa cài bản nào, và dự án không giữ bản sao.

@@ -11,6 +11,10 @@ import base64, hashlib, json, os, socketserver, struct, sys, time
 
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 FRAMES_PER_TURN = 12
+# Thiết bị "update"/"badsum" được mời cài bản này; "badsum" nhận mã kiểm tra sai
+FIRMWARE = {"app": b"app" * 50000, "music": b"mus" * 100000}
+sha = {k: hashlib.sha256(v).hexdigest() for k, v in FIRMWARE.items()}
+BUILD = hashlib.sha256("".join("%s %s\n" % kv for kv in sorted(sha.items())).encode()).hexdigest()
 seen = set()              # thiết bị "claim"/"wsclaim" đã được đưa mã
 
 
@@ -22,6 +26,8 @@ def violation(why):
 class Handler(socketserver.StreamRequestHandler):
     def handle(self):
         line = self.rfile.readline().decode()
+        if not line:
+            return            # tiến trình test thoát khi vừa mở kết nối
         headers = {}
         while (h := self.rfile.readline().decode().strip()):
             k, v = h.split(":", 1)
@@ -40,6 +46,8 @@ class Handler(socketserver.StreamRequestHandler):
             self.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                               "Sec-WebSocket-Accept: %s\r\n\r\n" % accept).encode())
             self.voice(device)
+        elif line.startswith("GET /voice/firmware/"):
+            self.reply(FIRMWARE[line.split()[1].rsplit("/", 1)[1]])
         elif line.startswith("GET /voice/news"):
             self.news(device, line.split()[1])
         else:
@@ -70,7 +78,13 @@ class Handler(socketserver.StreamRequestHandler):
             body["activation"] = {"code": "123456", "challenge": "x", "timeout_ms": 30000}
         else:
             body["websocket"] = {"url": "ws://127.0.0.1:%d/voice/v1/" % PORT, "token": "secret"}
-        data = json.dumps(body).encode()
+        if device in ("update", "badsum"):
+            body["firmware"] = {"version": "9", "url": "", "force": 1, "build_id": BUILD, "files": [
+                {"kind": k, "url": "http://127.0.0.1:%d/voice/firmware/t/%s" % (PORT, k), "size": len(v),
+                 "sha256": sha[k] if device == "update" else "0" * 64} for k, v in FIRMWARE.items()]}
+        self.reply(json.dumps(body).encode(), status)
+
+    def reply(self, data, status="200 OK"):
         self.wfile.write(("HTTP/1.1 %s\r\nContent-Length: %d\r\n\r\n" % (status, len(data))).encode() + data)
 
     def recv(self):

@@ -12,6 +12,7 @@
 #include "screens.h"
 #include "setup.h"
 #include "sysinfo.h"
+#include "updater.h"
 #include "voice.h"
 #include "wifi.h"
 #include <stdlib.h>
@@ -37,7 +38,7 @@ int main(void)
     if (!getenv("VELA_DEMO")) reminder_load();        /* demo có lời nhắc mẫu, không đụng tới lời nhắc thật */
     music_init();
     demo_init(getenv("VELA_DEMO"));
-    if (!getenv("VELA_DEMO")) news_start();
+    if (!getenv("VELA_DEMO")) { news_start(); updater_init(); }
     hal_debug_init();
 
     const char *open = getenv("VELA_OPEN");           /* mở thẳng một màn để thử, tên ở device_panel.c */

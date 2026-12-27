@@ -181,7 +181,7 @@ Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", [kh�
 | Màn hình | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng lúc nghỉ |
 | Cử chỉ 2 ngón | ứng dụng mở khi vuốt 2 ngón theo từng hướng |
 | Nơi ở và giờ | nơi dùng cho thời tiết, im lặng mỗi đêm, giờ, múi giờ |
-| Thiết bị | phiên bản, khởi động lại, xóa mọi cài đặt |
+| Thiết bị | phiên bản, cập nhật, khởi động lại, xóa mọi cài đặt |
 
 "Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức và các mức đã chỉnh.
 

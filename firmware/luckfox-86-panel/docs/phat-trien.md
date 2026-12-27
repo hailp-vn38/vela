@@ -151,7 +151,7 @@ Quy tắc:
 Ứng dụng dùng DRM nên `/dev/fb0` không phải ảnh đang hiện. Gửi `SIGUSR1` để ứng dụng tự ghi ảnh:
 
 ```bash
-adb shell 'kill -USR1 $(pidof t_s); sleep 1' && adb pull /tmp/screen.raw . && tools/raw2png.py screen.raw screen.png
+adb shell 'kill -USR1 $(pidof vela-panel); sleep 1' && adb pull /tmp/screen.raw . && tools/raw2png.py screen.raw screen.png
 ```
 
 Chạm giả tại (360, 600) bằng cách ghi sự kiện vào driver cảm ứng:
@@ -179,3 +179,13 @@ Mỗi khung phải xong trong 20,5 ms, nên để dưới 18 ms cho an toàn. T�
 - Chỉ vẽ lại vùng thay đổi. Tránh hiệu ứng trượt hoặc mờ dần cả màn qua LVGL.
 - Cần chuyển động toàn màn thì chụp sẵn thành ảnh rồi để driver DRM ghép. Repo tham khảo có mẫu ở `ui/docs/PLAYBOOK.md`, mục 7.1.
 - Opus chạy chung một nhân với giao diện: đo CPU trên bo trước khi tăng `OPUS_SET_COMPLEXITY`.
+
+## Phát hành bản cập nhật
+
+Dùng cho panel đã cài bằng `scripts/install.sh` ít nhất một lần từ khi có tính năng này. Tăng `FIRMWARE_VERSION` trong `src/voice/device.h` để dễ nhận ra bản; quên cũng vẫn cập nhật được, vì server so theo nội dung file.
+
+```bash
+scripts/build-board.sh && scripts/build-music.sh && scripts/package.sh
+```
+
+Mở **Thiết bị → Firmware** trên web quản trị, thả cả ba file trong `build-board/package/`, rồi chọn thiết bị để cài. Cách panel tải, chạy thử và quay về bản cũ: [kien-truc.md](kien-truc.md#cập-nhật).
