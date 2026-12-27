@@ -36,7 +36,7 @@ Mã thoát 139 là SIGSEGV, 134 là SIGABRT. Muốn xem log trực tiếp thì [
 | Chạm không ăn | `ls /dev/input/event0`. Không có thì xem `/etc/init.d/S25goodix` và `lsmod \| grep goodix`. Có thì xem dữ liệu thô: `hexdump -C /dev/input/event0` |
 | Chụp `/dev/fb0` ra ảnh cũ hoặc đen | Ứng dụng dùng DRM, chụp bằng [SIGUSR1](phat-trien.md#chụp-màn-hình-và-giả-lập-chạm-trên-bo) |
 | Chữ có dấu thành ô trống | Đang dùng `lv_font_montserrat_*` (chỉ có ASCII và ký hiệu). Dùng `FONT_*` |
-| Ô nhập không thấy con trỏ, đổi màu viền không ăn | Theme đặt style cho trạng thái `FOCUSED`. Đặt style với `LV_STATE_FOCUSED`, xem `setup_input()` |
+| Ô nhập không thấy con trỏ, đổi màu viền không ăn | Theme đặt style cho trạng thái `FOCUSED`. Đặt style với `LV_STATE_FOCUSED`, xem `stage_input()` |
 | Sự kiện vuốt không tới | Bỏ cờ `LV_OBJ_FLAG_GESTURE_BUBBLE` trên đúng object cần nhận |
 | CPU cao dù màn đứng yên | Vòng lặp chính phải nghỉ ít nhất 2 ms mỗi lượt |
 

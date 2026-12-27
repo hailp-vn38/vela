@@ -1,6 +1,7 @@
 #include "device.h"
 #include "protocol.h"
 #include "tcp.h"
+#include "utf8.h"
 #include <stdio.h>
 #include <string.h>
 

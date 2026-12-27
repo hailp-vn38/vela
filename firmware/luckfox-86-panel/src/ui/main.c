@@ -5,8 +5,8 @@
 #include "forecast.h"
 #include "gestures.h"
 #include "hal.h"
+#include "music_data.h"
 #include "news_parts.h"
-#include "home_data.h"
 #include "quiet.h"
 #include "reminder.h"
 #include "screens.h"
@@ -39,11 +39,11 @@ int main(void)
     music_init();
     demo_init(getenv("VELA_DEMO"));
     if (!getenv("VELA_DEMO")) { news_start(); updater_init(); }
-    hal_debug_init();
+    hal_debug_init(demo_key);
 
     const char *open = getenv("VELA_OPEN");           /* mở thẳng một màn để thử, tên ở device_panel.c */
     if (open) panel_open(open);
-    else if (setup_needed()) screen_open(&screen_hello);
+    else if (!getenv("VELA_DEMO") && setup_needed()) screen_open(&screen_hello);
 
     for (;;) {
         uint32_t ms = lv_timer_handler();

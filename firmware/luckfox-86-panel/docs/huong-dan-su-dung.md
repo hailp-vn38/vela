@@ -183,7 +183,7 @@ Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", [kh�
 | Nơi ở và giờ | nơi dùng cho thời tiết, im lặng mỗi đêm, giờ, múi giờ |
 | Thiết bị | phiên bản, cập nhật, khởi động lại, xóa mọi cài đặt |
 
-"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức và các mức đã chỉnh.
+"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức, các mức đã chỉnh và ảnh bìa nhạc đã tải.
 
 ## Khi có trục trặc
 

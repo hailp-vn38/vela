@@ -156,10 +156,10 @@ sequenceDiagram
 | File | Việc |
 | --- | --- |
 | `src/voice/mcp.c`, `mcp.h` | đọc `initialize`, `tools/list`, `tools/call`; dựng phản hồi; hộp thư |
-| `src/ui/device_tools.c`, `.h` | bảng tool (tên, mô tả, schema, hàm), kiểm tham số, thực thi. Không gọi LVGL nên test được |
-| `src/ui/device_panel.c` | lấy lệnh từ hộp thư, phần việc cần LVGL, hoãn nghỉ màn |
+| `src/ui/talk/device_tools.c`, `.h` | bảng tool (tên, mô tả, schema, hàm), kiểm tham số, thực thi. Không gọi LVGL nên test được |
+| `src/ui/talk/device_panel.c` | lấy lệnh từ hộp thư, phần việc cần LVGL, hoãn nghỉ màn |
 | `src/voice/session.c`, `voice.h` | chuyển message và gửi kết quả |
-| `src/audio/chime.c`, `src/ui/alert.c` | chuông |
+| `src/audio/chime.c`, `src/ui/clock/alert.c` | chuông |
 | `tests/test_mcp.c`, `test_device_tools.c`, `test_session.c`, `mock_server.py` | test |
 
 Thêm tool: viết một hàm và một dòng trong bảng `TOOL` của `device_tools.c`, rồi thêm ca vào `test_device_tools.c`.

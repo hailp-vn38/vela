@@ -1,5 +1,6 @@
 #include "model.h"
 #include "log.h"
+#include "utf8.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <string.h>

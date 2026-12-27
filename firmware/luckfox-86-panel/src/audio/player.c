@@ -2,11 +2,11 @@
 #include "cJSON.h"
 #include "log.h"
 #include "song_lyrics.h"
-#include "mic.h"
 #include "music_catalog.h"
 #include "pcm.h"
-#include "protocol.h"
 #include "speaker.h"
+#include "storage.h"
+#include "utf8.h"
 #include <fcntl.h>
 #include <poll.h>
 #include <pthread.h>
@@ -85,10 +85,8 @@ static bool spawn_l(void)
 {
     int in[2], err[2];
     const char *bin = getenv("VELA_MUSIC_PLAYER");
-    char cache[256] = "/data/music";
-#ifndef APP_BOARD
-    snprintf(cache, sizeof(cache), "%s/.vela_music", getenv("HOME") ? getenv("HOME") : ".");
-#endif
+    char cache[512];
+    store_dir("music", cache, sizeof(cache));
     if (!bin) bin = MUSIC_PLAYER_BIN;
     if (pcm[0] < 0 || access(bin, X_OK) || pipe(in)) return false;
     if (pipe(err)) { close(in[0]); close(in[1]); return false; }
@@ -387,8 +385,7 @@ static void *pcm_thread(void *arg)
         pthread_mutex_lock(&mu);
         while (!playing_l() || holds) pthread_cond_wait(&cv, &mu);
         pthread_mutex_unlock(&mu);
-        mic_wait_closed();                    /* loa và micro không cùng tần số thì không mở cùng lúc được */
-        while (!speaker_idle()) usleep(20000);
+        speaker_wait_free();                  /* chưa nhận loa (sounding) trong lúc chờ: player_hold() của phiên thoại không được kẹt theo */
         pthread_mutex_lock(&mu);
         place_l(ms_l());
         sounding = playing_l() && !holds;

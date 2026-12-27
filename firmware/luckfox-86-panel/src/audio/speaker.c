@@ -7,6 +7,7 @@
 #include <stdatomic.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 #define RING 64                               /* ~3,8 giây */
 #define PREBUFFER 3                           /* gom 180 ms trước khi phát để chịu được mạng rung */
@@ -150,6 +151,12 @@ bool speaker_idle(void)
     bool idle = !playing && !count;
     pthread_mutex_unlock(&mu);
     return idle;
+}
+
+void speaker_wait_free(void)
+{
+    mic_wait_closed();
+    while (!speaker_idle()) usleep(20000);
 }
 
 int speaker_level(void) { return level; }

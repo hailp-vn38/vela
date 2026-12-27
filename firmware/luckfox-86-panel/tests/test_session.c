@@ -245,14 +245,21 @@ int main(void)
 
     setenv("VELA_DEVICE_ID", "mute", 1);
     int before = chimes, played = samples_out;
-    voice_speak("Chào \"An\"!");
+    check(voice_speak("Chào \"An\"!"), "rảnh thì nhận lời đọc");
     reach(VOICE_SPEAKING, "đọc lời panel gửi");
     reach(VOICE_LISTENING, "đọc xong thì nghe tiếp");
+    check(!voice_speak("lời cũ"), "đang có phiên thì không nhận lời đọc");
+    usleep(50000);
+    check(voice_get(NULL, 0) == VOICE_LISTENING, "từ chối lời đọc thì phiên vẫn chạy");
     n = voice_lines(lines);
     check(n && !lines[n - 1].from_user && !strcmp(lines[n - 1].text, "Chào \"An\"!"), "phụ đề là lời panel gửi");
     check(samples_out - played == 30 * SPK_FRAME / 3, "loa phát đủ lời");
     reach(VOICE_IDLE, "không ai nói thì tự kết thúc sớm");
     check(chimes == before, "đọc bản tin thì không kêu ting");
+    voice_tap();
+    reach(VOICE_LISTENING, "gọi lại thì nghe ngay, không đọc lời đã bị từ chối");
+    voice_tap();
+    reach(VOICE_IDLE, "kết thúc phiên gọi lại");
     setenv("VELA_DEVICE_ID", "noread", 1);         /* không đọc được thì im: expect_notice bên dưới kiểm không có lỗi nào chen vào */
     voice_speak("x");
     reach(VOICE_THINKING, "chờ server đọc");

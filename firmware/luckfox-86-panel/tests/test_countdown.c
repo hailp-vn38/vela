@@ -5,7 +5,7 @@
 static int fails;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); fails++; } } while (0)
 
-static void pass(int s) { for (int i = 0; i < COUNTDOWNS; i++) countdown[i].end -= s * 1000; }   /* giả như đã trôi s giây */
+static void pass(int s) { for (int i = 0; i < COUNTDOWNS; i++) countdown_pass(i, s); }   /* giả như đã trôi s giây */
 
 int main(void)
 {
@@ -39,7 +39,7 @@ int main(void)
     CHECK(countdown_left(0) == 0);
     countdown_hold(0);
     CHECK(countdown_left(0) == 0 && !countdown[0].held);
-    countdown[0].on = false;
+    countdown_cancel(0);
     CHECK(countdown_start(60, "Lại") == 0);   /* dùng lại chỗ trống */
     printf(fails ? "countdown: %d lỗi\n" : "countdown: ok\n", fails);
     return fails != 0;

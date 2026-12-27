@@ -37,5 +37,5 @@ void hal_fingers(fingers_t *f)
     while (touch_fd >= 0 && read(touch_fd, &e, sizeof(e)) == (ssize_t)sizeof(e)) fingers_feed(f, e.type, e.code, e.value);
 }
 
-void hal_debug_init(void) {}
+void hal_debug_init(void (*on_key)(char key)) { (void)on_key; }
 #endif

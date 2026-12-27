@@ -127,21 +127,21 @@ Giá trị là các từ cách nhau bằng dấu phẩy: thời tiết `mua`, `m
 
 Phím chữ trên sim: `R` đến giờ nhắc, `D` lời nhắc dài, `T` hết giờ hẹn sau 3 giây, `L` lỗi kế tiếp.
 
-Kịch bản nằm ở `src/ui/demo.c`. Không đặt `VELA_DEMO` thì không phần nào của nó chạy.
+Kịch bản nằm ở `src/ui/demo/demo.c`, nhạc mẫu ở `demo_music.c`. Không đặt `VELA_DEMO` thì không phần nào của nó chạy.
 
 ## Thêm một màn
 
-1. Tạo `src/ui/<ten>.c`, cuối file khai báo `const screen_t screen_<ten> = { .create = create, .destroy = destroy };`. Thêm `.ring` nếu muốn màu vòng riêng lúc [chuyển màn](giao-dien.md#chuyển-màn).
-2. Thêm tên vào dòng `extern` trong `src/ui/screens.h`.
+1. Tạo `src/ui/<tính năng>/<ten>.c`, cuối file khai báo `const screen_t screen_<ten> = { .create = create, .destroy = destroy };`. Thêm `.ring` nếu muốn màu vòng riêng lúc [chuyển màn](giao-dien.md#chuyển-màn).
+2. Thêm tên vào dòng `extern` trong `src/ui/shell/screens.h`.
 3. Thêm một dòng vào bảng `SCREEN` của `device_panel.c` để mở được bằng `VELA_OPEN`. Muốn trợ lý mở được thì thêm cả vào bảng `SCREEN` của `device_tools.c`.
-4. Mở bằng `screen_open(&screen_<ten>)`. CMake gom file theo mẫu, nên chạy lại script build là đủ.
+4. Mở bằng `screen_open(&screen_<ten>)`. CMake gom file theo mẫu, nên chạy lại script build là đủ. Thêm thư mục con mới thì khai báo trong `UI_DIRS` của `CMakeLists.txt`.
 
 Quy tắc:
 
 - Màn tự vẽ cả phần đầu, nút góc dùng `header_btn`.
 - `lv_timer` tự tạo thì xóa trong `destroy()`. Object do khung tự xóa.
 - Chỉ luồng chính gọi `lv_*`. Việc chậm (mạng, đọc thiết bị) đặt ở luồng khác.
-- Dùng `lbl`, `text_at`, `box` trong `widgets.h`; màn có nền cảnh và nút lớn thì dùng các hàm trong `setup.h`.
+- Dùng `lbl`, `text_at`, `box` trong `widgets.h`; màn có nền cảnh và nút lớn thì dùng các hàm trong `stage.h`.
 - Chữ nhỏ nhất 20 px (`FONT_SMALL`). Chữ tràn thì rút gọn câu, không thu nhỏ font.
 
 `music.c` là ví dụ ngắn. Font icon đã cắt gọn: chỉ dùng được các tên có trong `src/platform/icons_table.c`.
@@ -182,7 +182,7 @@ Mỗi khung phải xong trong 20,5 ms, nên để dưới 18 ms cho an toàn. T�
 
 ## Phát hành bản cập nhật
 
-Dùng cho panel đã cài bằng `scripts/install.sh` ít nhất một lần từ khi có tính năng này. Tăng `FIRMWARE_VERSION` trong `src/voice/device.h` để dễ nhận ra bản; quên cũng vẫn cập nhật được, vì server so theo nội dung file.
+Dùng cho panel đã cài bằng `scripts/install.sh` ít nhất một lần từ khi có tính năng này. Tăng `FIRMWARE_VERSION` trong `src/net/device.h` để dễ nhận ra bản; quên cũng vẫn cập nhật được, vì server so theo nội dung file.
 
 ```bash
 scripts/build-board.sh && scripts/build-music.sh && scripts/package.sh

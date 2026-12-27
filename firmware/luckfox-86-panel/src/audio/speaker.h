@@ -9,6 +9,7 @@ void speaker_push(const uint8_t *pkt, int len); /* hàng đợi đầy thì ch�
 void speaker_end(void);                       /* đã nhận đủ gói của lượt */
 void speaker_abort(void);                     /* bỏ lượt đang phát ngay */
 bool speaker_idle(void);                      /* không còn gì để phát */
+void speaker_wait_free(void);                 /* trước khi mở loa cho tiếng khác: chờ micro đóng hẳn và giọng máy đọc xong */
 
 int  speaker_level(void);                     /* độ to 0..100 của tiếng đang phát */
 int  speaker_volume(void);                    /* 0..100 */

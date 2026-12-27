@@ -9,7 +9,7 @@ OUT=build-board/package
 rm -rf $OUT
 mkdir $OUT
 cp build-board/vela-panel build-board/music-player $OUT/
-VERSION=$(sed -n 's/^#define FIRMWARE_VERSION "\(.*\)"/\1/p' src/voice/device.h)
+VERSION=$(sed -n 's/^#define FIRMWARE_VERSION "\(.*\)"/\1/p' src/net/device.h)
 if command -v sha256sum >/dev/null; then sum() { sha256sum "$1" | cut -d' ' -f1; }; else sum() { shasum -a 256 "$1" | cut -d' ' -f1; }; fi
 artifact() { printf '{"kind": "%s", "file": "%s", "size": %d, "sha256": "%s"}' "$1" "$2" "$(wc -c < $OUT/$2)" "$(sum $OUT/$2)"; }
 cat > $OUT/manifest.json <<EOF

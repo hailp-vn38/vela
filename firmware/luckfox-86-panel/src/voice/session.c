@@ -2,6 +2,7 @@
  * Bo không có AEC nên micro chỉ gửi khi loa đã phát hết; ngắt lời bằng cách chạm. */
 #include "chime.h"
 #include "device.h"
+#include "driver.h"
 #include "http.h"
 #include "log.h"
 #include "mcp.h"
@@ -11,6 +12,7 @@
 #include "speaker.h"
 #include "storage.h"
 #include "update.h"
+#include "utf8.h"
 #include "wake_word.h"
 #include "ws.h"
 #include <fcntl.h>
@@ -57,24 +59,28 @@ static speech_t waiting, asked;   /* asked: của phiên đang chạy, chỉ lu�
 
 static void wake_up(void) { (void)!write(wake[1], "", 1); }
 static void drain_wake(void) { char b[64]; while (read(wake[0], b, sizeof(b)) > 0) {} }
-int voice_level(void) { return model_current() == VOICE_SPEAKING ? speaker_level() : mic_level(); }
+static int get_level(void) { return model_current() == VOICE_SPEAKING ? speaker_level() : mic_level(); }
 
-void voice_tap(void) { tapped = true; wake_up(); }
+static void tap(void) { tapped = true; wake_up(); }
 
-void voice_speak(const char *text)
+static bool busy(void) { return model_current() != VOICE_IDLE || voice_reading() >= 0; }
+
+static bool speak(const char *text)
 {
+    if (busy()) return false;
     pthread_mutex_lock(&speak_mu);
     waiting.n = 1;
     waiting.read = false;
     waiting.text[0][0] = 0;
     utf8_append(waiting.text[0], SPEAK_MAX, text);
     pthread_mutex_unlock(&speak_mu);
-    voice_tap();
+    tap();
+    return true;
 }
 
-bool voice_read(char (*text)[SPEAK_MAX], int n)
+static bool read_aloud(char (*text)[SPEAK_MAX], int n)
 {
-    if (n < 1 || n > READ_MAX || model_current() != VOICE_IDLE || voice_reading() >= 0) return false;
+    if (n < 1 || n > READ_MAX || busy()) return false;
     pthread_mutex_lock(&speak_mu);
     waiting.n = n;
     waiting.read = true;
@@ -82,12 +88,12 @@ bool voice_read(char (*text)[SPEAK_MAX], int n)
     pthread_mutex_unlock(&speak_mu);
     read_stop = false;
     model_read(0);
-    voice_tap();
+    tap();
     return true;
 }
 
-void voice_read_skip(void) { if (voice_reading() >= 0) voice_tap(); }
-void voice_read_stop(void) { if (voice_reading() >= 0) { read_stop = true; voice_tap(); } }
+static void read_skip(void) { if (voice_reading() >= 0) tap(); }
+static void stop_reading(void) { if (voice_reading() >= 0) { read_stop = true; tap(); } }
 
 static void take_speak(void)
 {
@@ -99,6 +105,9 @@ static void take_speak(void)
 }
 
 bool voice_wake_enabled(void) { return wake_on; }
+static bool tap_only(void) { return !wake_on || player_busy(); }
+const voice_driver_t session_driver = { .tap = tap, .speak = speak, .read = read_aloud, .read_skip = read_skip, .read_stop = stop_reading, .level = get_level, .tap_only = tap_only };
+
 void voice_check(bool on) { model_link(on ? LINK_CHECKING : LINK_NONE, ""); checking = on; wake_up(); }
 void voice_set_wake(bool on) { wake_on = on; store_set_int("wake_word", on); wake_up(); }
 

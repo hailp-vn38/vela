@@ -10,22 +10,36 @@
 
 int main(void)
 {
-    char s[64], tmp[512];
-    snprintf(tmp, sizeof(tmp), "%s/.vela_t.tmp", getenv("HOME"));
-    CHECK(store_get_int("t", 7) == 7);
-    CHECK(store_set_int("t", -42) && store_get_int("t", 7) == -42);
-    CHECK(store_set_str("t", "192.168.1.10:8000"));
-    store_get_str("t", s, sizeof(s));
+    char s[512], tmp[600];
+    snprintf(tmp, sizeof(tmp), "%s/.vela_place.tmp", getenv("HOME"));
+    CHECK(store_get_int("place", 7) == 7);
+    CHECK(store_set_int("place", -42) && store_get_int("place", 7) == -42);
+    CHECK(store_set_str("place", "192.168.1.10:8000"));
+    store_get_str("place", s, sizeof(s));
     CHECK(!strcmp(s, "192.168.1.10:8000"));
     CHECK(access(tmp, F_OK));                 /* không để lại file tạm */
 
     CHECK(!mkdir(tmp, 0700));                 /* chặn chỗ ghi file tạm */
-    CHECK(!store_set_str("t", "mới"));
-    store_get_str("t", s, sizeof(s));
+    CHECK(!store_set_str("place", "mới"));
+    store_get_str("place", s, sizeof(s));
     CHECK(!strcmp(s, "192.168.1.10:8000"));
     rmdir(tmp);
-    CHECK(store_remove("t") && store_get_int("t", 7) == 7);
-    CHECK(store_remove("t"));                 /* đã xóa rồi */
+    CHECK(store_remove("place") && store_get_int("place", 7) == 7);
+    CHECK(store_remove("place"));             /* đã xóa rồi */
+
+    CHECK(!store_set_int("khoa_la", 1));      /* chưa khai báo thì store_erase() sẽ sót, nên không cho lưu */
+    CHECK(store_set_int("news_seen", 5) && store_set_int("volume", 9) && store_set_str("voice_client_id", "id"));
+    store_dir("music", s, sizeof(s));
+    snprintf(tmp, sizeof(tmp), "%s/art", s);
+    CHECK(!mkdir(s, 0700) && !mkdir(tmp, 0700));
+    snprintf(tmp, sizeof(tmp), "%s/art/a.raw", s);
+    FILE *f = fopen(tmp, "w");
+    CHECK(f && !fclose(f));
+    CHECK(store_erase() && access(s, F_OK));
+    CHECK(store_get_int("news_seen", 0) == 0 && store_get_int("volume", 60) == 60);
+    store_get_str("voice_client_id", s, sizeof(s));
+    CHECK(!strcmp(s, "id"));                  /* server vẫn nhận ra panel */
+    CHECK(store_erase());                     /* không còn gì để xóa cũng là xong */
     puts("storage: ok");
     return 0;
 }

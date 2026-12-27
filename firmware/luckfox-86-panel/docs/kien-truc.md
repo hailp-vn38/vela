@@ -14,15 +14,33 @@ Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên 
 | Wi-Fi (hai luồng) | `src/platform/wifi.c` | một luồng quét, kết nối và đọc trạng thái mỗi 3 giây (giao diện hỏi bằng `wifi_link()`), một luồng ghi sự kiện của `wpa_supplicant` |
 | Thời tiết | `src/net/weather.c` | lấy dự báo từ Open-Meteo mỗi 30 phút, tìm nơi theo tên |
 
-Giao diện và phần thoại chỉ gặp nhau ở `src/voice/voice.h`:
+## Thư mục
 
+| Thư mục | Nội dung |
+| --- | --- |
+| `src/net/` | TCP, HTTP, WebSocket, thời tiết, tin tức, định danh và địa chỉ server |
+| `src/audio/` | micro, loa, từ đánh thức, trình phát nhạc |
+| `src/voice/` | phiên thoại, sau `voice.h` |
+| `src/platform/` | màn hình, cảm ứng, Wi-Fi, lưu cấu hình, đèn nền |
+| `src/panel/` | lời nhắc, hẹn giờ, âm lịch, lời bản tin sáng, lưới ghim. Không gọi LVGL, chỉ dùng trên luồng chính |
+| `src/ui/shell/` | chuyển màn, màn chờ, cử chỉ, sóng báo lỗi |
+| `src/ui/parts/` | mảnh giao diện dùng chung |
+| `src/ui/home/`, `music/`, `news/`, `weather/`, `clock/`, `settings/` | các màn theo tính năng; `clock/` gồm hẹn giờ, lời nhắc, lịch, chuông và báo thức |
+| `src/ui/talk/` | lớp thoại, trả lời bằng hình, tool của trợ lý |
+| `src/ui/demo/` | [chế độ demo](phat-trien.md#chế-độ-demo) |
+
+`net`, `audio`, `voice`, `panel` và một phần `platform` nằm trong thư viện `core`, build và test được mà không cần LVGL (`-DPLATFORM=test`). `device_tools.c` cũng không gọi LVGL nhưng dùng các hàm của giao diện, nên ở `ui/talk/` và test của nó tự thay các hàm đó.
+
+## Giao diện và phần thoại
+
+Hai bên gặp nhau ở `src/voice/voice.h`:
+
+- Sau `voice.h` là phiên thật (`session.c`), hoặc phiên diễn sẵn của demo, chọn bằng `voice_use()` (`driver.h`). Các màn không cần biết đang dùng bên nào.
 - Giao diện gọi `voice_tap()` khi người dùng chạm nút, `voice_set_wake()` khi bật/tắt từ đánh thức.
 - Phần thoại ghi trạng thái vào `model.c` (có khóa) và tăng `voice_version()`.
 - Lỗi có loại (`voice_fault()`) và số thứ tự; `fault.c` thấy số mới thì hiện sóng báo lỗi. Mất Wi-Fi do giao diện tự nhận ra khi không nối được server.
 - Lớp thoại (`talk.c`, nổi trên mọi màn) so phiên bản mỗi 20 ms, khác thì đọc lại bằng `voice_get()` và `voice_lines()`.
 - Tool của trợ lý (Device MCP): `mcp.c` giữ một chỗ cho lệnh đang chờ, `device_panel.c` lấy lệnh mỗi 20 ms và chạy trên luồng LVGL, trả kết quả bằng `voice_tool_done()`. Luồng phiên không đứng chờ. Danh sách tool: [tool-thiet-bi.md](tool-thiet-bi.md).
-
-Nhờ vậy lõi thoại build và test được mà không cần LVGL (`-DPLATFORM=test`).
 
 ## Một phiên thoại
 
@@ -59,6 +77,7 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 | Hàng đợi | 84 gói (khoảng 5 giây), đầy thì bỏ gói cũ nhất | 64 gói (khoảng 3,8 giây), đầy thì chặn luồng phiên |
 
 - `pcm_board.c` chạy `arecord` và `aplay` làm tiến trình con, vì binary tĩnh không nạp được plugin ALSA của hệ thống. `pcm_sim.c` dùng SDL. Cả hai cùng cài đặt `pcm.h`.
+- Ai được dùng loa: phiên thoại và chuông xin bằng `player_hold()`, nhạc im tới khi hết người giữ. Nhạc chờ `speaker_wait_free()` rồi mới mở loa. Micro chờ từ đánh thức chỉ mở khi `player_busy()` là sai và `speaker_idle()` là đúng.
 - "Loa đã phát hết" nghĩa là đóng stdin của `aplay` rồi chờ nó thoát. Micro chỉ mở lại sau mốc này để không thu tiếng của chính panel.
 - Loa chỉ mở sau khi `arecord` đã đóng (`mic_wait_closed()`), do phần cứng dùng chung xung nhịp. Xem [phan-cung.md](phan-cung.md#alsa).
 - `aplay` hoặc `arecord` không phản hồi trong 2 giây (`STALL_MS`) thì bị coi là hỏng và bị dừng, để phiên thoại không kẹt theo.
@@ -83,28 +102,29 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 - Phát một bài thì `player.c` hỏi thêm các bài hợp với nó (`radio`) làm hàng đợi; gần hết lại hỏi tiếp.
 - Phát cả một danh sách (`player_play_list()`) thì hàng đợi là danh sách đó, hết mới hỏi `radio`.
 - Đứt mạng giữa bài thì mở lại một lần đúng chỗ đang nghe. YouTube trả 403 thì thử lại một lần sau 1,5 giây, vẫn vậy thì báo lỗi và không nhảy bài.
-- Kho nhạc (`src/audio/music_catalog.c`): lệnh `explore` lấy gợi ý, bảng xếp hạng và nghệ sĩ; `open` lấy các bài của một danh sách, tối đa 50. `src/ui/library.c` đổi chúng thành các kệ cho giao diện.
+- Kho nhạc (`src/audio/music_catalog.c`): lệnh `explore` lấy gợi ý, bảng xếp hạng và nghệ sĩ; `open` lấy các bài của một danh sách, tối đa 50. `src/ui/music/library.c` đổi chúng thành các kệ cho giao diện.
 - Ảnh do `music-player` tải, giải mã và ghi ra tệp điểm ảnh thô trong thư mục cache: `cover.raw` 292×292 cho đĩa, `art/*.raw` 320×320 cho kệ. Panel không giải mã JPEG.
-- Lời bài hát (`src/audio/song_lyrics.c`): mỗi khi một bài bắt đầu, `player.c` gửi lệnh `lyrics`. Có mốc thời gian thì lấy từ LRCLIB (`lrclib.net`, nhận tên bài, ca sĩ và độ dài), không có thì lấy chữ thuần của YouTube Music, rồi tới chữ thuần của LRCLIB. `src/ui/lyrics.c` đưa cho màn lời, dùng:
+- Lời bài hát (`src/audio/song_lyrics.c`): mỗi khi một bài bắt đầu, `player.c` gửi lệnh `lyrics`. Có mốc thời gian thì lấy từ LRCLIB (`lrclib.net`, nhận tên bài, ca sĩ và độ dài), không có thì lấy chữ thuần của YouTube Music, rồi tới chữ thuần của LRCLIB. `src/ui/music/lyrics.c` đưa cho màn lời, dùng:
   - `song_lyrics_get()`: các câu, `n` là 0 khi không có lời hoặc chưa tải xong (`loading`). Đổi bài là lời cũ mất ngay. Câu rỗng là đoạn dạo nhạc.
   - `player_ms()`: vị trí trong bài tới mili giây.
   - `player_seek_ms()`: tua tới đúng đầu một câu.
 - `player_hold()`: phiên thoại và chuông báo giữ loa, nhạc im và loa đóng hẳn. Hết người giữ thì phát tiếp.
 - **Đang phát nhạc thì micro tắt**, vì hai chiều phải cùng tần số và chưa có khử vọng. Nút micro tự hiện ra để chạm. Thiết kế để vẫn nghe được "Alexa": [am-thanh-song-cong.md](am-thanh-song-cong.md).
 - Nhờ mở nhạc trong phiên thoại thì đọc xong câu trả lời là hết phiên, để nhạc có loa. Có nhạc đang chờ mà không ai nói trong 15 giây thì phiên cũng kết thúc.
-- Giao diện chỉ gặp nhạc ở `src/ui/music_data.c` và `src/ui/library.c`.
+- Các màn lấy bài đang phát và gửi lệnh qua `src/ui/music/music_data.h`, lấy các kệ qua `library.h`. Sau `music_data.h` là trình phát thật hoặc nhạc mẫu của demo (`music_use()`).
+- Dùng thẳng `player.h`: `music_search.c`, `device_tools.c` (tìm bài), `alarm.c` (nhạc báo thức có chạy không), `alert.c` (giữ loa cho chuông).
 
 ### Báo thức và bản tin buổi sáng
 
-- `src/ui/alarm.c` lo nhạc, đèn nền và cảnh bình minh; `alert.c` giữ hàng đợi chuông và gọi nó. Nhạc to dần nhờ `speaker_rise()`, không đổi âm lượng đã lưu.
-- `src/ui/briefing.c` soạn lời, không gọi LVGL. `briefing_screen.c` hiện màn và gọi `voice_speak()`.
+- `src/ui/clock/alarm.c` lo nhạc, đèn nền và cảnh bình minh; `alert.c` giữ hàng đợi chuông và gọi nó. Nhạc to dần nhờ `speaker_rise()`, không đổi âm lượng đã lưu.
+- `src/panel/briefing.c` soạn lời, không gọi LVGL. `briefing_screen.c` hiện màn và gọi `voice_speak()`. Đang có phiên thì `voice_speak()` từ chối, nên màn đợi hết phiên rồi mới đọc.
 - `voice_speak()` mở phiên rồi gửi `direct_speech`: server đọc nguyên văn, không qua LLM. Panel khai báo `features.direct_tts`, nên lệnh `/speak` của trang quản trị cũng dùng được khi panel đang có phiên.
 - Giờ dạng `18:00` được đổi thành "18 giờ" trước khi gửi. Lời dài nhất vẫn dưới giới hạn 1024 ký tự của server.
 
 ### Tin tức
 
 - `src/net/news.c`: một luồng nền hỏi `/voice/news` mỗi 10 phút, hỏng thì thử lại sau 30 giây, và tải ảnh cho tối đa ba tin giao diện sắp hiện. Server đã cắt và giải mã ảnh, panel chỉ việc vẽ ([ADR 0176](../../../docs/adr/0176-news-for-devices.md)).
-- `src/ui/news_screen.c` là chồng báo, `news_page.c` là một tin, `news_parts.c` giữ bản chép tin, màu và phần vẽ chung. Đang mở một tin thì bản chép đứng yên, để tin không đổi dưới tay người đọc.
+- `src/ui/news/news_screen.c` là chồng báo, `news_page.c` là một tin, `news_parts.c` giữ bản chép tin, màu và phần vẽ chung. Đang mở một tin thì bản chép đứng yên, để tin không đổi dưới tay người đọc.
 - `voice_read()` đọc nhiều đoạn trong một phiên, mỗi đoạn một `direct_speech` cách nhau ít nhất 1,1 giây vì server chỉ nhận một lời mỗi giây. Đọc xong thì đóng phiên, không nghe tiếp. Màn tin theo `voice_reading()` để lật trang.
 
 ### Không làm phiền
@@ -148,9 +168,13 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/gesture_up`, `_down`, `_left`, `_right` | ứng dụng mở khi vuốt 2 ngón: số thứ tự trong bảng `APP` của `apps.c`, -1 là không | -1 |
 | `/data/pin_cells` | các mục ở màn ghim, dạng `mục:ô` (bảng `PIN` của `pin_grid.c`), `-` là đã bỏ hết | `0:0 1:1 2:2 3:10 5:14` |
 | `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
+| `/data/place` | nơi xem thời tiết | – |
+| `/data/news_seen` | tin mới nhất đã xem | 0 |
 | `/data/reminders` | lời nhắc, một dòng JSON | – |
 | `/data/music/` | phiên ẩn danh của YouTube Music và ảnh bìa, tự tạo | – |
 | `/data/wpa_supplicant.conf` | mạng Wi-Fi đã lưu, **có mật khẩu** | – |
+
+Khóa mới phải khai báo trong bảng `SETTING` của `storage.c`, không thì không lưu được. Nhờ vậy "Xóa mọi cài đặt" (`store_erase()`) không bỏ sót khóa nào; nó chỉ giữ lại `voice_client_id`.
 
 Bản sim ghi vào `~/.vela_<tên>`. Ghi cấu hình qua `store_set_*`: ghi file tạm, `fsync` rồi đổi tên, vì panel có thể bị cắt điện bất kỳ lúc nào.
 
@@ -167,7 +191,7 @@ Device ID gửi lên server là MAC của `wlan0`. Không đọc được MAC th
 
 ## Cập nhật
 
-`src/net/update.c` hỏi server mỗi 15 phút, tải bản mới và kiểm tra SHA-256. `src/ui/updater.c` cài lúc panel rảnh. Thiết kế chung với server: [firmware-update-design.md](../../../docs/firmware-update-design.md).
+`src/net/update.c` hỏi server mỗi 15 phút, tải bản mới và kiểm tra SHA-256. `src/ui/shell/updater.c` cài lúc panel rảnh. Thiết kế chung với server: [firmware-update-design.md](../../../docs/firmware-update-design.md).
 
 | `/usr/lib/vela/` | Nội dung |
 | --- | --- |

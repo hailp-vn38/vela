@@ -273,7 +273,7 @@ static void reminders(void)
     OK("reminder.update", "{\"repeat\":\"none\"}", "lúc 19:15.");
     CHECK(!reminder[0].ringing && !reminder[0].days);
     BAD("reminder.cancel", "{\"next_only\":true}", "một lần");
-    while (reminder_count < REMINDERS) reminder_add(now + 9999, 0, "x");
+    while (reminder_count < REMINDERS) reminder_add(now + 9999, 0, false, "x");
     BAD("reminder.create", "{\"text\":\"x\",\"in_minutes\":5}", "Đã đủ 16");
     OK("reminder.cancel", "{\"all\":true}", "Đã bỏ 16");
     OK("reminder.list", "{}", "\"reminders\":[]");

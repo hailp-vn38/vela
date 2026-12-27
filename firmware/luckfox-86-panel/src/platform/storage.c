@@ -2,10 +2,25 @@
 #include "log.h"
 #include <errno.h>
 #include <fcntl.h>
+#include <ftw.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+/* Mọi thứ store_erase() xóa. DIR_KEY: thư mục của store_dir(). KEEP: định danh của thiết bị, không phải cài đặt */
+static const char *const SETTING[] = { "voice_server", "place", "pins", "pin_cells", "reminders", "volume", "brightness", "wake_word", "chime",
+                                       "idle_seconds", "saver_day", "saver_night", "quiet_until", "quiet_nightly", "news_seen",
+                                       "gesture_up", "gesture_down", "gesture_left", "gesture_right" };
+#define DIR_KEY "music"
+#define KEEP "voice_client_id"
+#define COUNT(a) (sizeof(a) / sizeof(*(a)))
+
+static bool known(const char *key)
+{
+    for (size_t i = 0; i < COUNT(SETTING); i++) if (!strcmp(key, SETTING[i])) return true;
+    return !strcmp(key, KEEP);
+}
 
 static const char *path(const char *key)
 {
@@ -48,6 +63,7 @@ void store_get_str(const char *key, char *out, size_t cap)
 /* Ghi ra file tạm rồi đổi tên: lúc nào cũng có trọn bản cũ hoặc trọn bản mới */
 bool store_set_str(const char *key, const char *val)
 {
+    if (!known(key)) { log_line("lưu %s hỏng: khóa chưa khai báo trong storage.c", key); return false; }
     const char *to = path(key);
     char tmp[520];
     snprintf(tmp, sizeof(tmp), "%s.tmp", to);
@@ -70,4 +86,21 @@ bool store_remove(const char *key)
     if (!unlink(path(key)) || errno == ENOENT) return true;
     log_line("xóa %s hỏng: %s", key, strerror(errno));
     return false;
+}
+
+void store_dir(const char *key, char *out, size_t cap) { snprintf(out, cap, "%s", path(key)); }
+
+static int remove_one(const char *p, const struct stat *st, int type, struct FTW *at)
+{
+    (void)st; (void)type; (void)at;
+    return remove(p) && errno != ENOENT ? -1 : 0;        /* tệp vừa bị bên kia xóa hoặc đổi tên: đi tiếp */
+}
+
+bool store_erase(void)
+{
+    bool ok = true;
+    for (size_t i = 0; i < COUNT(SETTING); i++) ok &= store_remove(SETTING[i]);
+    for (int i = 0; i < 5 && !access(path(DIR_KEY), F_OK); i++) nftw(path(DIR_KEY), remove_one, 8, FTW_DEPTH | FTW_PHYS);      /* music-player đang chạy có thể vừa ghi thêm: quét lại */
+    if (!access(path(DIR_KEY), F_OK)) log_line("chưa xóa hết thư mục %s", DIR_KEY);
+    return ok;
 }

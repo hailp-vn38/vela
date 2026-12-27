@@ -1,4 +1,4 @@
-/* Diễn một phiên thoại không cần server hay micro, cho chế độ demo (ui/demo.c). Chỉ gọi khi phiên thật đang rảnh.
+/* Diễn một phiên thoại không cần server hay micro, cho chế độ demo (ui/demo/demo.c). Chỉ gọi khi phiên thật đang rảnh.
  * Giao diện đọc kết quả qua voice.h như phiên thật: nghe → hỏi → đáp → dừng. */
 #ifndef VOICE_DEMO_H
 #define VOICE_DEMO_H

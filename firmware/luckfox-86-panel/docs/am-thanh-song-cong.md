@@ -10,7 +10,7 @@ Ký hiệu nguồn: **[S]** mã SDK hoặc kernel của Luckfox, **[T]** đã th
 2. Nói "Alexa" ngắt được câu trả lời đang đọc, không cần chạm.
 3. Về sau: nói chen thẳng vào câu trả lời, không cần từ đánh thức.
 
-Không thuộc thiết kế này: nguồn nhạc và cách tải nhạc (hiện chỉ có dữ liệu giả `demo_music`), khử ồn bằng NPU, thay model từ đánh thức.
+Không thuộc thiết kế này: nguồn nhạc và cách tải nhạc, khử ồn bằng NPU, thay model từ đánh thức.
 
 ## Quyết định
 

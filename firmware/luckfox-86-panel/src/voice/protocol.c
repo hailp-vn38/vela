@@ -1,5 +1,6 @@
 #include "protocol.h"
 #include "cJSON.h"
+#include "utf8.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -97,15 +98,4 @@ bool enroll_code(const char *stt, char *code, size_t cap)
     if (n < 4 || n >= cap) return false;
     snprintf(code, cap, "%.*s", (int)n, stt);
     return true;
-}
-
-void utf8_append(char *dst, size_t cap, const char *s)
-{
-    size_t have = strlen(dst), n = strlen(s), room = cap - have - 1;
-    if (n > room) {
-        n = room;
-        while (n && ((unsigned char)s[n] & 0xc0) == 0x80) n--;
-    }
-    memcpy(dst + have, s, n);
-    dst[have + n] = 0;
 }

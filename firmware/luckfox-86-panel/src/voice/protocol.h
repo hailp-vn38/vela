@@ -24,7 +24,4 @@ int ota_parse(const char *json, ota_t *o);
 
 /* Server có thể gửi mã đăng ký bằng dòng stt "Mã kết nối: 123456. …". Đúng dạng đó thì chép mã ra code */
 bool enroll_code(const char *stt, char *code, size_t cap);
-
-/* Nối s vào dst (cap byte), cắt đúng ranh giới ký tự UTF-8 khi hết chỗ */
-void utf8_append(char *dst, size_t cap, const char *s);
 #endif

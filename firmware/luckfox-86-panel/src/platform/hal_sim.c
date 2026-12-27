@@ -5,7 +5,6 @@
  * Giữ Shift rồi kéo chuột: hai ngón cách nhau 160 px.
  * VELA_TAP=1: tự chạm nút micro lúc khởi động. */
 #include "hal.h"
-#include "demo.h"
 #include "lvgl.h"
 #include "voice.h"
 #include <SDL2/SDL.h>
@@ -53,22 +52,25 @@ static void shot(lv_timer_t *t)
     exit(0);
 }
 
+static void (*key_cb)(char);
+
 static void keys(lv_timer_t *t)
 {
     (void)t;
     static int held;
     const Uint8 *down = SDL_GetKeyboardState(NULL);
     int now = 0;
-    for (int i = 0; i < 9; i++) if (down[SDL_SCANCODE_1 + i]) now = i + 1;
+    for (int i = 0; i < 9; i++) if (down[SDL_SCANCODE_1 + i]) now = '1' + i;
     static const struct { SDL_Scancode key; char what; } EVENT[] = {
         { SDL_SCANCODE_R, 'r' }, { SDL_SCANCODE_D, 'd' }, { SDL_SCANCODE_T, 't' }, { SDL_SCANCODE_L, 'l' } };
     for (int i = 0; i < 4; i++) if (down[EVENT[i].key]) now = EVENT[i].what;
-    if (now && now != held) { if (now < 10) demo_play(now); else demo_event((char)now); }
+    if (now && now != held) key_cb((char)now);
     held = now;
 }
 
-void hal_debug_init(void)
+void hal_debug_init(void (*on_key)(char key))
 {
+    key_cb = on_key;
     lv_timer_create(keys, 30, NULL);
     if (getenv("VELA_TAP")) voice_tap();
     const char *ms = getenv("VELA_SHOT_MS");

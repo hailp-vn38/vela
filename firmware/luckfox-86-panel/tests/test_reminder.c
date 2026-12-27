@@ -42,7 +42,7 @@ static void repeats(void)
     r.days = 1 << 1;                          /* thứ ba: hôm nay còn kịp, hết giờ thì tuần sau */
     CHECK(reminder_after(&r, now) == when(22, 18, 0) && reminder_after(&r, when(22, 18, 0)) == when(29, 18, 0));
 
-    CHECK(reminder_add(when(20, 18, 0), EVERY_DAY, "Uống thuốc") == 0);
+    CHECK(reminder_add(when(20, 18, 0), EVERY_DAY, false, "Uống thuốc") == 0);
     CHECK(!reminder_due(0, when(20, 17, 59)));
     CHECK(reminder_due(0, now) && reminder[0].at == when(21, 18, 0));       /* lỡ hai lần: chỉ reo lần gần nhất */
     CHECK(!reminder_due(0, now) && !reminder_next());                       /* đang reo thì không reo lại */
@@ -51,7 +51,7 @@ static void repeats(void)
 
     /* các hàm dưới đây lấy giờ thật */
     now = time(NULL);
-    int i = reminder_add(now - 60, EVERY_DAY, "Uống thuốc"), id = reminder[i].id;
+    int i = reminder_add(now - 60, EVERY_DAY, false, "Uống thuốc"), id = reminder[i].id;
     reminder_done(id);                        /* chưa reo thì không làm gì */
     CHECK(reminder[0].at == now - 60);
     CHECK(reminder_due(0, now));
@@ -61,7 +61,7 @@ static void repeats(void)
     reminder_postpone(0, 900);
     CHECK(reminder_skip(0) == 0 && reminder[0].at > next + 80000);          /* lùi rồi bỏ: không quay lại giờ của hôm đó */
     forget_all();
-    id = reminder[reminder_add(now, 0, "Mang ô")].id;
+    id = reminder[reminder_add(now, 0, false, "Mang ô")].id;
     CHECK(reminder_due(0, now));
     reminder_snooze(id, 600);
     CHECK(reminder[0].at >= now + 600 && reminder_next() == &reminder[0]);
@@ -77,12 +77,9 @@ static void saving(void)
     char tmp[512], s[256];
     reminder_load();
     CHECK(!reminder_count);
-    reminder_add(when(23, 7, 0), 0, "Nói \"alô\" \\ mẹ");
-    reminder_add(when(22, 18, 0), 9, "Uống thuốc");
+    reminder_add(when(23, 7, 0), 0, false, "Nói \"alô\" \\ mẹ");
+    reminder_add(when(22, 18, 0), 9, true, "Uống thuốc");
     int id = reminder[0].id;
-    reminder_t alarm = reminder[0];
-    alarm.wake = true;
-    reminder_put(0, alarm);
     CHECK(reminder_due(0, when(22, 18, 0)));
     reminder_count = 0;                       /* mất điện khi đang reo */
     reminder_load();
@@ -97,7 +94,7 @@ static void saving(void)
     rmdir(tmp);
     char worst[REMINDER_TEXT] = "";
     memset(worst, '"', sizeof(worst) - 1);
-    while (reminder_count < REMINDERS) reminder_add(when(23, 7, 0), EVERY_DAY, worst);
+    while (reminder_count < REMINDERS) reminder_add(when(23, 7, 0), EVERY_DAY, false, worst);
     CHECK(reminder_saved);
     reminder_count = 0;
     reminder_load();
@@ -106,7 +103,7 @@ static void saving(void)
     forget_all();
     store_get_str("reminders", s, sizeof(s));
     CHECK(!strcmp(s, "[]"));
-    CHECK(reminder[reminder_add(when(23, 7, 0), 0, "x")].id > last);
+    CHECK(reminder[reminder_add(when(23, 7, 0), 0, false, "x")].id > last);
     forget_all();
     store_set_str("reminders", "[{\"id\":1,\"at\":5,\"days\":200,\"clock\":0,\"text\":\"x\"},3");
     reminder_load();
@@ -134,22 +131,22 @@ int main(void)
     CHECK(!strcmp(say(reminder_left, now + 5, now), "sắp đến giờ"));
     CHECK(!strcmp(say(reminder_left, when(23, 7, 0), now), ""));
 
-    CHECK(reminder_add(when(23, 7, 0), 0, "Mang ô") == 0);
-    CHECK(reminder_add(when(22, 18, 0), 0, "Uống thuốc") == 0);
-    CHECK(reminder_add(when(22, 18, 10), 0, "Gọi cho mẹ") == 1);
+    CHECK(reminder_add(when(23, 7, 0), 0, false, "Mang ô") == 0);
+    CHECK(reminder_add(when(22, 18, 0), 0, false, "Uống thuốc") == 0);
+    CHECK(reminder_add(when(22, 18, 10), 0, false, "Gọi cho mẹ") == 1);
     CHECK(!strcmp(reminder_next()->text, "Uống thuốc"));
     CHECK(reminder_postpone(0, 900) == 1);    /* lùi quá cái sau thì đổi chỗ */
     CHECK(!strcmp(reminder_next()->text, "Gọi cho mẹ") && reminder[1].at == when(22, 18, 15));
-    reminder[0].gone = 1;                     /* vừa bỏ: chưa xóa nhưng không còn là cái kế tiếp */
+    reminder_hide(0, 1);                      /* vừa bỏ: chưa xóa nhưng không còn là cái kế tiếp */
     CHECK(reminder_count == 3 && !strcmp(reminder_next()->text, "Uống thuốc"));
     reminder_remove(0);
     CHECK(reminder_count == 2 && !strcmp(reminder[1].text, "Mang ô"));
 
     char big[301] = "";
     for (int i = 0; i < 100; i++) strcat(big, "ố");           /* 3 byte mỗi chữ, 127 không chia hết cho 3 */
-    CHECK(reminder_add(now, 0, big) == 0 && strlen(reminder[0].text) == 126);
-    while (reminder_count < REMINDERS) reminder_add(now, 0, "x");
-    CHECK(reminder_add(now, 0, "x") == -1);
+    CHECK(reminder_add(now, 0, false, big) == 0 && strlen(reminder[0].text) == 126);
+    while (reminder_count < REMINDERS) reminder_add(now, 0, false, "x");
+    CHECK(reminder_add(now, 0, false, "x") == -1);
     forget_all();
     repeats();
     saving();

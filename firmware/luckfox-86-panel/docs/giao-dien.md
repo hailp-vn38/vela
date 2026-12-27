@@ -284,7 +284,7 @@ Phần kỹ thuật phải thử trên bo trước khi nối loa thật:
 
 ### Tin tức
 
-Đã có trong firmware, trong `src/ui/news_screen.c` và `news_page.c`. Mẫu bấm thử: [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html). Ảnh dưới đây chụp từ mẫu. Tin, tên báo và hình trong ảnh là mẫu tự đặt; bản thật dùng ảnh của bài báo.
+Đã có trong firmware, trong `src/ui/news/news_screen.c` và `news_page.c`. Mẫu bấm thử: [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html). Ảnh dưới đây chụp từ mẫu. Tin, tên báo và hình trong ảnh là mẫu tự đặt; bản thật dùng ảnh của bài báo.
 
 | Chồng báo | Một tin | Đang đọc |
 | --- | --- | --- |
@@ -346,7 +346,7 @@ Mẫu bấm thử: [`giao-dien/he-thong.html`](giao-dien/he-thong.html).
 - "Tiếng ting khi nối" chỉ tắt tiếng báo phiên thoại. Chuông hẹn giờ và lời nhắc vẫn kêu.
 - "Im lặng mỗi đêm" ở tầng Nơi ở và giờ, dưới ô chọn nơi; giờ và múi giờ gộp sang bên phải. Ảnh `84` là bản cũ.
 - Nghỉ màn sau 30 giây, 1, 5, 10 phút, hoặc không nghỉ. Nói "tắt màn hình" thì vẫn nghỉ.
-- **Khởi động lại** và **Xóa mọi cài đặt** phải giữ đủ 3 giây, nhả sớm hoặc trượt ra ngoài thì hủy. Xóa thì mất Wi-Fi, server, nơi ở, ghim, lời nhắc và mọi mức đã chỉnh; panel giữ lại định danh nên server vẫn nhận ra. Không quên được Wi-Fi thì dừng, chưa xóa gì.
+- **Khởi động lại** và **Xóa mọi cài đặt** phải giữ đủ 3 giây, nhả sớm hoặc trượt ra ngoài thì hủy. Xóa thì mất Wi-Fi, server, nơi ở, ghim, lời nhắc, mọi mức đã chỉnh và cache nhạc; panel giữ lại định danh nên server vẫn nhận ra. Không quên được Wi-Fi thì dừng, chưa xóa gì.
 - Bản sim xóa thật các file `~/.vela_*`, rồi thoát thay cho khởi động lại.
 
 ### Thoại
@@ -517,7 +517,7 @@ Năm nút 100×100, tâm y = 652: xáo trộn x = 84, bài trước 212, phát/d
 - Kéo hoặc chạm thanh tiến độ để tua: vùng chạm cao 56, thả tay mới tua.
 - "Bài trước" sau 3 giây đầu thì nghe lại từ đầu bài.
 - Hết bài thì sang bài kế; đang bật lặp thì phát lại bài đó.
-- Lệnh đi qua `music_command()` trong `music_data.c`: tới trình phát thật, hoặc `demo_music()` ở chế độ demo.
+- Lệnh đi qua `music_command()` trong `music_data.c`: tới trình phát thật, hoặc `demo_music.c` ở chế độ demo.
 
 ### Icon
 
@@ -639,7 +639,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Phố ứng dụng | `apps.c` | xong; Thời tiết, Hẹn giờ và Cài đặt có dữ liệu thật |
 | Màn ghim, chọn ghim | `pins.c`, `pin_pick.c`, vị trí các ô `pin_grid.c`; cột mức `gauge.c` dùng chung với Cài đặt | xong |
 | Cảnh nền, mưa, chọn cảnh | `scene.c`; ảnh nhúng thẳng từ `assets/nen/` | xong |
-| Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `home_data.h` | xong, chưa có nguồn dữ liệu thật |
+| Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `music_data.h`, `reminder.h`, `countdown.h` | xong |
 | Lớp thoại, phụ đề | `talk.c`, `orb.c` | xong |
 | Báo lỗi | `fault.c`; loại lỗi lấy từ `voice_fault()` | xong |
 | Đến giờ nhắc, hết giờ hẹn | `alert.c` | xong; tự hiện khi hẹn giờ hay lời nhắc tới giờ, kêu 7 hồi chuông |
@@ -650,11 +650,11 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Lời nhắc | `reminder.c` (dữ liệu, lặp lại, lưu; tối đa 16), `reminder_screen.c` | xong, lưu và reo ngay trên panel |
 | Lịch | `lunar.c` (âm lịch, can chi, ngày lễ), `calendar_screen.c` | xong |
 | Nhạc, tìm bài | `music.c`, `music_search.c`; nối trình phát ở `music_data.c` | xong |
-| Khám phá, danh sách nhạc | `music_explore.c`, `music_list.c`; thanh đang phát, đĩa và bìa ở `music_parts.c` | xong; dữ liệu thật và mẫu ở `library.c` |
+| Khám phá, danh sách nhạc | `music_explore.c`, `music_list.c`; thanh đang phát, đĩa và bìa ở `music_parts.c` | xong; dữ liệu ở `library.c` |
 | Lời bài hát | `lyrics_screen.c`; lời ở `lyrics.c` | xong |
-| Trả lời bằng hình | `answer.c` | xong, mới được gọi từ demo |
-| Kịch bản demo | `demo.c` | bật bằng `VELA_DEMO` |
-| Xin chào, mã đăng ký, xong | `setup.c`; mảnh dùng chung ở `setup_parts.c` | xong |
+| Trả lời bằng hình | `answer.c` | xong |
+| Kịch bản demo | `demo.c`, `demo_music.c` | bật bằng `VELA_DEMO` |
+| Xin chào, mã đăng ký, xong | `setup.c`; mảnh dùng chung ở `stage.c` | xong |
 | Wi-Fi, địa chỉ server | `wifi_screen.c`, `server_screen.c`, `keyboard.c` | xong |
 | Màn chờ | `screensaver.c` | xong |
 
