@@ -6,6 +6,7 @@
 #include <freertos/task.h>
 #include <esp_timer.h>
 
+#include <atomic>
 #include <string>
 #include <mutex>
 #include <deque>
@@ -160,6 +161,9 @@ private:
     bool pending_listening_start_ = false;  // Waiting for playback to drain before starting listening (auto mode)
     int clock_ticks_ = 0;
     TaskHandle_t activation_task_handle_ = nullptr;
+    int seconds_since_update_check_ = 0;
+    std::atomic<int64_t> clock_utc_offset_ms_{0};  // Outlives ota_, which goes away after activation
+    TaskHandle_t update_check_task_handle_ = nullptr;
 
 
     // Event handlers
@@ -186,6 +190,10 @@ private:
     // Helper methods
     void CheckAssetsVersion();
     void CheckNewVersion();
+    // Asks for a newer firmware from time to time while the device is idle
+    void StartUpdateCheck();
+    void UpdateCheckTask();
+    void InstallUpdate(const std::string& url, const std::string& version);
     void InitializeProtocol();
     void InitializePushChannel();
     void UpdatePushChannel();
