@@ -300,6 +300,7 @@ static void refresh(void)
     else photo_on = photo_frame_run(now, when);
     show(due, due_on);
     show(digits, !disc_on && !due_on && !photo_on);
+    if (photo_buf && lv_obj_has_flag(digits, LV_OBJ_FLAG_HIDDEN)) { drop_photo(); look = NULL; }       /* trả 2 MB; hiện lại thì set_look() dựng ảnh mới */
     show(music, disc_on);
     show(sand, left);
     show(clock_small, left);

@@ -47,4 +47,6 @@ static void create(lv_obj_t *root)
     form_keyboard(page, ta, 0x443a78, 0x372f68, 0x30294f);
 }
 
-const screen_t screen_slogan = { .create = create, .ring = { 0x2b70ab, 0x8fd3ff } };
+static bool busy(void) { return strcmp(lv_textarea_get_text(ta), slogan_get()); }
+
+const screen_t screen_slogan = { .create = create, .ring = { 0x2b70ab, 0x8fd3ff }, .busy = busy };

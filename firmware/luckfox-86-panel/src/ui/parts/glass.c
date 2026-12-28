@@ -86,10 +86,10 @@ static inline int soft(const uint16_t *up, const uint16_t *down, int at, int fx,
     return ((a >> 8) * (256 - fy) + (b >> 8) * fy) >> 8;
 }
 
-void glass_blur(lv_draw_buf_t *to, int y1, int y2, const lv_draw_buf_t *from, int light, int tint)
+bool glass_blur(lv_draw_buf_t *to, int y1, int y2, const lv_draw_buf_t *from, int light, int tint)
 {
     uint16_t *frost = lv_malloc(SMALL * SMALL * 3 * sizeof(uint16_t));
-    if (!frost) return;
+    if (!frost) return false;
     make_frost(frost, from, (float)light / 100, (float)tint / 100);
     for (int y = y1; y < y2; y++) {
         uint8_t *px = lv_draw_buf_goto_xy(to, 0, (uint32_t)y);
@@ -102,6 +102,7 @@ void glass_blur(lv_draw_buf_t *to, int y1, int y2, const lv_draw_buf_t *from, in
         }
     }
     lv_free(frost);
+    return true;
 }
 
 void glass_reset(glass_page_t p)
@@ -127,6 +128,7 @@ void glass_scene(glass_page_t p, lv_obj_t *img, const lv_draw_buf_t *sharp)
     }
     if (!g->pane) g->pane = lv_draw_buf_create(SIDE, p == GLASS_HOME ? HOME_H : SIDE, LV_COLOR_FORMAT_XRGB8888, 0);
     if (!g->frost) g->frost = lv_malloc(SMALL * SMALL * 3 * sizeof(uint16_t));
+    if (!g->pane || !g->frost) { glass_scene(p, img, NULL); return; }        /* hết bộ nhớ: bỏ kính */
     make_frost(g->frost, sharp, 0.72f, 0.35f);
     glass_reset(p);
 }

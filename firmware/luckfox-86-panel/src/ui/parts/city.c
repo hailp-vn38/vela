@@ -97,8 +97,8 @@ void city_frost(int x, int y, int w, int h, int radius)
 {
     lv_draw_buf_t *soft = pic ? lv_draw_buf_create(SIDE, SIDE, LV_COLOR_FORMAT_XRGB8888, 0) : NULL;
     if (!soft) return;
-    glass_blur(soft, y, y + h, pic, 80, 0);
-    for (int i = 0; i < h; i++) {
+    bool done = glass_blur(soft, y, y + h, pic, 80, 0);
+    for (int i = 0; done && i < h; i++) {
         int d = LV_MAX(radius - LV_MIN(i, h - 1 - i), 0), in = radius - (int)lv_sqrt32((uint32_t)(radius * radius - d * d));       /* góc bo ăn vào bao nhiêu */
         memcpy(lv_draw_buf_goto_xy(pic, (uint32_t)(x + in), (uint32_t)(y + i)), lv_draw_buf_goto_xy(soft, (uint32_t)(x + in), (uint32_t)(y + i)), (size_t)(w - 2 * in) * 4);
     }
@@ -132,7 +132,7 @@ void city_water(lv_layer_t *l, int x, int y1, int w, int y2, uint32_t color)
 {
     if (!deep && pic) {
         deep = lv_draw_buf_create(SIDE, SIDE, LV_COLOR_FORMAT_XRGB8888, 0);
-        if (deep) glass_blur(deep, 0, SIDE, pic, 80, 60);
+        if (deep && !glass_blur(deep, 0, SIDE, pic, 80, 60)) { lv_draw_buf_destroy(deep); deep = NULL; }
     }
     lv_area_t old = l->_clip_area, clip = { LV_MAX(old.x1, x), LV_MAX(old.y1, y1), LV_MIN(old.x2, x + w - 1), LV_MIN(old.y2, y2 - 1) };
     if (clip.x1 > clip.x2 || clip.y1 > clip.y2) return;
@@ -163,17 +163,18 @@ void city_pane(lv_layer_t *l, int x, int y, int w, int h, int radius, uint32_t a
     if (w > 0 && h > 0) lv_draw_rect(l, &d, &a);
 }
 
-void city_glass(lv_obj_t *o, uint32_t accent, bool full)
+bool city_glass(lv_obj_t *o, uint32_t accent, bool full)
 {
     lv_opa_t opa;
     lv_color_t c = lv_color_hex(pane_color(accent, full, &opa));
-    if (lv_obj_get_style_outline_width(o, 0) == 2 && lv_color_eq(lv_obj_get_style_bg_color(o, 0), c) && lv_obj_get_style_bg_opa(o, 0) == opa) return;
+    if (lv_obj_get_style_outline_width(o, 0) == 2 && lv_color_eq(lv_obj_get_style_bg_color(o, 0), c) && lv_obj_get_style_bg_opa(o, 0) == opa) return false;
     lv_obj_set_style_bg_color(o, c, 0);
     lv_obj_set_style_bg_opa(o, opa, 0);
     lv_obj_set_style_outline_color(o, lv_color_white(), 0);    /* viền nằm trong ô; dùng border thì con của ô bị đẩy vào 2 px */
     lv_obj_set_style_outline_opa(o, 60, 0);
     lv_obj_set_style_outline_width(o, 2, 0);
     lv_obj_set_style_outline_pad(o, -2, 0);
+    return true;
 }
 
 lv_color_t city_glow(uint32_t accent) { return lv_color_hex(scene_mix(accent, 0xffffff, 22)); }

@@ -298,4 +298,6 @@ static void destroy(void)
     root_obj = NULL;
 }
 
-const screen_t screen_wifi = { .create = create, .destroy = destroy };
+static bool busy(void) { return page != PAGE_LIST; }
+
+const screen_t screen_wifi = { .create = create, .destroy = destroy, .busy = busy };

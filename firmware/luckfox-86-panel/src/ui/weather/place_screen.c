@@ -166,7 +166,9 @@ static void destroy(void)
     page = NULL;
 }
 
-const screen_t screen_place = { .create = create, .destroy = destroy, .ring = { 0x5b9cc7, 0x8fd3ff } };
+static bool busy(void) { return step != TILES; }
+
+const screen_t screen_place = { .create = create, .destroy = destroy, .ring = { 0x5b9cc7, 0x8fd3ff }, .busy = busy };
 
 void place_open(const screen_t *from)
 {

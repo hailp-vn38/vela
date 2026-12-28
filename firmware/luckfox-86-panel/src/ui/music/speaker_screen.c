@@ -273,9 +273,11 @@ static void show_volume(int old)
     lv_snprintf(t, sizeof(t), "%d%%", speakers()->volume);
     set_text(percent, t);
     lv_obj_set_y(percent, y - 24 - (lv_obj_get_style_text_font(percent, 0)->line_height - lv_obj_get_style_text_font(percent, 0)->base_line));
-    lv_obj_set_y(caption, y + 16);
-    lv_area_t a = { 0, LV_MIN(old, y) - 52, 719, LV_MAX(old, y) + 8 };
-    if (theme_get() == THEME_BAY) lv_obj_invalidate_area(page, &a);
+    bool ashore = land_on() && y > 430;       /* nước còn quá nông để chứa chữ: đưa chữ xuống bậc ruộng bên dưới */
+    lv_obj_set_y(caption, ashore ? 478 : y + 16);
+    if (land_on()) lv_obj_set_style_text_color(caption, lv_color_hex(ashore ? land()->ink : land_wet(land())), 0);
+    lv_area_t a = { 0, LV_MIN(old, y) - (city_on() ? 75 : 52), 719, LV_MAX(old, y) + 8 };
+    if (!land_on()) lv_obj_invalidate_area(page, &a);
     else lv_obj_invalidate(page);             /* mặt trời đi theo mặt nước */
 }
 
@@ -318,7 +320,7 @@ static void build_done(void)
     record(468, 258, 188);
     percent = text_at(page, fonts_make(80), MUSIC_INK, 40, 0, "");
     lv_obj_set_style_text_letter_space(percent, -1, 0);
-    caption = lbl(page, FONT_BODY, land_on() ? lv_color_hex(land_wet(land())) : MUSIC_INK, 42, 0, tr("Âm lượng"));
+    caption = lbl(page, FONT_BODY, MUSIC_INK, 42, 0, tr("Âm lượng"));
     show_volume(sea());
     one_line(text_at(page, fonts_make(48), MUSIC_INK, 40, 555, speaker_at(on)->name), 640);
     playing = one_line(text_at(page, fonts_make(26), MUSIC_INK, 42, 594, ""), 640);

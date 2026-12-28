@@ -165,4 +165,6 @@ static void destroy(void)
     root_obj = NULL;
 }
 
-const screen_t screen_server = { .create = create, .destroy = destroy };
+static bool busy(void) { return sailing || strcmp(lv_textarea_get_text(ta), old); }
+
+const screen_t screen_server = { .create = create, .destroy = destroy, .busy = busy };

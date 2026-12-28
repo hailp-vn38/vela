@@ -143,6 +143,7 @@ static void build(void)
     if (land_on()) {
         lv_obj_t *head = box(list, 720, LAND_EDGE / 2, paper);           /* mép tờ đầu nằm trọn trong list */
         lv_obj_set_style_radius(head, 0, 0);
+        lv_obj_remove_flag(head, LV_OBJ_FLAG_CLICKABLE);
         for (int i = y = 0; i < news.count; y += height(i++)) news_edge(list, i ? y : LAND_EDGE / 2, news_paper(news.topic[i].color));
     }
     lv_obj_update_layout(list);

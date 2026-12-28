@@ -101,11 +101,12 @@ static void edge_touch(lv_event_t *e)
     }
 }
 
-/* Đổi cảnh khi trời đổi thì phải dựng lại màn: đợi màn chờ che đã. Màn chính tự đổi */
+/* Đổi cảnh khi trời đổi thì phải dựng lại màn: đợi màn chờ che đã, và không cắt ngang việc đang làm dở. Màn chính tự đổi */
 static void follow_scene(lv_timer_t *t)
 {
     (void)t;
-    if (theme_get() != THEME_BAY && current != &screen_home && screensaver_active() && scene_now() != scene_screen()) screen_reload();
+    if (theme_get() == THEME_BAY || current == &screen_home || !screensaver_active() || scene_now() == scene_screen()) return;
+    if (!current->busy || !current->busy()) screen_reload();
 }
 
 static lv_obj_t *create_edge(lv_obj_t *scr, bool above)

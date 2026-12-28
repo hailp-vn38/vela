@@ -6,7 +6,7 @@
 #include "scene.h"
 
 typedef struct {
-    bool side;                                /* lấy ảnh của màn ứng dụng thay cho màn chính */
+    int side;                                 /* int chứ không bool: city_back() so cả struct nên không được có byte đệm. Khác 0: lấy ảnh của màn ứng dụng thay cho màn chính */
     int clear, from, dim;                     /* clear dòng đầu giữ nét, lấy từ dòng from của ảnh, phủ tối dim %; còn lại làm mờ */
     uint32_t tint;                            /* phủ lên phần mờ, opa % */
     int opa;
@@ -30,6 +30,6 @@ void city_pane(lv_layer_t *l, int x, int y, int w, int h, int radius, uint32_t a
 void city_shade(lv_layer_t *l, int x, int y, int w, int h, uint32_t color, int opa);                   /* mảng màu trong, opa % */
 void city_car(lv_layer_t *l, int x, int y, int pct, uint32_t glow);                 /* xe bay, tâm x, y */
 
-void city_glass(lv_obj_t *o, uint32_t accent, bool full);    /* đổi lại được nhiều lần */
+bool city_glass(lv_obj_t *o, uint32_t accent, bool full);    /* đổi lại được nhiều lần; false: vẫn như cũ */
 lv_color_t city_glow(uint32_t accent);        /* chữ và hình mang màu riêng của ô */
 #endif

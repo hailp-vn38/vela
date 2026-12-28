@@ -78,7 +78,7 @@ static void tile_update(lv_obj_t *o, uint32_t color, const char *value)
         squeeze(v, 210);
     }
     lv_color_t bg = lv_color_hex(color ? color : look.off);
-    if (city_on()) city_glass(o, color ? color : 0xffffff, color);
+    if (city_on()) { if (!city_glass(o, color ? color : 0xffffff, color)) return; }
     else if (lv_color_eq(lv_obj_get_style_bg_color(o, 0), bg)) return;
     else lv_obj_set_style_bg_color(o, bg, 0);
     lv_obj_set_style_text_color(o, lv_color_hex(color ? look.dark : look.ink), 0);

@@ -135,7 +135,9 @@ static void destroy(void)
     page = NULL;
 }
 
-const screen_t screen_music_search = { .create = create, .destroy = destroy, .ring = { 0x8f2730, 0xc23a3f } };
+static bool busy(void) { return step != TYPING || lv_textarea_get_text(ta)[0]; }
+
+const screen_t screen_music_search = { .create = create, .destroy = destroy, .ring = { 0x8f2730, 0xc23a3f }, .busy = busy };
 
 void music_search_show(void)
 {

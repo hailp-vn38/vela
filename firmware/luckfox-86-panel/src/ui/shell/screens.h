@@ -7,6 +7,7 @@ typedef struct {
     void (*create)(lv_obj_t *root);
     void (*destroy)(void);                    /* xóa timer; object do khung tự xóa */
     uint32_t ring[2];                         /* hai vòng màu lúc chuyển màn (bloom.h), ngoài rồi trong; bỏ trống = tím */
+    bool (*busy)(void);                       /* có thứ đang làm dở (chữ đang gõ, đang nối): trời đổi thì chưa dựng lại màn. Bỏ trống = không có */
 } screen_t;
 
 extern const screen_t screen_home, screen_music, screen_wifi, screen_server;
