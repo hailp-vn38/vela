@@ -84,7 +84,7 @@ Viết tiếng Anh như các tool sẵn có. Đây là phần quyết định LL
 | `self.timer.start` | Start a countdown on the panel, up to 3 hours, at most 3 at once. For "in 10 minutes" or "time my eggs". Not for a clock time or a date: use `self.reminder.create`. |
 | `self.timer.update` | Add or remove time (`add_seconds`, may be negative), pause or resume a running timer. Omit `id` when only one timer exists. |
 | `self.timer.cancel` | Cancel a running timer, or all of them. Omit `id` when only one timer exists. To stop one that is already ringing, use `self.alert.dismiss`. |
-| `self.reminder.*`, `self.todo.*` | xem bảng `TOOL` trong `device_tools.c` |
+| `self.reminder.*`, `self.todo.*` | xem bảng cuối `tool_reminder.c`, `tool_todo.c` |
 | `self.alert.dismiss` | Stop the timer or reminder alert that is showing now. For "remind me again in 10 minutes", pass `snooze_minutes`. |
 | `self.wake_word.set_enabled` | Turn listening for the wake word on or off. When it is off, the user has to tap the microphone to talk. |
 | `self.do_not_disturb.set` | Turn do not disturb on or off. While it is on, reminders show silently; alarms and timers still ring. Pass `minutes` only if the user says how long; otherwise it lasts until the end time set on the panel, normally 06:00. |
@@ -129,7 +129,7 @@ Viết tiếng Anh như các tool sẵn có. Đây là phần quyết định LL
 - **`time` đổi mọi lần lặp, `in_minutes` chỉ dời lần tới.** `next_only` bỏ riêng lần tới.
 - **Đang reo vẫn nằm trong `/data/reminders`** tới khi được tắt, nên mất điện giữa chừng thì bật lại reo tiếp. Panel tắt lúc đến giờ thì bật lại cũng reo, kèm "2 giờ trước"; lỡ nhiều lần lặp thì chỉ reo lần gần nhất.
 - **Đang không làm phiền** vào lúc sẽ nhắc thì kết quả nói rõ là không kêu chuông, để người dùng biết mà đặt báo thức hoặc hẹn giờ thay.
-- Panel chưa có giờ đúng hoặc không lưu được thì từ chối đặt.
+- Panel chưa có giờ đúng, không lưu được hoặc ngày sau năm 2037 thì từ chối đặt. Bỏ mà không lưu được thì lời nhắc vẫn còn. Các luật này nằm trong `reminder.c`, dùng chung với trang web.
 
 ## 4. Luồng gọi
 
@@ -161,13 +161,14 @@ sequenceDiagram
 | File | Việc |
 | --- | --- |
 | `src/voice/mcp.c`, `mcp.h` | đọc `initialize`, `tools/list`, `tools/call`; dựng phản hồi; hộp thư |
-| `src/ui/talk/device_tools.c`, `.h` | bảng tool (tên, mô tả, schema, hàm), kiểm tham số, thực thi. Không gọi LVGL nên test được |
+| `src/ui/talk/device_tools.c`, `.h` | danh sách tool, kiểm tham số, chạy và chờ kết quả. Không gọi LVGL nên test được |
+| `src/ui/talk/tool_*.c`, `tool.h` | mỗi tệp một nhóm: việc làm và bảng tool (tên, mô tả, schema, hàm) |
 | `src/ui/talk/device_panel.c` | lấy lệnh từ hộp thư, phần việc cần LVGL, hoãn nghỉ màn |
 | `src/voice/session.c`, `voice.h` | chuyển message và gửi kết quả |
 | `src/audio/chime.c`, `src/ui/clock/alert.c` | chuông |
 | `tests/test_mcp.c`, `test_device_tools.c`, `test_session.c`, `mock_server.py` | test |
 
-Thêm tool: viết một hàm và một dòng trong bảng `TOOL` của `device_tools.c`, rồi thêm ca vào `test_device_tools.c`.
+Thêm tool: viết một hàm và một dòng trong bảng cuối tệp `tool_*.c` của nhóm đó, rồi thêm ca vào `test_device_tools.c`.
 
 Phản hồi MCP phải cấp phát theo độ dài, vì bộ đệm trong `send_text()` chỉ dành cho lệnh ngắn. Danh sách tool dưới 10 KB, dưới trần khung mặc định 64 KB của server, nên không cần phân trang.
 

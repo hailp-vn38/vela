@@ -4,7 +4,9 @@
 #include "forecast.h"
 #include "lang.h"
 #include "land.h"
+#include "paint.h"
 #include "screens.h"
+#include "skin.h"
 #include "stage.h"
 #include "widgets.h"
 #include <math.h>
@@ -78,16 +80,6 @@ static void set_top(void)
 
 /* ---- vẽ cảnh ---- */
 
-static void rect(lv_layer_t *l, int x, int y, int width, int height, int radius, uint32_t color)
-{
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = lv_color_hex(color);
-    d.radius = radius;
-    lv_area_t a = { x, y, x + width - 1, y + height - 1 };
-    lv_draw_rect(l, &d, &a);
-}
-
 static void rain(lv_layer_t *l)
 {
     lv_draw_line_dsc_t d;
@@ -125,7 +117,7 @@ static void slope(lv_layer_t *l, int y, uint32_t color, int opa)       /* dãy �
 static void draw_land(lv_layer_t *l, const land_t *c, int x, int y)
 {
     static const int R[4] = { 430, 300, 185, 46 }, TIER[3] = { 1, 2, 4 };
-    for (int i = 0; i < 4; i++) land_disc(l, x, y, R[i], i < 3 ? c->sky[i + 1] : c->sun);
+    for (int i = 0; i < 4; i++) paint_disc(l, x, y, R[i], i < 3 ? c->sky[i + 1] : c->sun);
     if (w) rain(l);
     land_house(l, 520, (int)hill_at(545) - 44, 45);
     for (int i = 0; i < 3; i++) {
@@ -149,8 +141,8 @@ static void draw_city(lv_layer_t *l, int x, int y)
         d.p2 = (lv_point_precise_t){ i + 12, hill_at((float)i + 12) };
         lv_draw_line(l, &d);
     }
-    land_disc(l, x, y, 15, 0xffffff);
-    land_disc(l, x, y, 11, 0xffc15a);
+    paint_disc(l, x, y, 15, 0xffffff);
+    paint_disc(l, x, y, 11, 0xffc15a);
     if (w) city_pane(l, 16, SEA_Y + 6, 688, 200, 28, 0xffffff, false);
 }
 
@@ -161,12 +153,12 @@ static void draw(lv_event_t *e)
     int x = hour_x(pick), y = (int)top[pick] - 6;
     if (land_on()) { draw_land(l, land_of(look), x, y); return; }
     if (city_on()) { draw_city(l, x, y + 6); return; }
-    for (int i = 0; i < 3; i++) rect(l, x - R[i], y - R[i], 2 * R[i], 2 * R[i], LV_RADIUS_CIRCLE, LOOK[look].sky[i + 1]);
-    if (LOOK[look].stars) for (int i = 0; i < 16; i++) rect(l, (i * 197 + 40) % 700, (i * 83 + 14) % 250, i % 4 ? 4 : 6, i % 4 ? 4 : 6, LV_RADIUS_CIRCLE, 0xaeb9ec);
-    rect(l, x - R[3], y - R[3], 2 * R[3], 2 * R[3], LV_RADIUS_CIRCLE, LOOK[look].sun);
+    for (int i = 0; i < 3; i++) paint_rect(l, x - R[i], y - R[i], 2 * R[i], 2 * R[i], LV_RADIUS_CIRCLE, LOOK[look].sky[i + 1]);
+    if (LOOK[look].stars) for (int i = 0; i < 16; i++) paint_rect(l, (i * 197 + 40) % 700, (i * 83 + 14) % 250, i % 4 ? 4 : 6, i % 4 ? 4 : 6, LV_RADIUS_CIRCLE, 0xaeb9ec);
+    paint_rect(l, x - R[3], y - R[3], 2 * R[3], 2 * R[3], LV_RADIUS_CIRCLE, LOOK[look].sun);
     rain(l);
-    rect(l, 0, HILL_Y + HILL_H, 720, SEA_Y - HILL_Y - HILL_H, 0, LOOK[look].hill);
-    rect(l, 0, SEA_Y, 720, 720 - SEA_Y, 0, LOOK[look].sea);
+    paint_rect(l, 0, HILL_Y + HILL_H, 720, SEA_Y - HILL_Y - HILL_H, 0, LOOK[look].hill);
+    paint_rect(l, 0, SEA_Y, 720, 720 - SEA_Y, 0, LOOK[look].sea);
 }
 
 /* ---- chữ ---- */
@@ -238,7 +230,7 @@ static lv_obj_t *stat(int baseline, const char *name, const char *unit)
 
 static void build_header(const char *place)
 {
-    lv_obj_set_style_text_color(page, city_on() ? lv_color_white() : land_on() ? lv_color_hex(land()->ink) : STAGE_INK, 0);
+    lv_obj_set_style_text_color(page, lv_color_hex(skin_ink(0xfff3e2)), 0);
     header_btn(page, 8, 8, "chevron-left", back);
     lv_obj_t *hit = box(page, 440, 84, lv_color_black());
     lv_obj_set_style_bg_opa(hit, 0, 0);
@@ -309,9 +301,9 @@ static void draw_empty(lv_event_t *e)
     lv_layer_t *l = lv_event_get_layer(e);
     if (land_on()) { draw_land(l, land(), 560, 396); return; }
     if (city_on()) { draw_city(l, 560, (int)hill_at(560)); return; }
-    for (int i = 0; i < 4; i++) rect(l, 560 - R[i], 396 - R[i], 2 * R[i], 2 * R[i], LV_RADIUS_CIRCLE, i < 3 ? LOOK[SCENE_DAY].sky[i + 1] : LOOK[SCENE_DAY].sun);
-    rect(l, 0, HILL_Y + HILL_H, 720, SEA_Y - HILL_Y - HILL_H, 0, LOOK[SCENE_DAY].hill);
-    rect(l, 0, SEA_Y, 720, 720 - SEA_Y, 0, LOOK[SCENE_DAY].sea);
+    for (int i = 0; i < 4; i++) paint_rect(l, 560 - R[i], 396 - R[i], 2 * R[i], 2 * R[i], LV_RADIUS_CIRCLE, i < 3 ? LOOK[SCENE_DAY].sky[i + 1] : LOOK[SCENE_DAY].sun);
+    paint_rect(l, 0, HILL_Y + HILL_H, 720, SEA_Y - HILL_Y - HILL_H, 0, LOOK[SCENE_DAY].hill);
+    paint_rect(l, 0, SEA_Y, 720, 720 - SEA_Y, 0, LOOK[SCENE_DAY].sea);
 }
 
 static void build_empty(const char *place)

@@ -5,6 +5,7 @@
 #include "lang.h"
 #include "land.h"
 #include "lunar.h"
+#include "paint.h"
 #include "scene.h"
 #include "screens.h"
 #include "stage.h"
@@ -59,16 +60,6 @@ static void read_clock(void)
 
 /* ---- vẽ ---- */
 
-static void disc(lv_layer_t *l, int x, int y, int r, uint32_t color)
-{
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = lv_color_hex(color);
-    d.radius = LV_RADIUS_CIRCLE;
-    lv_area_t a = { x - r, y - r, x + r - 1, y + r - 1 };
-    lv_draw_rect(l, &d, &a);
-}
-
 /* Phần sáng của mặt trăng: đầu tháng sáng từ mép phải, sau rằm khuyết dần từ mép phải */
 static void make_moon(int d)
 {
@@ -84,7 +75,7 @@ static void make_moon(int d)
 
 static void draw_moon(lv_layer_t *l, uint32_t dark, uint32_t light)
 {
-    disc(l, MOON_X, MOON_Y, MOON_R, dark);
+    paint_disc(l, MOON_X, MOON_Y, MOON_R, dark);
     lv_draw_image_dsc_t m;
     lv_draw_image_dsc_init(&m);
     m.src = &moon_dsc;
@@ -97,12 +88,12 @@ static void draw_moon(lv_layer_t *l, uint32_t dark, uint32_t light)
 static void draw_field(lv_layer_t *l)
 {
     const land_t *up = land_of(night ? SCENE_DUSK : SCENE_DAY), *down = land_of(SCENE_NIGHT);
-    disc(l, 600, 300, 250, look->sun);
-    disc(l, 600, 300, 120, night ? 0xb04e36 : 0xffe07a);
+    paint_disc(l, 600, 300, 250, look->sun);
+    paint_disc(l, 600, 300, 120, night ? 0xb04e36 : 0xffe07a);
     land_tier(l, up, 408, 0, up->tier[1]);
     land_tier(l, up, 422, 1, up->tier[3]);
     land_tier(l, down, HORIZON, 0, down->sky[1]);
-    for (int i = 0; i < 18; i++) disc(l, 440 + i * 97 % 270, 456 + i * 83 % 220, i % 5 ? 2 : 3, 0x9fc4b4);
+    for (int i = 0; i < 18; i++) paint_disc(l, 440 + i * 97 % 270, 456 + i * 83 % 220, i % 5 ? 2 : 3, 0x9fc4b4);
     draw_moon(l, down->sky[3], down->sun);
     land_tier(l, down, 698, 1, down->tier[2]);
 }
@@ -114,7 +105,7 @@ static void draw_day(lv_layer_t *l)
     static const uint16_t STAR[][3] = { { 330, 468, 3 }, { 402, 490, 2 }, { 452, 458, 2 }, { 488, 520, 3 }, { 470, 690, 2 }, { 676, 462, 2 }, { 702, 540, 3 }, { 690, 668, 2 } };
     lv_area_t old = l->_clip_area;
     l->_clip_area.y2 = LV_MIN(old.y2, HORIZON - 1);
-    if (l->_clip_area.y1 <= l->_clip_area.y2) disc(l, MOON_X, HORIZON, 260, look->sun);
+    if (l->_clip_area.y1 <= l->_clip_area.y2) paint_disc(l, MOON_X, HORIZON, 260, look->sun);
     l->_clip_area = old;
     l->_clip_area.y1 = LV_MAX(old.y1, HORIZON);
     if (l->_clip_area.y1 <= l->_clip_area.y2) {
@@ -123,9 +114,9 @@ static void draw_day(lv_layer_t *l)
         d.bg_color = lv_color_hex(0x0b112b);
         lv_area_t sea = { 0, HORIZON, 719, 719 };
         lv_draw_rect(l, &d, &sea);
-        disc(l, MOON_X, MOON_Y, 300, 0x111a3e);
-        disc(l, MOON_X, MOON_Y, 196, 0x1a2755);
-        for (size_t i = 0; i < sizeof(STAR) / sizeof(STAR[0]); i++) disc(l, STAR[i][0], STAR[i][1], STAR[i][2], 0xaeb9ec);
+        paint_disc(l, MOON_X, MOON_Y, 300, 0x111a3e);
+        paint_disc(l, MOON_X, MOON_Y, 196, 0x1a2755);
+        for (size_t i = 0; i < sizeof(STAR) / sizeof(STAR[0]); i++) paint_disc(l, STAR[i][0], STAR[i][1], STAR[i][2], 0xaeb9ec);
         draw_moon(l, 0x2b3868, FULL);
     }
     l->_clip_area = old;
@@ -137,8 +128,8 @@ static void draw(lv_event_t *e)
     if (!grid) { draw_day(l); return; }
     if (city_on()) return;
     const land_t *c = land_of(SCENE_NIGHT);
-    disc(l, 720, 0, 620, land_on() ? c->sky[1] : 0x111a3e);
-    disc(l, 720, 0, 400, land_on() ? c->sky[2] : 0x1a2755);
+    paint_disc(l, 720, 0, 620, land_on() ? c->sky[1] : 0x111a3e);
+    paint_disc(l, 720, 0, 400, land_on() ? c->sky[2] : 0x1a2755);
 }
 
 /* ---- thao tác ---- */

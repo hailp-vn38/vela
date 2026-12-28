@@ -3,6 +3,7 @@
 #include "http.h"
 #include "lang.h"
 #include "log.h"
+#include "mono.h"
 #include "storage.h"
 #include <math.h>
 #include <pthread.h>
@@ -139,13 +140,6 @@ static bool have_place, have_data, stale, searching;                  /* stale: 
 static double fetched;
 static uint32_t version;
 
-static double uptime(void)                    /* không nhảy khi giờ được chỉnh qua mạng */
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
-}
-
 static int fetch(const char *host, const char *path, char *out)
 {
     int port = 80;
@@ -173,7 +167,7 @@ static void get_weather(char *reply)
     pthread_mutex_lock(&lock);
     if (!stale) {                             /* nơi đổi trong lúc đang lấy: bỏ kết quả này */
         state = ok ? WX_READY : WX_FAILED;
-        if (ok) { data = next; have_data = true; fetched = uptime(); }
+        if (ok) { data = next; have_data = true; fetched = mono_s(); }
         version++;
     }
     pthread_mutex_unlock(&lock);
@@ -206,10 +200,10 @@ static void *worker(void *unused)
     double tried = 0;
     while (reply) {
         pthread_mutex_lock(&lock);
-        bool find = searching, get = have_place && (stale || uptime() - tried >= (state == WX_READY ? REFRESH_S : RETRY_S));
+        bool find = searching, get = have_place && (stale || mono_s() - tried >= (state == WX_READY ? REFRESH_S : RETRY_S));
         pthread_mutex_unlock(&lock);
         if (find) find_places(reply);
-        else if (get) { get_weather(reply); tried = uptime(); }
+        else if (get) { get_weather(reply); tried = mono_s(); }
         else usleep(200 * 1000);
     }
     return NULL;
@@ -264,7 +258,7 @@ wx_state_t weather_get(wx_t *out, int *age_s)
 {
     pthread_mutex_lock(&lock);
     wx_state_t s = state;
-    *age_s = have_data ? (int)(uptime() - fetched) : -1;
+    *age_s = have_data ? (int)(mono_s() - fetched) : -1;
     if (have_data) *out = data;
     pthread_mutex_unlock(&lock);
     return s;

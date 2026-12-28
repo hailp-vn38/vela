@@ -4,10 +4,14 @@
 #define LUNAR_H
 #include <stdbool.h>
 #include <stddef.h>
+#include <time.h>
 
 typedef struct { int d, m, y; bool leap; } date_t;                 /* leap: tháng nhuận, chỉ có ở ngày âm */
 int day_number(int y, int m, int d);
 date_t day_solar(int day);
+int day_of(time_t t);                         /* ngày theo giờ của panel */
+int day_today(void);                          /* 0: panel chưa có giờ thật */
+int day_parse(const char *s);                 /* "2026-12-23", từ 1901 đến 2099; 0 = sai dạng, -1 = không có ngày đó */
 date_t day_lunar(int day);
 int day_tet(int day);                         /* mùng 1 Tết đầu tiên sau day */
 

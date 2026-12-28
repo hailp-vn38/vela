@@ -16,8 +16,6 @@ const land_t *land_of(scene_t s);
 uint32_t land_ink(const land_t *c, int tier);
 uint32_t land_wet(const land_t *c);           /* chữ nằm trên nước */
 
-void land_rect(lv_layer_t *l, int x, int y, int w, int h, int radius, uint32_t color);
-void land_disc(lv_layer_t *l, int x, int y, int r, uint32_t color);
 void land_sun(lv_layer_t *l, const land_t *c, int x, int y, int pct);               /* ba vòng và mặt trời; nền trời người gọi tự tô */
 const lv_image_dsc_t *land_strip(int i, bool line);                                /* mép bậc 720 x LAND_EDGE để tô màu: phần đất, hoặc chỉ đường bờ */
 void land_edge(lv_layer_t *l, int x, int y, int i, uint32_t fill, uint32_t bank);  /* chỉ mép; i chẵn lẻ lệch pha nhau */

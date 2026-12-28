@@ -4,6 +4,7 @@
 #include "lang.h"
 #include "land.h"
 #include "screens.h"
+#include "skin.h"
 #include "storage.h"
 #include <time.h>
 
@@ -63,7 +64,7 @@ void news_edge(lv_obj_t *p, int y, uint32_t fill)
 
 uint32_t news_dark(int color) { return land_on() ? scene_mix(field(color), 0, land()->light ? 64 : 30) : LOOK[color % LOOKS].dark; }
 uint32_t news_paper(int color) { return land_on() ? field(color) : news_night() ? news_dark(color) : LOOK[color % LOOKS].bg; }
-lv_color_t news_ink(int color) { return lv_color_hex(city_on() ? 0xffffff : land_on() ? field_ink(color) : news_night() ? LIGHT : LOOK[color % LOOKS].ink); }
+lv_color_t news_ink(int color) { return lv_color_hex(skin_pick(news_night() ? LIGHT : LOOK[color % LOOKS].ink, field_ink(color), 0xffffff)); }
 
 uint32_t news_shown(void) { return shown; }
 

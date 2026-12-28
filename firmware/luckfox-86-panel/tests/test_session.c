@@ -19,7 +19,13 @@ static atomic_int say_wake, loud = -1;            /* loud: số khung còn có t
 bool pcm_out_open(int rate) { (void)rate; if (mic_open) both_open = 1; out_open++; return true; }
 bool pcm_out_write(const int16_t *s, int n) { (void)s; samples_out += n; usleep(10000); return true; }
 void pcm_out_close(void) { out_open--; }
-void pcm_out_abort(void) {}
+/* player_hold() gọi hàm này đúng lúc phiên đã bắt đầu mà trạng thái còn là rảnh: nhờ đọc xen vào đó */
+static atomic_int speak_in_gap;                   /* 1: xen vào; rồi 2: được nhận, 3: bị từ chối */
+void pcm_out_abort(void)
+{
+    int want = 1;
+    if (atomic_compare_exchange_strong(&speak_in_gap, &want, 0)) speak_in_gap = voice_speak("lời xen") ? 2 : 3;
+}
 void pcm_chime(const int16_t *s, int n)
 {
     int peak = 0;
@@ -115,6 +121,13 @@ static void music(void)
     reach(VOICE_LISTENING, "gọi lần nữa");
     voice_tap();
     hear_music("kết thúc phiên thì nhạc phát tiếp");
+    speak_in_gap = 1;
+    voice_tap();
+    for (int i = 0; i < 400 && speak_in_gap < 2; i++) usleep(5000);
+    check(speak_in_gap == 3, "phiên vừa bắt đầu thì không nhận lời đọc, kẻo nó nằm lại tới phiên sau");
+    reach(VOICE_LISTENING, "phiên bị xen vẫn mở bình thường");
+    voice_tap();
+    hear_music("hết phiên bị xen thì nhạc phát tiếp");
     player_stop();
     for (int i = 0; i < 200 && !mic_open; i++) usleep(5000);
     check(mic_open == 1, "tắt nhạc thì lại chờ từ đánh thức");

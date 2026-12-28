@@ -5,6 +5,7 @@
 #include "land.h"
 #include "news_parts.h"
 #include "screens.h"
+#include "skin.h"
 #include "voice.h"
 
 #define SLIDE_MS 220
@@ -97,11 +98,11 @@ static lv_obj_t *disc(lv_obj_t *p, int x, const char *icon, int size, lv_event_c
     lv_obj_set_style_opa(hit, LV_OPA_70, LV_STATE_PRESSED);
     lv_obj_add_flag(hit, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_event_cb(hit, cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *d = box(hit, 68, 68, lv_color_hex(city_on() ? 0x0f1626 : land_on() ? land()->tier[7] : PEN));
+    lv_obj_t *d = box(hit, 68, 68, lv_color_hex(skin_bar(PEN)));
     lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
     lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(d);
-    lv_obj_center(lbl(d, icon_font(size), lv_color_hex(city_on() ? 0xffffff : land_on() ? land()->ink : PAPER), 0, 0, icon_utf8(icon)));
+    lv_obj_center(lbl(d, icon_font(size), lv_color_hex(skin_ink(PAPER)), 0, 0, icon_utf8(icon)));
     return hit;
 }
 

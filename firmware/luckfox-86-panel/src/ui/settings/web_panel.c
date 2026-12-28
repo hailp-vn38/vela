@@ -142,30 +142,70 @@ static void add_activity(cJSON *o)
     }
 }
 
+/* ---- cài đặt: một cặp hàm cho mỗi dòng của web_settings.h ---- */
+
+static int hours[2];                          /* giờ không làm phiền phải đổi cả cặp: xem apply() */
+static bool reload;                           /* đổi xong thì màn đang mở phải dựng lại */
+
+static int get_volume(void) { return speaker_volume(); }
+static void set_volume(int v) { speaker_set_volume(v, true); }
+static int get_brightness(void) { return backlight_get(); }
+static void set_brightness(int v) { backlight_set(v, true); }
+static int get_idle(void) { return screensaver_idle(); }
+static void set_idle(int v) { screensaver_set_idle(v); }
+static int get_saver_day(void) { return screensaver_light(false); }
+static void set_saver_day(int v) { screensaver_set_light(false, v, true); }
+static int get_saver_night(void) { return screensaver_light(true); }
+static void set_saver_night(int v) { screensaver_set_light(true, v, true); }
+static int get_saver_photos(void) { return photo_frame_source(); }
+static void set_saver_photos(int v) { photo_frame_set((photos_t)v); }
+static int get_saver_every(void) { return photo_frame_every(); }
+static void set_saver_every(int v) { photo_frame_set_every(v); }
+static int get_wake_word(void) { return voice_wake_enabled(); }
+static void set_wake_word(int v) { voice_set_wake(v); }
+static int get_chime(void) { return chime_enabled(); }
+static void set_chime(int v) { chime_set(v); }
+static int get_quiet_nightly(void) { return quiet_nightly(); }
+static void set_quiet_nightly(int v) { quiet_set_nightly(v); }
+static int get_quiet_from(void) { int from, to; quiet_hours(&from, &to); return from; }
+static void set_quiet_from(int v) { hours[0] = v; }
+static int get_quiet_to(void) { int from, to; quiet_hours(&from, &to); return to; }
+static void set_quiet_to(int v) { hours[1] = v; }
+static int get_english(void) { return lang_get() == LANG_EN; }
+static void set_english(int v) { if (v != get_english()) { lang_set(v ? LANG_EN : LANG_VI); reload = true; } }
+static int get_text_size(void) { return text_size(); }
+static void set_text_size(int v) { if (v != get_text_size()) { text_size_set((text_size_t)v); reload = true; } }
+static int get_theme(void) { return theme_get(); }
+static void set_theme(int v) { if (v != get_theme()) { theme_set((theme_t)v); reload = true; } }
+
+static void add_settings(cJSON *o)
+{
+#define ADD(name, min, max, kind) if (kind == WEB_SWITCH) cJSON_AddBoolToObject(o, #name, get_##name()); else cJSON_AddNumberToObject(o, #name, get_##name());
+    WEB_SETTINGS(ADD)
+#undef ADD
+}
+
+static void apply(const web_change_t *c)
+{
+    quiet_hours(&hours[0], &hours[1]);
+    reload = false;
+#define SET(name, min, max, kind) if (c->name != WEB_KEEP) set_##name(c->name);
+    WEB_SETTINGS(SET)
+#undef SET
+    quiet_set_hours(hours[0], hours[1]);
+    screensaver_relight();
+    if (reload) screen_reload();
+}
+
 static void publish(void)
 {
     cJSON *o = cJSON_CreateObject();
-    cJSON_AddStringToObject(o, "lang", lang_get() == LANG_EN ? "en" : "vi");
+    cJSON_AddStringToObject(o, "lang", get_english() ? "en" : "vi");
     add_network(o);
     add_device(o);
     add_activity(o);
     cJSON_AddNumberToObject(o, "album", album_version());
-    cJSON_AddNumberToObject(o, "volume", speaker_volume());
-    cJSON_AddNumberToObject(o, "brightness", backlight_get());
-    cJSON_AddNumberToObject(o, "idle", screensaver_idle());
-    cJSON_AddNumberToObject(o, "saver_day", screensaver_light(false));
-    cJSON_AddNumberToObject(o, "saver_night", screensaver_light(true));
-    cJSON_AddNumberToObject(o, "text_size", text_size());
-    cJSON_AddNumberToObject(o, "theme", theme_get());
-    cJSON_AddBoolToObject(o, "wake_word", voice_wake_enabled());
-    cJSON_AddBoolToObject(o, "chime", chime_enabled());
-    cJSON_AddBoolToObject(o, "quiet_nightly", quiet_nightly());
-    int from, to;
-    quiet_hours(&from, &to);
-    cJSON_AddNumberToObject(o, "quiet_from", from);
-    cJSON_AddNumberToObject(o, "quiet_to", to);
-    cJSON_AddNumberToObject(o, "saver_photos", photo_frame_source());
-    cJSON_AddNumberToObject(o, "saver_every", photo_frame_every());
+    add_settings(o);
     cJSON_AddStringToObject(o, "slogan", slogan_get());
     scenery_t pictures = scenery_get();
     cJSON *s = cJSON_AddObjectToObject(o, "scenery");
@@ -175,31 +215,6 @@ static void publish(void)
     cJSON_AddBoolToObject(o, "quiet", quiet_on());
     web_publish(cJSON_PrintUnformatted(o));
     cJSON_Delete(o);
-}
-
-static void apply(const web_change_t *c)
-{
-    if (c->volume != WEB_KEEP) speaker_set_volume(c->volume, true);
-    if (c->brightness != WEB_KEEP) backlight_set(c->brightness, true);
-    if (c->idle != WEB_KEEP) screensaver_set_idle(c->idle);
-    if (c->saver_day != WEB_KEEP) screensaver_set_light(false, c->saver_day, true);
-    if (c->saver_night != WEB_KEEP) screensaver_set_light(true, c->saver_night, true);
-    if (c->wake_word != WEB_KEEP) voice_set_wake(c->wake_word);
-    if (c->chime != WEB_KEEP) chime_set(c->chime);
-    if (c->quiet_nightly != WEB_KEEP) quiet_set_nightly(c->quiet_nightly);
-    int from, to;
-    quiet_hours(&from, &to);
-    quiet_set_hours(c->quiet_from != WEB_KEEP ? c->quiet_from : from, c->quiet_to != WEB_KEEP ? c->quiet_to : to);
-    if (c->saver_photos != WEB_KEEP) photo_frame_set((photos_t)c->saver_photos);
-    if (c->saver_every != WEB_KEEP) photo_frame_set_every(c->saver_every);
-    screensaver_relight();
-    bool lang = c->english != WEB_KEEP && c->english != (lang_get() == LANG_EN);
-    bool size = c->text_size != WEB_KEEP && c->text_size != (int)text_size();
-    bool theme = c->theme != WEB_KEEP && c->theme != (int)theme_get();
-    if (lang) lang_set(c->english ? LANG_EN : LANG_VI);
-    if (size) text_size_set((text_size_t)c->text_size);
-    if (theme) theme_set((theme_t)c->theme);
-    if (lang || size || theme) screen_reload();
 }
 
 /* id: một bài trong kết quả tìm gần nhất của trang web */

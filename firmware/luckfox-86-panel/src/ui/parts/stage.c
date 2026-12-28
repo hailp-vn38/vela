@@ -1,5 +1,6 @@
 #include "city.h"
 #include "land.h"
+#include "paint.h"
 #include "scene.h"
 #include "stage.h"
 #include "widgets.h"
@@ -94,7 +95,7 @@ static void draw_paddy(lv_event_t *e)
 {
     lv_layer_t *l = lv_event_get_layer(e);
     const land_t *c = land();
-    land_rect(l, 0, 0, 720, 410, 0, c->sky[0]);
+    paint_rect(l, 0, 0, 720, 410, 0, c->sky[0]);
     land_sun(l, c, 545, 372, 100);
     land_rain(l, c);
     land_house(l, 58, 295, 100);

@@ -9,6 +9,7 @@
 #include "mcp.h"
 #include "mic.h"
 #include "model.h"
+#include "mono.h"
 #include "player.h"
 #include "speaker.h"
 #include "storage.h"
@@ -64,44 +65,52 @@ static int get_level(void) { return model_current() == VOICE_SPEAKING ? speaker_
 
 static void tap(void) { tapped = true; wake_up(); }
 
-static bool busy(void) { return model_current() != VOICE_IDLE || voice_reading() >= 0; }
+static bool busy(void) { return waiting.n || model_current() != VOICE_IDLE || voice_reading() >= 0; }      /* gọi khi giữ speak_mu */
 
 static bool speak(const char *text)
 {
-    if (busy()) return false;
     pthread_mutex_lock(&speak_mu);
-    waiting.n = 1;
-    waiting.read = false;
-    waiting.text[0][0] = 0;
-    utf8_append(waiting.text[0], SPEAK_MAX, text);
+    bool ok = !busy();
+    if (ok) {
+        waiting.n = 1;
+        waiting.read = false;
+        waiting.text[0][0] = 0;
+        utf8_append(waiting.text[0], SPEAK_MAX, text);
+        tap();
+    }
     pthread_mutex_unlock(&speak_mu);
-    tap();
-    return true;
+    return ok;
 }
 
 static bool read_aloud(char (*text)[SPEAK_MAX], int n)
 {
-    if (n < 1 || n > READ_MAX || busy()) return false;
+    if (n < 1 || n > READ_MAX) return false;
     pthread_mutex_lock(&speak_mu);
-    waiting.n = n;
-    waiting.read = true;
-    memcpy(waiting.text, text, (size_t)n * SPEAK_MAX);
+    bool ok = !busy();
+    if (ok) {
+        waiting.n = n;
+        waiting.read = true;
+        memcpy(waiting.text, text, (size_t)n * SPEAK_MAX);
+        read_stop = false;
+        model_read(0);
+        tap();
+    }
     pthread_mutex_unlock(&speak_mu);
-    read_stop = false;
-    model_read(0);
-    tap();
-    return true;
+    return ok;
 }
 
 static void read_skip(void) { if (voice_reading() >= 0) tap(); }
 static void stop_reading(void) { if (voice_reading() >= 0) { read_stop = true; tap(); } }
 
-static void take_speak(void)
+/* Mở phiên: lấy lời đang chờ và hết rảnh trong cùng một lần khóa, nên lời gửi tới hoặc vào kịp phiên này, hoặc bị từ chối */
+static void begin(void)
 {
     pthread_mutex_lock(&speak_mu);
     asked = waiting;
     waiting.n = 0;
     waiting.read = false;
+    if (asked.n) tapped = false;                          /* lần chạm của chính lời này, đừng để nó hủy phiên */
+    model_state(VOICE_CONNECTING);
     pthread_mutex_unlock(&speak_mu);
 }
 
@@ -116,13 +125,7 @@ void voice_set_tools(char *list) { mcp_set_tools(list); }
 bool voice_tool_next(voice_tool_t *call) { return mcp_next(call); }
 void voice_tool_done(const voice_tool_t *call, const char *text, bool error) { mcp_done(call, text, error); wake_up(); }
 
-static int64_t now_ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
-static time_t now_s(void) { return (time_t)(now_ms() / 1000); }
+static time_t now_s(void) { return (time_t)mono_s(); }
 
 /* Loại của lỗi vừa trả về khi mở phiên; chỉ luồng phiên dùng */
 static voice_fault_t fault;
@@ -330,7 +333,7 @@ static bool ask_speech(session_t *s)
     char b[SPEAK_MAX * 2 + SESSION_MAX * 6 + 128];
     msg_direct_speech(s->id, asked.text[s->say], b, sizeof(b));
     s->last_activity = now_s();
-    s->said_at = now_ms();
+    s->said_at = mono_ms();
     s->resume = s->replying = false;
     if (asked.read) model_read(s->say);
     model_state(VOICE_THINKING);
@@ -343,7 +346,7 @@ static bool next_turn(session_t *s)
     if (player_requested()) return false;      /* vừa nhờ mở nhạc: xong phiên thì nhạc mới có loa để phát */
     if (!asked.read) return listen_again(s);
     if (s->say + 1 >= asked.n) return false;
-    if (now_ms() - s->said_at < READ_GAP_MS) return true;
+    if (mono_ms() - s->said_at < READ_GAP_MS) return true;
     s->say++;
     return ask_speech(s);
 }
@@ -413,14 +416,13 @@ static void *session_thread(void *arg)
     bool has_wake_word = wake_word_init();
     for (;;) {
         bool woken = wait_start(has_wake_word);
-        take_speak();
+        model_fault(FAULT_NONE, "");
+        begin();
         player_hold(HOLD_VOICE, true);
         static session_t s;
         memset(&s, 0, sizeof(s));
         s.quiet_limit = woken || asked.n ? WAKE_QUIET_S : QUIET_LIMIT_S;
         s.ws.fd = -1;
-        model_fault(FAULT_NONE, "");
-        model_state(VOICE_CONNECTING);
         char code[32] = "";
         const char *err = open_session(&s, code, sizeof(code));
         if (code[0]) checking = true;

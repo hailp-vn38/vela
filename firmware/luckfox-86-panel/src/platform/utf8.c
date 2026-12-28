@@ -11,3 +11,11 @@ void utf8_append(char *dst, size_t cap, const char *s)
     memcpy(dst + have, s, n);
     dst[have + n] = 0;
 }
+
+bool utf8_clean(char *dst, size_t cap, const char *s)
+{
+    dst[0] = 0;
+    if (s) utf8_append(dst, cap, s);
+    for (char *c = dst; *c; c++) if ((unsigned char)*c < ' ') *c = ' ';
+    return dst[strspn(dst, " ")];
+}

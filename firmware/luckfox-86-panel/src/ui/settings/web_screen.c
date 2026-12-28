@@ -3,6 +3,7 @@
 #include "land.h"
 #include "lang.h"
 #include "screens.h"
+#include "skin.h"
 #include "stage.h"
 #include "web.h"
 #include "web_panel.h"
@@ -51,7 +52,7 @@ static void build_ready(void)
 
     snprintf(pin, sizeof(pin), "%.3s %.3s", shown.pin, shown.pin + 3);
     text(root_obj, 26, CREAM, 380, 164, tr("Mã PIN"));
-    text(root_obj, 72, form_bay() ? 0xffc15a : land_on() ? land()->ripe : 0xffd48a, 376, 244, pin);
+    text(root_obj, 72, skin_pick(0xffc15a, land()->ripe, 0xffd48a), 376, 244, pin);
     lv_obj_t *b = stage_button(root_obj, 376, 304, 320, 128, lv_color_hex(TILE), change_pin);
     text(b, 30, CREAM, 24, 58, tr("Đổi mã"));
     squeeze(text(b, 22, CREAM, 24, 96, tr("Mọi máy phải nhập lại")), 280);

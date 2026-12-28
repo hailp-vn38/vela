@@ -9,6 +9,7 @@
 #include "reminder.h"
 #include "screens.h"
 #include "setup.h"
+#include "skin.h"
 #include "slider.h"
 #include "voice.h"
 #include "wake_word.h"
@@ -297,12 +298,12 @@ static void create(void)
 {
     const land_t *land = land_of(scene_now());
     lv_draw_buf_t *back = frosted();
-    look.bg = land_on() ? land->tier[7] : city_on() ? 0x0f1626 : DARK;
-    look.ink = land_on() ? land->ink : city_on() ? 0xffffff : CREAM;
-    look.off = land_on() ? land->tier[5] : OFF;
-    look.on = land_on() ? land->tier[1] : BLUE;
-    look.warm = land_on() ? land->ripe : 0xffc15a;
-    look.dark = land_on() ? land_ink(land, 1) : DARK;
+    look.bg = skin_pick(DARK, land->tier[7], 0x0f1626);
+    look.ink = skin_pick(CREAM, land->ink, 0xffffff);
+    look.off = skin_pick(OFF, land->tier[5], OFF);
+    look.on = skin_pick(BLUE, land->tier[1], BLUE);
+    look.warm = skin_pick(0xffc15a, land->ripe, 0xffc15a);
+    look.dark = skin_pick(DARK, land_ink(land, 1), DARK);
     cover = box(lv_screen_active(), 720, 720, lv_color_black());
     lv_obj_set_style_radius(cover, 0, 0);
     lv_obj_set_style_bg_opa(cover, 0, 0);

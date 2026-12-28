@@ -4,8 +4,10 @@
 #include "countdown.h"
 #include "lang.h"
 #include "land.h"
+#include "paint.h"
 #include "scene.h"
 #include "screens.h"
+#include "skin.h"
 #include "stage.h"
 #include "widgets.h"
 #include <stdio.h>
@@ -64,31 +66,8 @@ static int minutes_at(int y)
 
 /* ---- vẽ ---- */
 
-static void rect(lv_layer_t *l, int x1, int y1, int x2, int y2, int radius, uint32_t color)
-{
-    if (x1 > x2 || y1 > y2) return;
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = lv_color_hex(color);
-    d.radius = radius;
-    lv_area_t a = { x1, y1, x2, y2 };
-    lv_draw_rect(l, &d, &a);
-}
-
-static void word(lv_layer_t *l, const char *t, int x, int baseline, int px, int space, uint32_t color)
-{
-    lv_font_t *f = px == 24 ? FONT_BODY : fonts_make(px);
-    int y = baseline - (f->line_height - f->base_line);
-    lv_draw_label_dsc_t d;
-    lv_draw_label_dsc_init(&d);
-    d.font = f;
-    d.color = lv_color_hex(color);
-    d.text = t;
-    d.text_local = 1;
-    d.letter_space = space;
-    lv_area_t a = { x, y, x + 719, y + f->line_height - 1 };
-    lv_draw_label(l, &d, &a);
-}
+/* Hai góc nằm trong hình */
+static void rect(lv_layer_t *l, int x1, int y1, int x2, int y2, int radius, uint32_t color) { paint_rect(l, x1, y1, x2 - x1 + 1, y2 - y1 + 1, radius, color); }
 
 /* Hai dòng số; dưới một phút chỉ còn số giây */
 static void face(int s, char a[8], char b[8])
@@ -100,7 +79,7 @@ static void face(int s, char a[8], char b[8])
     snprintf(b, 8, "%02d", s % 60);
 }
 
-static void big(lv_layer_t *l, const char *t, int x, int baseline, int px, uint32_t color) { word(l, t, x, baseline, px, -px * 45 / 1000, color); }
+static void big(lv_layer_t *l, const char *t, int x, int baseline, int px, uint32_t color) { paint_word_spaced(l, t, x, baseline, px, -px * 45 / 1000, color); }
 
 static void draw_marks(lv_layer_t *l, uint32_t color)
 {
@@ -108,7 +87,7 @@ static void draw_marks(lv_layer_t *l, uint32_t color)
         char t[8];
         int y = FLOOR - STEP * m;
         snprintf(t, sizeof(t), MARK[m] < 60 ? "%d'" : "%dh", MARK[m] < 60 ? MARK[m] : MARK[m] / 60);
-        word(l, t, 698 - lv_text_get_width(t, lv_strlen(t), FONT_BODY, -1), y - 9, 24, -1, color);
+        paint_word_spaced(l, t, 698 - lv_text_get_width(t, lv_strlen(t), FONT_BODY, -1), y - 9, 24, -1, color);
         rect(l, 676, y - 1, 719, y + 1, 0, color);
     }
 }
@@ -122,7 +101,7 @@ static void draw_one(lv_layer_t *l, uint32_t color)
         if (want % 60 && hours) snprintf(a, sizeof(a), "%d:%02d", want / 60, want % 60);
         else snprintf(a, sizeof(a), "%d", hours ? want / 60 : want);
         big(l, a, 32, want % 60 && hours ? 310 : 330, want % 60 && hours ? 230 : 290, color);
-        word(l, hours ? tr("giờ") : tr("phút"), 38, 440, 112, -3, color);
+        paint_word_spaced(l, hours ? tr("giờ") : tr("phút"), 38, 440, 112, -3, color);
         return;
     }
     face(shown_s[view], a, b);
@@ -137,7 +116,7 @@ static void draw_column(lv_layer_t *l, int i, int x, int n, uint32_t color)
     char a[8], b[8];
     int px = n == 2 ? 200 : 142;
     x += n == 2 ? 32 : 24;
-    word(l, countdown[i].text, x, 142, 28, 0, color);
+    paint_word_spaced(l, countdown[i].text, x, 142, 28, 0, color);
     face(shown_s[i], a, b);
     if (!b[0]) { big(l, a, x - 4, n == 2 ? 420 : 370, px, color); return; }
     big(l, a, x - 4, n == 2 ? 320 : 292, shown_s[i] < 3600 ? px : n == 2 ? 112 : 96, color);
@@ -347,7 +326,7 @@ static void build_header(void)
 {
     const char *name = view >= 0 ? countdown[view].text : tr("Hẹn giờ");
     bool room = view != SETTING && countdown_count() < COUNTDOWNS;
-    lv_obj_set_style_text_color(page, city_on() ? lv_color_white() : land_on() ? lv_color_hex(land()->ink) : STAGE_INK, 0);
+    lv_obj_set_style_text_color(page, lv_color_hex(skin_ink(0xfff3e2)), 0);
     header_btn(page, 8, 8, "chevron-left", back);
     int width = LV_MIN(lv_text_get_width(name, lv_strlen(name), FONT_TITLE, 0) + 2, 260);
     lv_obj_t *l = ink(text_at(page, FONT_TITLE, C_TEXT, 92, 62, name));

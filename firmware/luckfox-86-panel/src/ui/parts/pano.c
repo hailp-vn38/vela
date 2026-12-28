@@ -1,5 +1,6 @@
 #include "pano.h"
 #include "glass.h"
+#include "paint.h"
 #include "stage.h"
 
 extern const unsigned char hill_left_data[], hill_right_data[];
@@ -41,16 +42,11 @@ static lv_draw_buf_t *kept[2];                /* ảnh của cảnh kept_for */
 static scene_t kept_for;
 static theme_t kept_theme;
 
-static void rect(lv_event_t *e, int x, int y, int w, int h, int radius, uint32_t color)
+static void rect(lv_event_t *e, int x, int y, int w, int h, int radius, uint32_t color)      /* x, y tính từ góc của object */
 {
     lv_area_t o;
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = lv_color_hex(color);
-    d.radius = radius;
     lv_obj_get_coords(lv_event_get_target_obj(e), &o);
-    lv_area_t a = { o.x1 + x, o.y1 + y, o.x1 + x + w - 1, o.y1 + y + h - 1 };
-    lv_draw_rect(lv_event_get_layer(e), &d, &a);
+    paint_rect(lv_event_get_layer(e), o.x1 + x, o.y1 + y, w, h, radius, color);
 }
 
 static void draw(lv_event_t *e)

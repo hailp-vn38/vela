@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TOKEN = re.compile(r'/\*.*?\*/|//[^\n]*|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'', re.S)
 VIETNAMESE = re.compile(r"[À-ỹ]")
 FORMAT = re.compile(r"%[-0-9.]*l*[a-z%]")
-# Không hiện trên màn: nhật ký, câu trả lời cho trợ lý, dữ liệu mẫu, tiền tố của server
+# Không hiện trên màn: nhật ký, câu trả lời cho trợ lý, dữ liệu mẫu, tiền tố của server. Thêm tool_*.c
 SKIP = {"lang_en.c", "fonts.c", "hal_board.c", "device_tools.c", "demo.c", "demo_music.c", "protocol.c", "storage.c", "update.c", "drm_disp.c"}
 # Tên riêng, câu tìm nhạc, và câu có nhánh riêng cho tiếng Anh ngay trong mã
 ALLOWED = {
@@ -25,7 +25,7 @@ def strings(path):
         if m.group()[0] != '"':
             continue
         line = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
-        yield m.group()[1:-1], "log_line(" in line or path.name == "wifi.c" and WIFI_LOG.search(m.group()) is not None, text.count("\n", 0, m.start()) + 1
+        yield m.group()[1:-1], "log_line(" in line or path.name == "wifi_events.c" and WIFI_LOG.search(m.group()) is not None, text.count("\n", 0, m.start()) + 1
 
 
 table = {}
@@ -42,7 +42,7 @@ used = set()
 for path in sorted((ROOT / "src").rglob("*.c")):
     for s, logged, line in strings(path) if path.name != "lang_en.c" else ():
         used.add(s)
-        if path.name not in SKIP and not logged and VIETNAMESE.search(s) and s not in table and s not in ALLOWED:
+        if path.name not in SKIP and not path.name.startswith("tool_") and not logged and VIETNAMESE.search(s) and s not in table and s not in ALLOWED:
             bad.append(f"chưa dịch: {path.relative_to(ROOT)}:{line}: {s}")
 bad += [f"thừa: {vi}" for vi in table if vi not in used]
 for rule in (("Rằm tháng %s", "Rằm"),):

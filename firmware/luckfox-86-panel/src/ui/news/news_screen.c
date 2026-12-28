@@ -5,6 +5,7 @@
 #include "land.h"
 #include "news_parts.h"
 #include "screens.h"
+#include "skin.h"
 
 #define HEAD 100
 #define ROW 112
@@ -110,7 +111,7 @@ static void build(void)
     list = NULL;
     lv_color_t pen = lv_color_hex(night ? 0xfff3e2 : 0x1a1530), paper = lv_color_hex(night ? 0x1a1530 : 0xfff3e2), key = pen, on_key = paper;
     if (theme_get() != THEME_BAY) {
-        pen = lv_color_hex(city_on() ? 0xffffff : land()->ink);
+        pen = lv_color_hex(skin_ink(0));
         paper = lv_color_hex(land()->tier[7]);
         key = lv_color_hex(city_on() ? 0xffffff : land()->ripe);
         on_key = lv_color_hex(0x1a1530);

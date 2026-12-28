@@ -4,6 +4,7 @@
 #include "http.h"
 #include "lang.h"
 #include "log.h"
+#include "mono.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -127,13 +128,6 @@ static struct { int64_t id; uint8_t *px; } slot[NEWS_WANTED];
 static struct { int64_t id; double until; } refused[REFUSED];         /* tin không có ảnh dùng được; until 0 = mãi mãi */
 static int refused_n;
 
-static double uptime(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
-}
-
 /* Địa chỉ /voice/news suy từ địa chỉ OTA, để theo đúng tiền tố đường dẫn người dùng đã đặt. false: chưa đặt server */
 static bool news_url(url_t *u)
 {
@@ -179,7 +173,7 @@ static int find_slot(int64_t id)
 
 static bool is_refused(int64_t id)
 {
-    for (int i = 0; i < REFUSED; i++) if (refused[i].id == id && (!refused[i].until || uptime() < refused[i].until)) return true;
+    for (int i = 0; i < REFUSED; i++) if (refused[i].id == id && (!refused[i].until || mono_s() < refused[i].until)) return true;
     return false;
 }
 
@@ -216,7 +210,7 @@ static void get_photo(const url_t *u, int64_t id)
         px = NULL;
     } else {
         refused[refused_n].id = id;
-        refused[refused_n].until = st == 404 ? 0 : uptime() + PHOTO_RETRY_S;
+        refused[refused_n].until = st == 404 ? 0 : mono_s() + PHOTO_RETRY_S;
         refused_n = (refused_n + 1) % REFUSED;
     }
     pthread_mutex_unlock(&lock);
@@ -254,7 +248,7 @@ static void *worker(void *unused)
         pthread_mutex_unlock(&lock);
         int64_t photo;
         if (!u.host[0]) sleep(1);
-        else if (uptime() >= next) next = uptime() + (get_news(&u, reply) ? REFRESH_S : RETRY_S);
+        else if (mono_s() >= next) next = mono_s() + (get_news(&u, reply) ? REFRESH_S : RETRY_S);
         else if ((photo = next_photo())) get_photo(&u, photo);
         else usleep(200 * 1000);
     }

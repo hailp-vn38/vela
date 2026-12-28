@@ -18,7 +18,7 @@ target_compile_options(opus PRIVATE -w)
 find_package(Threads REQUIRED)
 
 set(CORE_SRC src/net/tcp.c src/net/http.c src/net/ws.c src/net/weather.c src/net/news.c src/net/device.c src/net/sha256.c src/net/update.c src/net/web.c src/net/web_album.c src/net/web_place.c src/net/web_music.c src/audio/mic.c src/audio/speaker.c src/audio/player.c src/audio/player_bin.c src/audio/music_catalog.c src/audio/song_lyrics.c src/audio/chime.c
-  src/voice/protocol.c src/voice/model.c src/voice/mcp.c src/voice/session.c src/voice/voice.c src/voice/voice_demo.c src/platform/storage.c src/platform/quiet.c src/platform/log.c src/platform/utf8.c src/platform/lang.c src/platform/lang_en.c
+  src/voice/protocol.c src/voice/model.c src/voice/mcp.c src/voice/session.c src/voice/voice.c src/voice/voice_demo.c src/platform/storage.c src/platform/quiet.c src/platform/log.c src/platform/mono.c src/platform/utf8.c src/platform/lang.c src/platform/lang_en.c
   src/panel/reminder.c src/panel/todo.c src/panel/countdown.c src/panel/lunar.c src/panel/briefing.c src/panel/pin_grid.c src/panel/album.c src/panel/scenery.c src/panel/slogan.c src/panel/web_action.c)
 set(WARN -Wall -Wextra -Wno-format-truncation -Wno-missing-field-initializers)
 set_source_files_properties(${CORE_SRC} PROPERTIES COMPILE_OPTIONS "${WARN}")
@@ -84,7 +84,8 @@ if(PLATFORM STREQUAL "test")
     add_executable(test_${t} tests/test_${t}.c)
     target_link_libraries(test_${t} PRIVATE core)
   endforeach()
-  add_executable(test_device_tools tests/test_device_tools.c src/ui/talk/device_tools.c)
+  add_executable(test_device_tools tests/test_device_tools.c src/ui/talk/device_tools.c src/ui/talk/tool_panel.c src/ui/talk/tool_timer.c
+                 src/ui/talk/tool_reminder.c src/ui/talk/tool_todo.c src/ui/talk/tool_music.c src/ui/talk/tool_day.c)
   target_include_directories(test_device_tools PRIVATE ${UI_DIRS})
   target_link_libraries(test_device_tools PRIVATE core)
   add_executable(test_fingers tests/test_fingers.c src/platform/fingers.c)
@@ -93,7 +94,7 @@ if(PLATFORM STREQUAL "test")
     add_executable(test_pcm_board tests/test_pcm_board.c src/audio/pcm_board.c)
     target_compile_definitions(test_pcm_board PRIVATE APP_BOARD)
     target_link_libraries(test_pcm_board PRIVATE core)
-    add_executable(test_wifi tests/test_wifi.c src/platform/wifi.c)
+    add_executable(test_wifi tests/test_wifi.c src/platform/wifi.c src/platform/wifi_board.c src/platform/wifi_events.c)
     target_compile_definitions(test_wifi PRIVATE APP_BOARD)
     target_link_libraries(test_wifi PRIVATE core)
   endif()
@@ -147,7 +148,7 @@ foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.t
 endforeach()
 
 file(GLOB UI_SRC CONFIGURE_DEPENDS src/ui/*.c src/ui/*/*.c src/platform/*.c src/audio/pcm_*.c)
-list(REMOVE_ITEM UI_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/storage.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/quiet.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/log.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/utf8.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/lang.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/lang_en.c)   # đã ở trong core
+list(REMOVE_ITEM UI_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/storage.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/quiet.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/log.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/mono.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/utf8.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/lang.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/lang_en.c)   # đã ở trong core
 add_executable(vela-panel ${UI_SRC} ${FONT_C})
 target_include_directories(vela-panel PRIVATE ${UI_DIRS})
 target_link_libraries(vela-panel PRIVATE core wake_word lvgl)

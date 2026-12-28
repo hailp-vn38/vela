@@ -6,6 +6,7 @@
 #include "lyrics.h"
 #include "music_data.h"
 #include "music_parts.h"
+#include "paint.h"
 #include "screens.h"
 #include "widgets.h"
 #include <string.h>
@@ -102,16 +103,6 @@ static void load(void)
 
 /* ---- vẽ ---- */
 
-static void rect(lv_layer_t *l, int x, int y, int w, int h, int radius, lv_color_t c)
-{
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = c;
-    d.radius = radius;
-    lv_area_t a = { x, y, x + w - 1, y + h - 1 };
-    lv_draw_rect(l, &d, &a);
-}
-
 static void words_at(lv_layer_t *l, const char *t, int y, lv_color_t c)
 {
     lv_draw_label_dsc_t d;
@@ -128,7 +119,7 @@ static void words_at(lv_layer_t *l, const char *t, int y, lv_color_t c)
 static void draw_sky(lv_layer_t *l)
 {
     if (city_on()) { city_draw(l); return; }
-    land_rect(l, 0, 0, 720, SEA + LAND_EDGE, 0, land()->sky[0]);
+    paint_rect(l, 0, 0, 720, SEA + LAND_EDGE, 0, land()->sky[0]);
     land_sun(l, land(), 560, SEA - 16, 105);
 }
 
@@ -138,7 +129,7 @@ static void draw_ground(lv_layer_t *l)
     if (city_on()) {
         city_shade(l, 0, SEA, 720, 720 - SEA, 0x0f1626, 55);
         city_shade(l, 0, SEA, 720, 3, 0xffffff, 33);
-        land_rect(l, 0, SEA, boat, 3, 0, 0xffd9a0);
+        paint_rect(l, 0, SEA, boat, 3, 0, 0xffd9a0);
         city_car(l, boat, SEA - 22, 72, 0xffd9a0);
         return;
     }
@@ -153,7 +144,7 @@ static void draw_line(lv_layer_t *l, int i, int y)
     lv_color_t accent = bay ? lv_color_hex(music_now()->accent) : MUSIC_KEY, dim = lv_color_mix(MUSIC_INK, lv_color_hex(land_on() ? land()->sky[1] : color), city_on() ? 150 : land_on() ? 135 : 115);
     bool now = shown->timed && i == live;
     if (!line[i].rows) {
-        for (int k = 0; k < 3; k++) rect(l, X0 + k * 44, y + 14, 24, 24, LV_RADIUS_CIRCLE, now && fill > k ? accent : dim);
+        for (int k = 0; k < 3; k++) paint_disc(l, X0 + k * 44 + 12, y + 26, 12, lv_color_to_u32(now && fill > k ? accent : dim));
         return;
     }
     int sung = now ? fill : 0;
@@ -164,7 +155,7 @@ static void draw_line(lv_layer_t *l, int i, int y)
         l->_clip_area.x2 = LV_MIN(old.x2, X0 + LV_MIN(sung, row[r].w) - 1);
         if (sung > 0 && l->_clip_area.x1 <= l->_clip_area.x2) {
             /* chữ dưới phải mất hẳn, nếu không viền chữ còn lẫn màu cũ */
-            if (bay) rect(l, X0, y, LV_MIN(sung, row[r].w), ROW_H, 0, lv_color_hex(color));
+            if (bay) paint_rect(l, X0, y, LV_MIN(sung, row[r].w), ROW_H, 0, color);
             else {
                 lv_area_t part = l->_clip_area;
                 l->_clip_area.y1 = LV_MAX(part.y1, y);

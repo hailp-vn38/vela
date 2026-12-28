@@ -2,6 +2,7 @@
 #include "cJSON.h"
 #include "lang.h"
 #include "log.h"
+#include "mono.h"
 #include "storage.h"
 #include "web_http.h"
 #include <arpa/inet.h>
@@ -46,13 +47,6 @@ static int wrong, locks;
 static double locked_until;
 static atomic_bool enabled = true;
 static atomic_int state, port;
-
-static double uptime(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
-}
 
 /* ---- mã PIN ---- */
 
@@ -160,7 +154,7 @@ static int login(struct mg_connection *c)
     const char *typed = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "pin"));
     int code = 401;
     pthread_mutex_lock(&lock);
-    double now = uptime();
+    double now = mono_s();
     if (now >= locked_until && pin[0] && typed && strlen(typed) == WEB_PIN - 1 && same(typed, pin, WEB_PIN - 1)) {
         wrong = locks = 0;
         code = 200;
@@ -195,27 +189,25 @@ static int status(struct mg_connection *c)
 /* Tên lạ hoặc giá trị ngoài khoảng thì từ chối cả lệnh, không áp dụng một nửa */
 static bool parse_change(const cJSON *o, web_change_t *out)
 {
-    enum { SWITCH = -1 };                     /* max: nhận true hoặc false thay cho số */
-    const struct { const char *name; int min, max, *to; } FIELD[] = {
-        { "volume", 0, 100, &out->volume }, { "brightness", 5, 100, &out->brightness }, { "idle", 15, 600, &out->idle },
-        { "saver_day", 5, 100, &out->saver_day }, { "saver_night", 5, 100, &out->saver_night }, { "text_size", 0, 3, &out->text_size },
-        { "wake_word", 0, SWITCH, &out->wake_word }, { "chime", 0, SWITCH, &out->chime }, { "quiet_nightly", 0, SWITCH, &out->quiet_nightly },
-        { "quiet_from", 0, 1439, &out->quiet_from }, { "quiet_to", 0, 1439, &out->quiet_to }, { "saver_photos", 0, 2, &out->saver_photos }, { "saver_every", 10, 86400, &out->saver_every }, { "english", 0, SWITCH, &out->english }, { "theme", 0, 2, &out->theme } };
+#define FIELD(name, min, max, kind) { #name, min, max, kind, &out->name },
+    const struct { const char *name; int min, max; web_kind_t kind; int *to; } TABLE[] = { WEB_SETTINGS(FIELD) };
+#undef FIELD
+    const size_t n = sizeof(TABLE) / sizeof(*TABLE);
     const cJSON *v;
-    *out = (web_change_t){ WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP };
+    for (size_t i = 0; i < n; i++) *TABLE[i].to = WEB_KEEP;
     cJSON_ArrayForEach(v, o) {
         size_t i = 0;
-        while (i < sizeof(FIELD) / sizeof(*FIELD) && strcmp(v->string, FIELD[i].name)) i++;
-        if (i == sizeof(FIELD) / sizeof(*FIELD)) return false;
-        if (FIELD[i].max == SWITCH) {
+        while (i < n && strcmp(v->string, TABLE[i].name)) i++;
+        if (i == n) return false;
+        if (TABLE[i].kind == WEB_SWITCH) {
             if (!cJSON_IsBool(v)) return false;
-            *FIELD[i].to = cJSON_IsTrue(v);
+            *TABLE[i].to = cJSON_IsTrue(v);
             continue;
         }
         if (!cJSON_IsNumber(v) || v->valuedouble != v->valueint) return false;
-        bool never = FIELD[i].to == &out->idle && !v->valueint;      /* 0: không nghỉ màn */
-        if (!never && (v->valueint < FIELD[i].min || v->valueint > FIELD[i].max)) return false;
-        *FIELD[i].to = v->valueint;
+        bool zero = TABLE[i].kind == WEB_OR_ZERO && !v->valueint;
+        if (!zero && (v->valueint < TABLE[i].min || v->valueint > TABLE[i].max)) return false;
+        *TABLE[i].to = v->valueint;
     }
     return o->child != NULL;
 }
@@ -324,11 +316,11 @@ static void *keeper(void *unused)
     struct mg_context *m = NULL;
     double next = 0;
     for (;; usleep(200 * 1000)) {
-        if (enabled && !m && uptime() >= next) {
+        if (enabled && !m && mono_s() >= next) {
             state = WEB_STARTING;
             m = open_port();
             state = m ? WEB_ON : WEB_FAILED;
-            next = uptime() + RETRY_S;
+            next = mono_s() + RETRY_S;
             log_line(m ? "web: mở ở cổng %d" : "web: không mở được cổng", (int)port);
         } else if (!enabled) {
             state = WEB_OFF;

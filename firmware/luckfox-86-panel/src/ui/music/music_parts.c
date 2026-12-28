@@ -4,7 +4,9 @@
 #include "land.h"
 #include "music_catalog.h"
 #include "music_data.h"
+#include "paint.h"
 #include "screens.h"
+#include "skin.h"
 #include "stage.h"
 #include "widgets.h"
 #include <math.h>
@@ -16,8 +18,8 @@ COVER(1) COVER(2) COVER(3) COVER(4) COVER(5) COVER(6) COVER(7)
 static lv_obj_t *bar, *edge, *line, *disc, *title, *artist, *play;
 static uint32_t color;
 
-lv_color_t music_ink(void) { return lv_color_hex(city_on() ? 0xffffff : land_on() ? land()->ink : 0xfff3e2); }
-lv_color_t music_key(void) { return lv_color_hex(city_on() ? 0xffd9a0 : land_on() ? land()->ripe : 0xfff3e2); }
+lv_color_t music_ink(void) { return lv_color_hex(skin_ink(0xfff3e2)); }
+lv_color_t music_key(void) { return lv_color_hex(skin_key(0xfff3e2)); }
 
 void music_pill(lv_obj_t *o, bool on, uint32_t off, int tier)
 {
@@ -147,7 +149,7 @@ void draw_boat(lv_layer_t *l, int x, int sea, lv_color_t sail)
 void draw_sea(lv_layer_t *l, int sea)
 {
     if (land_on()) { land_tier(l, land(), sea + 5, 0, land()->tier[7]); return; }
-    if (city_on()) { land_rect(l, 0, sea, 720, 720 - sea, 0, 0x141b2c); return; }
+    if (city_on()) { paint_rect(l, 0, sea, 720, 720 - sea, 0, 0x141b2c); return; }
     lv_draw_image_dsc_t d;
     lv_draw_image_dsc_init(&d);
     d.src = wave_strip();
@@ -201,7 +203,7 @@ void minibar_create(lv_obj_t *p)
     lv_obj_set_style_bg_opa(edge, 0, 0);
     lv_obj_remove_flag(edge, LV_OBJ_FLAG_CLICKABLE);
     if (land_on()) lv_obj_add_event_cb(edge, draw_edge, LV_EVENT_DRAW_MAIN, NULL);
-    bar = box(p, 720, MINI_H, lv_color_hex(city_on() ? 0x0f1626 : land_on() ? land()->tier[7] : 0x30294f));
+    bar = box(p, 720, MINI_H, lv_color_hex(skin_bar(0x30294f)));
     if (city_on()) lv_obj_set_style_bg_opa(bar, LV_OPA_60, 0);
     lv_obj_set_pos(bar, 0, 720 - MINI_H);
     lv_obj_set_style_radius(bar, 0, 0);

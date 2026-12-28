@@ -7,6 +7,7 @@
 #include "form.h"
 #include "lang.h"
 #include "land.h"
+#include "paint.h"
 #include "screens.h"
 #include "setup.h"
 #include "stage.h"
@@ -212,7 +213,7 @@ static void draw_land(lv_event_t *e)
 {
     lv_layer_t *l = lv_event_get_layer(e);
     const land_t *c = land();
-    land_rect(l, 0, 0, 720, 200, 0, c->sky[0]);
+    paint_rect(l, 0, 0, 720, 200, 0, c->sky[0]);
     land_sun(l, c, 560, 180, 90);
     land_rain(l, c);
     land_house(l, 508, 96, 100);

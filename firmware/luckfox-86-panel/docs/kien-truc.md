@@ -11,7 +11,7 @@ Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên 
 | Thu | `src/audio/mic.c` | đọc `arecord`, chờ từ đánh thức hoặc nén Opus |
 | Phát | `src/audio/speaker.c` | giải nén Opus, ghi vào `aplay` |
 | Nhạc (hai luồng) | `src/audio/player.c` | một luồng đọc sự kiện của `music-player`, một luồng đưa tiếng của nó ra `aplay` |
-| Wi-Fi (hai luồng) | `src/platform/wifi.c` | một luồng quét, kết nối và đọc trạng thái mỗi 3 giây (giao diện hỏi bằng `wifi_link()`), một luồng ghi sự kiện của `wpa_supplicant` |
+| Wi-Fi (hai luồng) | `src/platform/wifi.c`, phần chạm vào sóng sau `wifi_radio.h`: `wifi_board.c` và `wifi_events.c` cho bo, `wifi_sim.c` cho bản sim | một luồng quét, kết nối và đọc trạng thái mỗi 3 giây (giao diện hỏi bằng `wifi_link()`), một luồng ghi sự kiện của `wpa_supplicant` |
 | Trang web | `src/net/web.c` | một luồng mở và đóng cổng; CivetWeb có luồng riêng để trả lời trình duyệt |
 | Thời tiết | `src/net/weather.c` | lấy dự báo từ Open-Meteo mỗi 30 phút, tìm nơi theo tên |
 
@@ -30,7 +30,7 @@ Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên 
 | `src/ui/talk/` | lớp thoại, trả lời bằng hình, tool của trợ lý |
 | `src/ui/demo/` | [chế độ demo](phat-trien.md#chế-độ-demo) |
 
-`net`, `audio`, `voice`, `panel` và một phần `platform` nằm trong thư viện `core`, build và test được mà không cần LVGL (`-DPLATFORM=test`). `device_tools.c` cũng không gọi LVGL nhưng dùng các hàm của giao diện, nên ở `ui/talk/` và test của nó tự thay các hàm đó.
+`net`, `audio`, `voice`, `panel` và một phần `platform` nằm trong thư viện `core`, build và test được mà không cần LVGL (`-DPLATFORM=test`). `device_tools.c` và các `tool_*.c` cũng không gọi LVGL nhưng dùng các hàm của giao diện, nên ở `ui/talk/` và test của nó tự thay các hàm đó.
 
 ## Giao diện và phần thoại
 
@@ -113,7 +113,7 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 - **Đang phát nhạc thì micro tắt**, vì hai chiều phải cùng tần số và chưa có khử vọng. Nút micro tự hiện ra để chạm. Thiết kế để vẫn nghe được "Alexa": [am-thanh-song-cong.md](am-thanh-song-cong.md).
 - Nhờ mở nhạc trong phiên thoại thì đọc xong câu trả lời là hết phiên, để nhạc có loa. Có nhạc đang chờ mà không ai nói trong 15 giây thì phiên cũng kết thúc.
 - Các màn lấy bài đang phát và gửi lệnh qua `src/ui/music/music_data.h`, lấy các kệ qua `library.h`. Sau `music_data.h` là trình phát thật hoặc nhạc mẫu của demo (`music_use()`).
-- Dùng thẳng `player.h`: `music_search.c`, `device_tools.c` (tìm bài), `alarm.c` (nhạc báo thức có chạy không), `alert.c` (giữ loa cho chuông).
+- Dùng thẳng `player.h`: `music_search.c`, `tool_music.c` (tìm bài), `alarm.c` (nhạc báo thức có chạy không), `alert.c` (giữ loa cho chuông).
 
 ### Báo thức và bản tin buổi sáng
 
@@ -134,8 +134,8 @@ Người trong nhà mở `http://<IP của panel>` để xem trạng thái và c
 
 - `src/net/web.c`: cổng, mã PIN, đăng nhập, `/api/login`, `/api/status` và `/api/settings`. HTTP do CivetWeb lo. Trên bo dùng cổng 80, bận thì 8080; không mở được thì 30 giây sau thử lại.
 - `src/ui/settings/web_panel.c`: mỗi giây gom số liệu trên luồng LVGL thành JSON rồi đưa cho `web_publish()`. Luồng web chỉ đọc bản này, không gọi vào giao diện.
-- Đổi mức từ web: `/api/settings` kiểm tra tên và khoảng giá trị, sai một mục thì từ chối cả lệnh. Luồng LVGL lấy lệnh bằng `web_take()` mỗi 50 ms, áp dụng rồi đưa số liệu mới; trình duyệt chờ bản đó tối đa 3 giây, quá hạn thì lệnh bị bỏ.
-- Lệnh từ web: `POST /api/action` với `{"action": …}` đi cùng đường với `/api/settings`, luồng LVGL lấy bằng `web_take_action()`. Lời nhắc, hẹn giờ và việc cần làm ở `src/panel/web_action.c` (danh sách lệnh trong `web_action.h`), nhạc ở `web_panel.c` vì phải qua `music_data.h`. Không làm được thì trả 409 kèm mã lỗi, trang web đổi mã thành câu.
+- Đổi mức từ web: `/api/settings` kiểm tra tên và khoảng giá trị, sai một mục thì từ chối cả lệnh. Mọi cài đặt này nằm trong một bảng ở `src/net/web_settings.h`. Luồng LVGL lấy lệnh bằng `web_take()` mỗi 50 ms, áp dụng rồi đưa số liệu mới; trình duyệt chờ bản đó tối đa 3 giây, quá hạn thì lệnh bị bỏ.
+- Lệnh từ web: `POST /api/action` với `{"action": …}` đi cùng đường với `/api/settings`, luồng LVGL lấy bằng `web_take_action()`. Lời nhắc, hẹn giờ và việc cần làm ở `src/panel/web_action.c` (danh sách lệnh trong `web_action.h`), nhạc ở `web_panel.c` vì phải qua `music_data.h`. Luật chung với giọng nói (tính giờ nhắc, giới hạn năm 2037, không lưu được thì hoàn lại) nằm trong `reminder.c` và `todo.c`. Không làm được thì trả 409 kèm mã lỗi, trang web đổi mã thành câu.
 - `src/net/web_place.c`: `POST /api/places` tìm nơi theo tên (chờ Open-Meteo tối đa 22 giây, mỗi lúc một lần tìm), `PUT /api/place` chọn nơi. Không qua luồng LVGL vì `weather.h` gọi được từ mọi luồng.
 - `src/net/web_music.c`: `POST /api/songs` tìm bài, chờ `music-player` tối đa 20 giây. Trang web có chỗ chứa kết quả riêng (`FIND_WEB` trong `player.h`), nên không đụng tới danh sách đang hiện trên panel hay danh sách trợ lý vừa đọc. Lệnh `music_open` chỉ nhận id có trong kết quả tìm gần nhất của web.
 - `assets/web/`: ba tệp HTML, CSS, JS nhúng vào firmware, không cần bước build. Trang dùng chung font Montserrat và font biểu tượng với màn hình: `web_panel.c` đưa hai font có sẵn trong firmware cho `web_add_file()`, nên không tốn thêm bộ nhớ.
@@ -224,6 +224,10 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/wpa_supplicant.conf` | mạng Wi-Fi đã lưu, **có mật khẩu** | – |
 
 Khóa mới phải khai báo trong bảng `SETTING` của `storage.c`, không thì không lưu được. Nhờ vậy "Xóa mọi cài đặt" (`store_erase()`) không bỏ sót khóa nào; nó chỉ giữ lại `voice_client_id`.
+
+Muốn cài đặt mới đổi được từ trang web: thêm một dòng vào `WEB_SETTINGS` trong `src/net/web_settings.h`, viết `get_<tên>()` và `set_<tên>()` trong `web_panel.c` (thiếu thì không biên dịch được), rồi thêm ô nhập có `name="<tên>"` vào biểu mẫu trong `assets/web/index.html`.
+
+Đo khoảng thời gian thì dùng `mono_ms()` hoặc `mono_s()` trong `src/platform/mono.h`, vì giờ thường có thể nhảy khi được chỉnh qua mạng.
 
 Bản sim ghi vào `~/.vela_<tên>`. Ghi cấu hình qua `store_set_*`: ghi file tạm, `fsync` rồi đổi tên, vì panel có thể bị cắt điện bất kỳ lúc nào.
 

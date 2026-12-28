@@ -19,11 +19,12 @@ extern int todo_open, todo_count, todo_rev;   /* count tính cả việc đã xo
 extern bool todo_saved;                       /* lần đổi gần nhất đã ghi được ra file */
 
 void todo_load(void);                         /* đọc file; chưa gọi thì không ghi gì (chế độ demo) */
-int todo_add(const char *text);               /* trả về vị trí; -1 = đã đủ */
+int todo_add(const char *text);               /* trả về vị trí; -1 = đã đủ, -2 = không ghi được ra file nên không thêm */
 int todo_find(int id);                        /* -1 = không còn */
 int todo_left(void);                          /* số việc chưa xong, không kể việc vừa đánh dấu */
 void todo_tick(int i, uint32_t ticked);       /* đánh dấu xong nhưng còn hoàn tác được; hết hạn thì người gọi todo_finish() */
 void todo_finish(int i);                      /* chuyển việc chưa xong sang phần đã xong */
+void todo_mark(int i, bool done);             /* nhờ từ ngoài màn: chuyển việc sang đã xong hoặc chưa xong, kể cả việc vừa chạm; đã đúng thì thôi */
 int todo_redo(int i);                         /* việc đã xong về cuối phần chưa xong; trả về vị trí mới */
 void todo_remove(int i);
 void todo_tidy(void);                         /* sang ngày mới thì bỏ các việc đã xong; gọi trước khi hiện hoặc kể chúng */

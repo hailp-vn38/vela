@@ -22,6 +22,27 @@ date_t day_solar(int day)
     return (date_t){ .d = e - (153 * m + 2) / 5 + 1, .m = m + 3 - 12 * (m / 10), .y = 100 * b + d - 4800 + m / 10 };
 }
 
+int day_of(time_t t)
+{
+    struct tm tm;
+    localtime_r(&t, &tm);
+    return day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+}
+
+int day_today(void)
+{
+    int day = day_of(time(NULL));
+    return day < day_number(2024, 1, 1) ? 0 : day;
+}
+
+int day_parse(const char *s)
+{
+    int y, m, d, used = 0;
+    if (sscanf(s, "%4d-%2d-%2d%n", &y, &m, &d, &used) != 3 || s[used] || y < 1901 || y > 2099 || m < 1 || m > 12 || d < 1) return 0;
+    int day = day_number(y, m, d);
+    return day_solar(day).d == d ? day : -1;
+}
+
 static double sine(double deg) { return sin(deg * RAD); }
 
 /* Ngày có trăng mới thứ k kể từ 1/1/1900 */

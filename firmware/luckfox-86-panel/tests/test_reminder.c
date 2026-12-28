@@ -1,4 +1,5 @@
 #include "reminder.h"
+#include "lunar.h"
 #include "storage.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -89,6 +90,8 @@ static void saving(void)
 
     snprintf(tmp, sizeof(tmp), "%s/.vela_reminders.tmp", getenv("HOME"));
     CHECK(!mkdir(tmp, 0700));                 /* chặn chỗ ghi */
+    CHECK(reminder_add(when(23, 8, 0), 0, false, "x") == -2 && reminder_count == 2);
+    CHECK(!reminder_cancel(0) && reminder_count == 2 && reminder[0].id == id && reminder[0].days == 9);
     reminder_remove(1);
     CHECK(!reminder_saved);
     rmdir(tmp);
@@ -108,6 +111,18 @@ static void saving(void)
     store_set_str("reminders", "[{\"id\":1,\"at\":5,\"days\":200,\"clock\":0,\"text\":\"x\"},3");
     reminder_load();
     CHECK(!reminder_count);
+}
+
+/* Giọng nói và trang web dùng chung các luật này */
+static void once(void)
+{
+    time_t now = when(22, 17, 13);
+    int today = day_of(now);
+    CHECK(reminder_parse_clock("07:30") == 450 && reminder_parse_clock("24:00") == -1 && reminder_parse_clock("07:00:00") == -1 && reminder_parse_clock("x") == -1);
+    CHECK(reminder_at(0, 18 * 60, now) == when(22, 18, 0) && reminder_at(0, 7 * 60, now) == when(23, 7, 0) && reminder_at(0, 17 * 60 + 13, now) == when(23, 17, 13));
+    CHECK(reminder_at(today, 7 * 60, now) == 0 && reminder_at(today + 1, 7 * 60, now) == when(23, 7, 0));
+    CHECK(reminder_at(day_parse("2037-12-31"), 0, now) > now && reminder_at(day_parse("2038-01-01"), 0, now) == -1);
+    CHECK(day_parse("2026-12-22") == today && day_parse("2026-02-31") == -1 && !day_parse("22/12/2026") && !day_parse("2026-13-01"));
 }
 
 int main(void)
@@ -149,6 +164,7 @@ int main(void)
     CHECK(reminder_add(now, 0, false, "x") == -1);
     forget_all();
     repeats();
+    once();
     saving();
     printf(fails ? "reminder: %d lỗi\n" : "reminder: ok\n", fails);
     return fails != 0;

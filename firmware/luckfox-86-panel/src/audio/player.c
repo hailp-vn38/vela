@@ -2,6 +2,7 @@
 #include "cJSON.h"
 #include "lang.h"
 #include "log.h"
+#include "mono.h"
 #include "song_lyrics.h"
 #include "music_catalog.h"
 #include "pcm.h"
@@ -53,21 +54,14 @@ static int to_child = -1, pcm[2] = { -1, -1 };          /* pcm: [0] ta đọc, [
 /* Các hàm tên có đuôi _l: gọi khi đang giữ mu */
 static bool playing_l(void) { return st.on && !st.paused && !dead; }
 
-static int64_t now_ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
-
 static int ms_l(void)
 {
-    int64_t gone = sounding && playing_l() ? now_ms() - place_at : 0;
+    int64_t gone = sounding && playing_l() ? mono_ms() - place_at : 0;
     return place + (int)(gone < TICK_MS ? gone : TICK_MS);
 }
 
 /* Gọi khi vị trí nhảy, và ngay trước khi tiếng bật hoặc tắt */
-static void place_l(int ms) { place = ms; place_at = now_ms(); }
+static void place_l(int ms) { place = ms; place_at = mono_ms(); }
 
 static void notify(void)
 {

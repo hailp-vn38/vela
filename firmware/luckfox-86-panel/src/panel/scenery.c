@@ -1,6 +1,7 @@
 #include "scenery.h"
 #include "album.h"
 #include "log.h"
+#include "mono.h"
 #include "player.h"
 #include "storage.h"
 #include <dirent.h>
@@ -33,13 +34,6 @@ static int have[SCENERY_KEEP + 1], count, last;             /* have: số thứ 
 static int left, fails;
 static bool on;
 static time_t due;                            /* giờ đơn điệu: lần tải kế tiếp */
-
-static time_t now_s(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec;
-}
 
 void scenery_path(int id, char *out, size_t cap) { snprintf(out, cap, "%s/%d.bgr", dir, -id); }
 
@@ -86,7 +80,7 @@ static void *keeper(void *unused)
     pthread_mutex_lock(&lock);
     for (;;) {
         if (!on) { pthread_cond_wait(&changed, &lock); continue; }
-        time_t wait = due - now_s();
+        time_t wait = due - (time_t)mono_s();
         if (wait > 0) {
             struct timespec t;
             clock_gettime(CLOCK_REALTIME, &t);
@@ -104,10 +98,10 @@ static void *keeper(void *unused)
             if (count > SCENERY_KEEP) drop_oldest();
             left--;
             fails = 0;
-            due = now_s() + (left ? 0 : SCENERY_EVERY_S);
+            due = (time_t)mono_s() + (left ? 0 : SCENERY_EVERY_S);
         } else {
             if (!fails) log_line("ảnh phong cảnh: chưa tải được, sẽ thử lại");
-            due = now_s() + (SCENERY_RETRY_S << (fails < 4 ? fails : 4));
+            due = (time_t)mono_s() + (SCENERY_RETRY_S << (fails < 4 ? fails : 4));
             fails++;
         }
     }
@@ -126,7 +120,7 @@ void scenery_set(bool want)
     pthread_mutex_lock(&lock);
     if (want && !on) {
         if (count < SCENERY_KEEP) want_l(SCENERY_KEEP - count);
-        else { left = 0; due = now_s() + SCENERY_EVERY_S; }
+        else { left = 0; due = (time_t)mono_s() + SCENERY_EVERY_S; }
     }
     on = want;
     pthread_cond_signal(&changed);

@@ -17,12 +17,6 @@ static struct tm local(time_t t)
     return tm;
 }
 
-static int day_of(time_t t)
-{
-    struct tm tm = local(t);
-    return day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
-}
-
 bool briefing_hour(time_t now)
 {
     int h = local(now).tm_hour;

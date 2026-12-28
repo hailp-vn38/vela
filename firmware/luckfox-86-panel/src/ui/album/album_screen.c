@@ -4,6 +4,7 @@
 #include "form.h"
 #include "land.h"
 #include "lang.h"
+#include "paint.h"
 #include "photo_frame.h"
 #include "screens.h"
 #include "stage.h"
@@ -177,7 +178,7 @@ static void draw_frames(lv_event_t *e)
         for (int k = 0; k < 3; k++) d.p[k] = HILL[i][k];
         lv_draw_triangle(l, &d);
     }
-    land_disc(l, 466, 384, 17, 0xffa3bd);
+    paint_disc(l, 466, 384, 17, 0xffa3bd);
 }
 
 static void build_empty(void)

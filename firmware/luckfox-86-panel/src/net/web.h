@@ -2,6 +2,7 @@
  * Các hàm ở đây gọi được từ mọi luồng. Phần lấy số liệu từ giao diện: src/ui/settings/web_panel.c */
 #ifndef WEB_H
 #define WEB_H
+#include "web_settings.h"
 #include <stdbool.h>
 #include <stddef.h>
 
@@ -18,9 +19,6 @@ bool web_enabled(void);                       /* mặc định bật, lưu ở "
 void web_set_enabled(bool on);
 void web_pin(char out[WEB_PIN]);              /* rỗng nếu chưa có */
 bool web_new_pin(void);                       /* đổi mã, mọi trình duyệt phải nhập lại */
-/* Các mức đổi từ trang web; WEB_KEEP: giữ nguyên */
-#define WEB_KEEP (-1)
-typedef struct { int volume, brightness, idle, saver_day, saver_night, text_size, wake_word, chime, quiet_from, quiet_to, quiet_nightly, saver_photos, saver_every, english, theme; } web_change_t;       /* idle: giây, như screensaver_idle(); text_size: 0 vừa, 1 lớn, 2 rất lớn, 3 nhỏ; theme: 0 vịnh biển, 1 ruộng bậc thang, 2 thành phố; saver_photos: 0 không, 1 album, 2 phong cảnh; saver_every: giây; quiet_from, quiet_to: phút trong ngày; các mục bật tắt: 0 hoặc 1 */
 /* Luồng giao diện gọi đều đặn. true: áp dụng *out, rồi web_publish() số liệu mới; trình duyệt đang chờ bản đó */
 bool web_take(web_change_t *out);
 /* Lệnh từ POST /api/action, chưa kiểm tra nội dung: NULL = không có. Làm xong thì web_action_result() rồi web_publish(); người gọi xóa object */

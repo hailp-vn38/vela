@@ -6,7 +6,6 @@
 #include "utf8.h"
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #define FILE_MAX 12288                        /* đủ TODOS việc, kể cả khi mọi ký tự đều phải thêm dấu \\ */
 
@@ -79,12 +78,18 @@ void todo_load(void)
 int todo_add(const char *text)
 {
     if (todo_open == TODOS) return -1;
-    if (todo_count == TODOS) todo_count--;
+    bool full = todo_count == TODOS;
+    todo_t oldest = item[TODOS - 1];
+    if (full) todo_count--;
     todo_t t = { .id = ++last_id };
     utf8_append(t.text, sizeof(t.text), text);
     insert(todo_open++, t);
     changed();
-    return todo_open - 1;
+    if (todo_saved) return todo_open - 1;
+    take(--todo_open);
+    if (full) insert(todo_count, oldest);
+    changed();
+    return -2;
 }
 
 int todo_find(int id)
@@ -102,19 +107,11 @@ int todo_left(void)
 
 void todo_tick(int i, uint32_t ticked) { item[i].ticked = ticked; }
 
-static int today(void)
-{
-    time_t now = time(NULL);
-    struct tm tm;
-    localtime_r(&now, &tm);
-    return tm.tm_year + 1900 < 2024 ? 0 : day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);     /* 0: chưa có giờ thật */
-}
-
 void todo_finish(int i)
 {
     todo_t t = take(i);
     t.ticked = 0;
-    t.day = today();
+    t.day = day_today();
     insert(--todo_open, t);
     changed();
 }
@@ -128,6 +125,13 @@ int todo_redo(int i)
     return todo_open - 1;
 }
 
+void todo_mark(int i, bool done)
+{
+    if (done && i < todo_open) todo_finish(i);
+    else if (!done && i >= todo_open) todo_redo(i);
+    else if (!done && item[i].ticked) { item[i].ticked = 0; todo_rev++; }
+}
+
 void todo_remove(int i)
 {
     take(i);
@@ -137,7 +141,7 @@ void todo_remove(int i)
 
 void todo_tidy(void)
 {
-    int day = today(), n = todo_open;
+    int day = day_today(), n = todo_open;
     bool dated = false;
     if (!day) return;
     for (int i = todo_open; i < todo_count; i++) {

@@ -5,13 +5,15 @@
 #include "land.h"
 #include "music_data.h"
 #include "music_parts.h"
+#include "paint.h"
 #include "screens.h"
+#include "skin.h"
 #include "speakers.h"
 #include "stage.h"
 #include "widgets.h"
 
 #define TILE 0x30294f
-#define KNOWN lv_color_hex(land_on() ? land()->ripe : 0xffc15a)
+#define KNOWN lv_color_hex(skin_pick(0xffc15a, land()->ripe, 0xffc15a))
 #define FRESH lv_color_hex(!land_on() ? 0x8fd3ff : scene_screen() == SCENE_NIGHT ? 0xbfe3d2 : land()->water)
 #define CY 740                                /* tâm các vòng, dưới đáy màn */
 #define ON_MAP 5
@@ -250,7 +252,7 @@ static void draw(lv_event_t *e)
     }
     if (land_on()) {
         const land_t *c = land();
-        land_rect(l, 0, 0, 720, y + LAND_EDGE, 0, c->sky[0]);
+        paint_rect(l, 0, 0, 720, y + LAND_EDGE, 0, c->sky[0]);
         land_sun(l, c, 300, y - 6, 95);
         land_rain(l, c);
         land_tier(l, c, y, 1, c->water);

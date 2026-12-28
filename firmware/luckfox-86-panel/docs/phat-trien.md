@@ -15,7 +15,7 @@ Bản cho bo build bằng GCC ARM của Debian với `-static`, nên không cầ
 
 ## Vòng lặp làm việc
 
-1. Test lõi thoại với server giả. Trên Linux (và CI) có thêm test `pcm_board.c` và `wifi.c` với `aplay`, `arecord`, `wpa_cli` giả:
+1. Test lõi thoại với server giả. Trên Linux (và CI) có thêm test `pcm_board.c`, `wifi.c` và `wifi_board.c` với `aplay`, `arecord`, `wpa_cli` giả:
 
    ```bash
    tests/run.sh
@@ -137,7 +137,7 @@ Kịch bản nằm ở `src/ui/demo/demo.c`, nhạc mẫu ở `demo_music.c`. Kh
 
 1. Tạo `src/ui/<tính năng>/<ten>.c`, cuối file khai báo `const screen_t screen_<ten> = { .create = create, .destroy = destroy };`. Thêm `.ring` nếu muốn màu vòng riêng lúc [chuyển màn](giao-dien.md#chuyển-màn).
 2. Thêm tên vào dòng `extern` trong `src/ui/shell/screens.h`.
-3. Thêm một dòng vào bảng `SCREEN` của `device_panel.c` để mở được bằng `VELA_OPEN`. Muốn trợ lý mở được thì thêm cả vào bảng `SCREEN` của `device_tools.c`.
+3. Thêm một dòng vào bảng `SCREEN` của `device_panel.c` để mở được bằng `VELA_OPEN`. Muốn trợ lý mở được thì thêm cả vào bảng `SCREEN` của `tool_panel.c`.
 4. Mở bằng `screen_open(&screen_<ten>)`. CMake gom file theo mẫu, nên chạy lại script build là đủ. Thêm thư mục con mới thì khai báo trong `UI_DIRS` của `CMakeLists.txt`.
 
 Quy tắc:
@@ -145,7 +145,8 @@ Quy tắc:
 - Màn tự vẽ cả phần đầu, nút góc dùng `header_btn`.
 - `lv_timer` tự tạo thì xóa trong `destroy()`. Object do khung tự xóa.
 - Chỉ luồng chính gọi `lv_*`. Việc chậm (mạng, đọc thiết bị) đặt ở luồng khác.
-- Dùng `lbl`, `text_at`, `box` trong `widgets.h`; màn có nền cảnh và nút lớn thì dùng các hàm trong `stage.h`.
+- Dùng `lbl`, `text_at`, `box` trong `widgets.h`; màn có nền cảnh và nút lớn thì dùng các hàm trong `stage.h`. Vẽ thẳng trong sự kiện vẽ thì dùng `paint.h` (hình, chữ, cắt chữ), đừng viết lại trong màn.
+- Màu theo vai trò lấy từ `skin.h`: truyền màu riêng của màn ở Vịnh biển, hai cảnh kia tự ra màu chung. Chỉ hỏi `land_on()`, `city_on()` khi bố cục hoặc hình vẽ khác nhau.
 - Chữ nhỏ nhất 20 px (`FONT_SMALL`). Chữ tràn thì rút gọn câu, không thu nhỏ font.
 - Cỡ truyền cho `fonts_make()` là cỡ ở mức chữ Vừa. Xem lại màn ở mức Rất lớn (`echo 2 > ~/.vela_text_size`); chữ trong ô hẹp thì gọi `squeeze()`, nó thu dần nhưng không nhỏ hơn cỡ Vừa.
 - Chữ hiện trên màn viết tiếng Việt trong `tr()`, bản tiếng Anh thêm vào `src/platform/lang_en.c`; chữ của trang web thì dùng `t()` và `assets/web/en.js`. Quên thì `tests/check_lang.py` báo. Bảng hằng để nguyên chữ Việt, gọi `tr()` lúc dùng.

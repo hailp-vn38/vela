@@ -4,6 +4,7 @@
 #include "land.h"
 #include "music_data.h"
 #include "music_parts.h"
+#include "paint.h"
 #include "screens.h"
 #include "widgets.h"
 
@@ -187,7 +188,7 @@ static void draw_land(lv_event_t *e)
     lv_layer_t *l = lv_event_get_layer(e);
     const land_t *c = land();
     int down = low ? 45 : 0;
-    land_rect(l, 0, 0, 720, 600, 0, c->sky[0]);
+    paint_rect(l, 0, 0, 720, 600, 0, c->sky[0]);
     land_sun(l, c, 560, 250, 100);
     land_rain(l, c);
     land_tier(l, c, 470 + down, 0, c->tier[3]);

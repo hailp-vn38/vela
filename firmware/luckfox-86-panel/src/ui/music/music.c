@@ -6,6 +6,7 @@
 #include "lyrics.h"
 #include "music_data.h"
 #include "music_parts.h"
+#include "paint.h"
 #include "screens.h"
 #include "speakers.h"
 #include "widgets.h"
@@ -152,7 +153,7 @@ static void create_controls(lv_color_t ink_color)
 static void draw_sky(lv_event_t *e)
 {
     lv_layer_t *l = lv_event_get_layer(e);
-    land_rect(l, 0, 0, 720, 400, 0, land()->sky[0]);
+    paint_rect(l, 0, 0, 720, 400, 0, land()->sky[0]);
     land_sun(l, land(), 490, 300, 105);
     land_rain(l, land());
 }

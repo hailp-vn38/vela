@@ -1,5 +1,7 @@
 /* Màn Cài đặt: tám nhóm là tám tầng nước, chạm thì nhóm đó mở ra cả màn (system_groups.c).
  * Dựng lại cả màn khi có gì đổi (view_t), trừ lúc ngón tay còn trên màn. Mẫu: docs/giao-dien/cai-dat.html */
+#include "paint.h"
+#include "skin.h"
 #include "system.h"
 #include "album.h"
 #include "backlight.h"
@@ -157,21 +159,11 @@ static void read_view(view_t *v)
 
 /* ---- trời và nước ---- */
 
-static void rect(lv_layer_t *l, int x1, int y1, int x2, int y2, int radius, uint32_t color)
-{
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = lv_color_hex(color);
-    d.radius = radius;
-    lv_area_t a = { x1, y1, x2, y2 };
-    lv_draw_rect(l, &d, &a);
-}
-
 /* Mặt nước ở y, bên dưới là nước tới đáy màn */
 static void water(lv_layer_t *l, int y, int shift, uint32_t color)
 {
     lv_draw_image_dsc_t d;
-    rect(l, 0, y + WAVE_H / 2, 719, 719, 0, color);
+    paint_rect(l, 0, y + WAVE_H / 2, 720, 720 - y - WAVE_H / 2, 0, color);
     lv_draw_image_dsc_init(&d);
     d.src = wave_strip();
     d.recolor_opa = LV_OPA_COVER;
@@ -180,14 +172,14 @@ static void water(lv_layer_t *l, int y, int shift, uint32_t color)
     lv_draw_image(l, &d, &a);
 }
 
-uint32_t group_tile(void) { return city_on() ? 0xffffff : land_on() ? land()->tier[6] : GROUP[nav.group].tile; }
-uint32_t group_ink(void) { return city_on() ? 0xffffff : land_on() ? land()->ink : GROUP[nav.group].ink; }
+uint32_t group_tile(void) { return skin_pick(GROUP[nav.group].tile, land()->tier[6], 0xffffff); }
+uint32_t group_ink(void) { return skin_ink(GROUP[nav.group].ink); }
 
 static void draw_land(lv_layer_t *l)
 {
     const land_t *c = land();
     if (l->_clip_area.y1 <= TOP) {
-        land_rect(l, 0, 0, 720, TOP + LAND_EDGE, 0, c->sky[0]);
+        paint_rect(l, 0, 0, 720, TOP + LAND_EDGE, 0, c->sky[0]);
         land_sun(l, c, 560, TOP, 62);
         land_rain(l, c);
         land_house(l, 494, 28, 77);
@@ -210,8 +202,8 @@ static void draw(lv_event_t *e)
     static const struct { int r; uint32_t color; } SUN[] = { { 170, 0x5b3279 }, { 104, 0x8b3c7d }, { 50, 0xff8d5c } };
     lv_layer_t *l = lv_event_get_layer(e);
     if (l->_clip_area.y1 <= TOP) {
-        rect(l, 0, 0, 719, TOP + 2, 0, 0x38296b);
-        for (int i = 0; i < 3; i++) rect(l, SUN_X - SUN[i].r, TOP - SUN[i].r, SUN_X + SUN[i].r - 1, TOP + SUN[i].r - 1, LV_RADIUS_CIRCLE, SUN[i].color);
+        paint_rect(l, 0, 0, 720, TOP + 3, 0, 0x38296b);
+        for (int i = 0; i < 3; i++) paint_disc(l, SUN_X, TOP, SUN[i].r, SUN[i].color);
         if (boat) {
             lv_draw_image_dsc_t d;
             lv_draw_image_dsc_init(&d);
@@ -324,7 +316,7 @@ static void build_tier(lv_obj_t *page, int i)
     lv_obj_t *o = box(page, 720, h, lv_color_black());
     lv_obj_set_style_bg_opa(o, 0, 0);
     lv_obj_set_y(o, (city ? 120 : TOP) + i * h);
-    lv_obj_set_style_text_color(o, lv_color_hex(city ? 0xffffff : land_on() ? land_ink(land(), i) : GROUP[i].ink), 0);
+    lv_obj_set_style_text_color(o, lv_color_hex(skin_pick(GROUP[i].ink, land_ink(land(), i), 0xffffff)), 0);
     lv_obj_set_style_opa(o, LV_OPA_60, LV_STATE_PRESSED);
     lv_obj_add_event_cb(o, pick_group, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     lv_obj_t *icon = lbl(o, icon_font(40), city_glow(GLOW[i]), left + 30, h / 2 - 17, icon_utf8(GROUP[i].icon));
@@ -355,7 +347,7 @@ static void build(void)
     lv_obj_t *page = box(root_obj, 720, 720, lv_color_black());
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_bg_opa(page, 0, 0);
-    lv_obj_set_style_text_color(page, lv_color_hex(city_on() ? 0xffffff : land_on() ? land()->ink : CREAM), 0);
+    lv_obj_set_style_text_color(page, lv_color_hex(skin_ink(CREAM)), 0);
     lv_obj_add_event_cb(page, draw, LV_EVENT_DRAW_MAIN, NULL);
     header_btn(page, 8, 8, "chevron-left", back);
     static const char *const INNER[] = { [INNER_PHOTOS] = "Ảnh màn chờ", [INNER_SWIPES] = "Vuốt 2 ngón", [INNER_THEME] = "Cảnh nền" };

@@ -4,6 +4,7 @@
 #include "land.h"
 #include "lang.h"
 #include "music_data.h"
+#include "paint.h"
 #include "player.h"
 #include "speaker.h"
 #include "stage.h"
@@ -98,8 +99,8 @@ static void draw_land(lv_layer_t *l, int step)
     static const int R[3] = { 400, 290, 180 };
     land_t c = dawn_land(step);
     int y = 590 - 130 * step / ALARM_STEPS;
-    for (int i = 0; i < 3; i++) land_disc(l, SUN_X, y, R[i], c.sky[i + 1]);
-    land_disc(l, SUN_X, y, 84, c.sun);
+    for (int i = 0; i < 3; i++) paint_disc(l, SUN_X, y, R[i], c.sky[i + 1]);
+    paint_disc(l, SUN_X, y, 84, c.sun);
     if (step == ALARM_STEPS) land_rain(l, land_of(scene_morning()));
     land_house(l, 58, 411, 96);
     land_tier(l, &c, 506, 0, c.tier[2]);

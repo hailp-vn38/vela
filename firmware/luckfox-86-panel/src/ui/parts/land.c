@@ -1,4 +1,5 @@
 #include "land.h"
+#include "paint.h"
 #include <string.h>
 
 extern const unsigned char house_data[], stork_data[];
@@ -22,23 +23,11 @@ const land_t *land(void) { return &LAND[scene_screen()]; }
 uint32_t land_ink(const land_t *c, int tier) { return tier < c->light ? LAND_DARK : c->ink; }
 uint32_t land_wet(const land_t *c) { return c == &LAND[SCENE_NIGHT] ? 0xcfe9e4 : 0x0d3b3f; }
 
-void land_rect(lv_layer_t *l, int x, int y, int w, int h, int radius, uint32_t color)
-{
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = lv_color_hex(color);
-    d.radius = radius;
-    lv_area_t a = { x, y, x + w - 1, y + h - 1 };
-    if (w > 0 && h > 0) lv_draw_rect(l, &d, &a);
-}
-
-void land_disc(lv_layer_t *l, int x, int y, int r, uint32_t color) { land_rect(l, x - r, y - r, 2 * r, 2 * r, LV_RADIUS_CIRCLE, color); }
-
 void land_sun(lv_layer_t *l, const land_t *c, int x, int y, int pct)
 {
     static const int R[3] = { 430, 300, 185 };
-    for (int i = 0; i < 3; i++) land_disc(l, x, y, R[i] * pct / 100, c->sky[i + 1]);
-    land_disc(l, x, y, 66 * pct / 100, c->sun);
+    for (int i = 0; i < 3; i++) paint_disc(l, x, y, R[i] * pct / 100, c->sky[i + 1]);
+    paint_disc(l, x, y, 66 * pct / 100, c->sun);
 }
 
 /* ---- mép bậc: đường cong dài như bờ ruộng ---- */
@@ -88,13 +77,13 @@ void land_edge(lv_layer_t *l, int x, int y, int i, uint32_t fill, uint32_t bank)
 
 void land_tier(lv_layer_t *l, const land_t *c, int y, int i, uint32_t fill)
 {
-    land_rect(l, 0, y + LAND_EDGE / 2, 720, 720 - y - LAND_EDGE / 2, 0, fill);
+    paint_rect(l, 0, y + LAND_EDGE / 2, 720, 720 - y - LAND_EDGE / 2, 0, fill);
     land_edge(l, 0, y, i, fill, c->bank);
 }
 
 /* ---- hình nhỏ ---- */
 
-void land_glint(lv_layer_t *l, const land_t *c, int x, int y, int w) { land_rect(l, x, y, w, 5, 2, scene_mix(c->water, c->glint, 70)); }
+void land_glint(lv_layer_t *l, const land_t *c, int x, int y, int w) { paint_rect(l, x, y, w, 5, 2, scene_mix(c->water, c->glint, 70)); }
 
 /* Ảnh nhỏ, giải nén một lần rồi giữ luôn */
 static void picture(lv_layer_t *l, lv_draw_buf_t **buf, const unsigned char *png, size_t size, int x, int y, int pct)

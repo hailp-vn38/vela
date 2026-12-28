@@ -27,6 +27,13 @@ static void order(void)
     CHECK(todo_open == 2 && todo_count == 3 && todo_left() == 2 && todo_find(id) == 2 && !todo[2].ticked);
     todo_finish(0);                           /* xong sau thì đứng trên */
     CHECK(is(0, "Gửi xe") && is(1, "Mua sữa") && is(2, "Đóng tiền điện") && todo_open == 1);
+    todo_tick(0, 5);                          /* bỏ dấu từ trang web hay giọng nói: màn phải vẽ lại */
+    int rev = todo_rev;
+    todo_mark(0, false);
+    CHECK(!todo[0].ticked && todo_rev != rev && todo_open == 1);
+    todo_mark(0, false);
+    todo_mark(1, true);                       /* đã đúng thì thôi */
+    CHECK(todo_open == 1 && is(1, "Mua sữa"));
     CHECK(todo_redo(2) == 1 && is(1, "Đóng tiền điện") && todo_open == 2 && todo[1].id == id);
     CHECK(todo_redo(2) == 2 && is(2, "Mua sữa") && todo_open == 3);
     todo_finish(0);
@@ -69,6 +76,7 @@ static void saving(void)
 
     snprintf(tmp, sizeof(tmp), "%s/.vela_todos.tmp", getenv("HOME"));
     CHECK(!mkdir(tmp, 0700));                 /* chặn chỗ ghi */
+    CHECK(todo_add("x") == -2 && todo_open == 2 && todo_count == 3);
     todo_remove(1);
     CHECK(!todo_saved);
     rmdir(tmp);

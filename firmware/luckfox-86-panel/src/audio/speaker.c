@@ -1,4 +1,5 @@
 #include "speaker.h"
+#include "mono.h"
 #include "pcm.h"
 #include "mic.h"
 #include "storage.h"
@@ -25,20 +26,13 @@ static void (*done)(void);
 static atomic_int rise_ms;
 static _Atomic int64_t rise_from;
 
-static int64_t now_ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
-
-void speaker_rise(int ms) { rise_from = now_ms(); rise_ms = ms; }
+void speaker_rise(int ms) { rise_from = mono_ms(); rise_ms = ms; }
 
 void speaker_scale(int16_t *s, int n)
 {
     int v = speaker_volume() * 10, ms = rise_ms;        /* phần nghìn */
     if (ms) {
-        int64_t gone = now_ms() - rise_from;
+        int64_t gone = mono_ms() - rise_from;
         if (v < RISE_MIN * 10) v = RISE_MIN * 10;
         if (gone < ms) v = 20 + (int)((v - 20) * gone / ms);
     }

@@ -3,9 +3,11 @@
 #include "city.h"
 #include "lang.h"
 #include "land.h"
+#include "paint.h"
 #include "reminder.h"
 #include "scene.h"
 #include "screens.h"
+#include "skin.h"
 #include "voice.h"
 #include "widgets.h"
 #include <stdio.h>
@@ -44,13 +46,6 @@ static uint32_t head_ink;
 static struct { int y, scroll; bool moved; } finger;
 
 /* ---- màu ---- */
-
-static uint32_t mix(uint32_t a, uint32_t b, int pct)
-{
-    uint32_t out = 0;
-    for (int s = 0; s <= 16; s += 8) out |= ((a >> s & 255) * (uint32_t)(100 - pct) + (b >> s & 255) * (uint32_t)pct + 50) / 100 << s;
-    return out;
-}
 
 /* Màu của hai cảnh kia, theo buổi như Vịnh biển. Trả về false ở Vịnh biển */
 static bool set_look(int i, int hour, uint32_t *last)
@@ -97,12 +92,12 @@ static void set_looks(void)
         uint32_t bg = PART[p].bg, deep = PART[p].deep, text = PART[p].ink;
         bool same = bg == last;               /* hai dải liền nhau cùng buổi: dải sau đậm hơn một nấc */
         last = same ? 0 : bg;
-        if (same) bg = mix(bg, deep, 28);
+        if (same) bg = scene_mix(bg, deep, 28);
         look_t *l = &band[i].look;
-        *l = (look_t){ bg, deep, text, mix(text, bg, 25), text };
+        *l = (look_t){ bg, deep, text, scene_mix(text, bg, 25), text };
         if (night) {
-            uint32_t c = text == DARK ? bg : 0xa99cf0, dim = mix(c, 0, 32);
-            *l = (look_t){ mix(bg, 0, i ? 88 : 100), mix(deep, 0, 78), c, dim, dim };
+            uint32_t c = text == DARK ? bg : 0xa99cf0, dim = scene_mix(c, 0, 32);
+            *l = (look_t){ scene_mix(bg, 0, i ? 88 : 100), scene_mix(deep, 0, 78), c, dim, dim };
         }
         if (reminder[i].gone) *l = (look_t){ night ? 0x121212 : 0x4a4558, 0, CREAM, 0xc9c2d3, 0 };
     }
@@ -127,20 +122,14 @@ static int total(void)
     return sum;
 }
 
-static int width(const char *t, int px) { return lv_text_get_width(t, lv_strlen(t), fonts_make(px), 0); }
-
 /* Bỏ bớt chữ ở cuối rồi thêm dấu ba chấm, tới khi vừa */
 static void shorten(char *t, bool (*fits)(const char *, int), int arg)
 {
     size_t n = strlen(t);
-    while (n && !fits(t, arg)) {
-        do n--; while (n && ((unsigned char)t[n] & 0xC0) == 0x80);
-        while (n && t[n - 1] == ' ') n--;
-        strcpy(t + n, "...");
-    }
+    while (n && !fits(t, arg)) n = text_cut(t, n);
 }
 
-static bool fits_row(const char *t, int w) { return width(t, 34) <= w; }
+static bool fits_row(const char *t, int w) { return text_width(t, 34) <= w; }
 
 static int big_height(const char *t)
 {
@@ -192,7 +181,7 @@ static void layout(void)
         reminder_day(reminder[i].at, now, b->day, sizeof(b->day));
         if (reminder[i].days && i != big_band()) reminder_repeat(reminder[i].days, b->day, sizeof(b->day));      /* dải nhỏ chỉ đủ chỗ cho một thứ */
         strcpy(b->text, reminder[i].text);
-        shorten(b->text, fits_row, reminder[i].gone ? 310 - 2 * PAD : 502 - 2 * PAD - (b->day[0] ? width(b->day, 26) + 20 : 0));
+        shorten(b->text, fits_row, reminder[i].gone ? 310 - 2 * PAD : 502 - 2 * PAD - (b->day[0] ? text_width(b->day, 26) + 20 : 0));
         b->to = target(i);
     }
     if (reminder_count) set_big(now);
@@ -200,38 +189,11 @@ static void layout(void)
 
 /* ---- vẽ ---- */
 
-static void rect(lv_layer_t *l, int x, int y, int w, int h, int radius, uint32_t color)
-{
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = lv_color_hex(color);
-    d.radius = radius;
-    lv_area_t a = { x, y, x + w - 1, y + h - 1 };
-    if (w > 0 && h > 0) lv_draw_rect(l, &d, &a);
-}
-
-static void disc(lv_layer_t *l, int x, int y, int r, uint32_t color) { rect(l, x - r, y - r, 2 * r, 2 * r, LV_RADIUS_CIRCLE, color); }
-
-static void word(lv_layer_t *l, const char *t, int x, int baseline, int px, uint32_t color)
-{
-    lv_font_t *f = fonts_make(px);
-    int y = baseline - (f->line_height - f->base_line);
-    lv_draw_label_dsc_t d;
-    lv_draw_label_dsc_init(&d);
-    d.font = f;
-    d.color = lv_color_hex(color);
-    d.text = t;
-    d.text_local = 1;
-    if (px > 60) d.letter_space = -px * 3 / 100;
-    lv_area_t a = { x, y, x + 719, y + f->line_height - 1 };
-    lv_draw_label(l, &d, &a);
-}
-
 static void button(lv_layer_t *l, int x, int y, int w, int h, uint32_t bg, uint32_t color, const char *t)
 {
     if (city_on()) city_pane(l, x, y, w, h, 28, bg, color == DARK);
-    else rect(l, x, y, w, h, 28, bg);
-    word(l, t, x + (w - width(t, 30)) / 2, y + h / 2 + 11, 30, color);
+    else paint_rect(l, x, y, w, h, 28, bg);
+    paint_word(l, t, x + (w - text_width(t, 30)) / 2, y + h / 2 + 11, 30, color);
 }
 
 /* x, y: tâm chuông; angle: độ */
@@ -248,19 +210,6 @@ static void draw_bell(lv_layer_t *l, int x, int y, int size, int angle, uint32_t
     d.pivot = (lv_point_t){ BELL / 2, BELL / 2 };
     lv_area_t a = { x - BELL / 2, y - BELL / 2, x + BELL / 2 - 1, y + BELL / 2 - 1 };
     lv_draw_image(l, &d, &a);
-}
-
-static void ring(lv_layer_t *l, int x, int y, int r, uint32_t color, int opa)
-{
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_opa = 0;
-    d.border_color = lv_color_hex(color);
-    d.border_opa = (lv_opa_t)(opa * 255 / 100);
-    d.border_width = 3;
-    d.radius = LV_RADIUS_CIRCLE;
-    lv_area_t a = { x - r, y - r, x + r - 1, y + r - 1 };
-    lv_draw_rect(l, &d, &a);
 }
 
 /* Ô kính của dải i; chỗ nằm sau phần đầu màn và hàng nút thì để trống */
@@ -282,14 +231,14 @@ static void draw_big(lv_layer_t *l, int i, int y)
     if (city_on()) { l->_clip_area.x1 = LV_MAX(old.x1, 26); l->_clip_area.x2 = LV_MIN(old.x2, 693); l->_clip_area.y1 = LV_MAX(old.y1, y + (i ? 2 : HEAD + 2)); }
     if (l->_clip_area.y1 <= l->_clip_area.y2) {
         for (int k = from; k < 3; k++)
-            if (city_on()) ring(l, x, bell_y, R[k] * 60 / 100, c->bg, 30 + k * 25);
-            else disc(l, x, bell_y, R[k] + (reminder_count == 1 ? 70 : 0), mix(c->bg, c->deep, 85 * (k - from + 1) / (3 - from)));
+            if (city_on()) paint_ring(l, x, bell_y, R[k] * 60 / 100, 3, c->bg, 30 + k * 25);
+            else paint_disc(l, x, bell_y, R[k] + (reminder_count == 1 ? 70 : 0), scene_mix(c->bg, c->deep, 85 * (k - from + 1) / (3 - from)));
         draw_bell(l, x, bell_y, size, -14 * big.up / 100, c->bell);
         char at[32];
         int top = y + (i ? 14 : HEAD);
         snprintf(at, sizeof(at), b->day[0] ? "%s, %s" : "%s%s", b->day, b->clock);
-        word(l, at, 36 + PAD, top + 44, 42, c->ink);
-        word(l, big.left, 36 + PAD + width(at, 42) + 18, top + 44, 28, c->sub);
+        paint_word(l, at, 36 + PAD, top + 44, 42, c->ink);
+        paint_word(l, big.left, 36 + PAD + text_width(at, 42) + 18, top + 44, 28, c->sub);
         lv_font_t *f = fonts_make(big.px);
         lv_draw_label_dsc_t d;
         lv_draw_label_dsc_init(&d);
@@ -305,8 +254,8 @@ static void draw_big(lv_layer_t *l, int i, int y)
     }
     l->_clip_area = old;
     if (i != open_i) return;
-    if (!city_on()) rect(l, 0, ground, 720, ACTS, 0, mix(c->bg, c->deep, 55));
-    uint32_t face = city_on() ? DARK : land_on() ? c->bg : night ? 0x000000 : c->ink == DARK ? c->bg : DARK;
+    if (!city_on()) paint_rect(l, 0, ground, 720, ACTS, 0, scene_mix(c->bg, c->deep, 55));
+    uint32_t face = skin_pick(night ? 0x000000 : c->ink == DARK ? c->bg : DARK, c->bg, DARK);
     if (reminder[i].days) {
         button(l, 24, ground + 12, 214, 88, c->ink, face, tr("Lùi 15 phút"));
         button(l, 253, ground + 12, 214, 88, c->bg, c->ink, tr("Bỏ lần này"));
@@ -323,36 +272,36 @@ static void draw_row(lv_layer_t *l, int i, int y)
     int mid = i ? y + b->h / 2 : y + HEAD + (b->h - HEAD) / 2 - (reminder[i].gone ? 0 : 8);
     mid -= GAP / 2;
     if (reminder[i].gone) {
-        word(l, tr("Đã bỏ"), 34 + PAD, mid + 10, 28, b->look.sub);
-        word(l, b->text, 150 + PAD, mid + 12, 34, b->look.ink);
+        paint_word(l, tr("Đã bỏ"), 34 + PAD, mid + 10, 28, b->look.sub);
+        paint_word(l, b->text, 150 + PAD, mid + 12, 34, b->look.ink);
         button(l, 486 - PAD, mid - 36, 210, 72, CREAM, DARK, tr("Hoàn tác"));
         return;
     }
-    word(l, b->clock, 34 + PAD, mid + 15, 42, b->look.ink);
-    word(l, b->text, 184 + PAD, mid + 13, 34, b->look.ink);
-    word(l, b->day, 686 - PAD - width(b->day, 26), mid + 12, 26, b->look.sub);
+    paint_word(l, b->clock, 34 + PAD, mid + 15, 42, b->look.ink);
+    paint_word(l, b->text, 184 + PAD, mid + 13, 34, b->look.ink);
+    paint_word(l, b->day, 686 - PAD - text_width(b->day, 26), mid + 12, 26, b->look.sub);
 }
 
-static uint32_t empty_ink(void) { return city_on() ? 0xffffff : land_on() ? land_ink(land(), 1) : night ? 0xffc15a : DARK; }
+static uint32_t empty_ink(void) { return skin_lit(night ? 0xffc15a : DARK); }
 
 static void draw_empty(lv_layer_t *l)
 {
     static const uint32_t DAY[3] = { 0xfab24e, 0xf5a043, 0xee8c3c }, NIGHT[3] = { 0x0d0805, 0x180f08, 0x26170b };
     const land_t *c = land();
     uint32_t text = empty_ink(), sub = theme_get() != THEME_BAY ? text : night ? 0xa8682c : 0x4a3530;
-    if (theme_get() == THEME_BAY) rect(l, 0, 0, 720, 720, 0, night ? 0x000000 : 0xffc15a);
-    if (land_on()) rect(l, 0, 0, 720, 720, 0, c->tier[1]);
+    if (theme_get() == THEME_BAY) paint_rect(l, 0, 0, 720, 720, 0, night ? 0x000000 : 0xffc15a);
+    if (land_on()) paint_rect(l, 0, 0, 720, 720, 0, c->tier[1]);
     for (int k = 0; k < 3; k++) {
         int r = (int[]){ 430, 310, 200 }[k];
-        if (city_on()) ring(l, 540, 700, r, 0xffc15a, 30 + k * 25);
-        else disc(l, 540, 700, r, land_on() ? c->tier[k + 2] : (night ? NIGHT : DAY)[k]);
+        if (city_on()) paint_ring(l, 540, 700, r, 3, 0xffc15a, 30 + k * 25);
+        else paint_disc(l, 540, 700, r, land_on() ? c->tier[k + 2] : (night ? NIGHT : DAY)[k]);
     }
-    draw_bell(l, 540, 700, BELL, 0, city_on() ? 0xffc15a : land_on() ? text : night ? 0xa8682c : DARK);
-    word(l, tr("Chưa có"), 34, 196, 96, text);
-    word(l, tr("gì phải nhớ"), 34, 292, 96, text);
-    word(l, voice_wake_enabled() ? tr("Nói “Alexa” rồi bảo") : tr("Chạm micro rồi nói"), 38, 360, 30, sub);
-    word(l, tr("“7 giờ sáng mai"), 38, 408, 36, text);
-    word(l, tr("nhắc mình mang ô”"), 38, 452, 36, text);
+    draw_bell(l, 540, 700, BELL, 0, skin_pick(night ? 0xa8682c : DARK, text, 0xffc15a));
+    paint_word(l, tr("Chưa có"), 34, 196, 96, text);
+    paint_word(l, tr("gì phải nhớ"), 34, 292, 96, text);
+    paint_word(l, voice_wake_enabled() ? tr("Nói “Alexa” rồi bảo") : tr("Chạm micro rồi nói"), 38, 360, 30, sub);
+    paint_word(l, tr("“7 giờ sáng mai"), 38, 408, 36, text);
+    paint_word(l, tr("nhắc mình mang ô”"), 38, 452, 36, text);
 }
 
 /* Dải nằm sau phần đầu màn */
@@ -376,7 +325,7 @@ static void draw(lv_event_t *e)
         l->_clip_area.y2 = LV_MIN(old.y2, y + h - 1);
         if (l->_clip_area.y1 <= l->_clip_area.y2) {
             if (city_on()) draw_card(l, i, y);
-            else rect(l, 0, y, 720, h, 0, band[i].look.bg);
+            else paint_rect(l, 0, y, 720, h, 0, band[i].look.bg);
             if (i == big_band() && !reminder[i].gone) draw_big(l, i, y);
             else draw_row(l, i, y);
         }
@@ -384,23 +333,23 @@ static void draw(lv_event_t *e)
     }
     l->_clip_area = old;
     if (land_on() && reminder_count) {
-        if (y < 720) rect(l, 0, y, 720, 720 - y, 0, land()->tier[7]);
+        if (y < 720) paint_rect(l, 0, y, 720, 720 - y, 0, land()->tier[7]);
         y = -scroll;
         for (int i = 1; i < reminder_count; i++) {
             y += band[i - 1].h;
             if (y > -LAND_EDGE && y < 720 + LAND_EDGE) land_edge(l, 0, y, i, band[i].look.bg, land()->bank);
         }
-    } else if (reminder_count && y < 720 && !city_on()) rect(l, 0, y, 720, 720 - y, 0, night ? 0x000000 : DARK);
+    } else if (reminder_count && y < 720 && !city_on()) paint_rect(l, 0, y, 720, 720 - y, 0, night ? 0x000000 : DARK);
     if (scroll > 0 && city_on()) {            /* che các ô vừa cuộn lên */
         l->_clip_area.y2 = LV_MIN(old.y2, HEAD - 5);
         if (l->_clip_area.y1 <= l->_clip_area.y2) city_draw(l);
         l->_clip_area = old;
-    } else if (scroll > 0) rect(l, 0, 0, 720, HEAD, 0, band[head_band()].look.bg);
-    word(l, tr("Lời nhắc"), 92, 61, 30, head_ink);
+    } else if (scroll > 0) paint_rect(l, 0, 0, 720, HEAD, 0, band[head_band()].look.bg);
+    paint_word(l, tr("Lời nhắc"), 92, 61, 30, head_ink);
     if (live > 1) {
         char n[16];
         snprintf(n, sizeof(n), tr_n("%d việc", live), live);
-        word(l, n, 92 + width(tr("Lời nhắc"), 30) + 16, 61, 24, band[head_band()].look.sub);
+        paint_word(l, n, 92 + text_width(tr("Lời nhắc"), 30) + 16, 61, 24, band[head_band()].look.sub);
     }
 }
 

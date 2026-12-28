@@ -8,6 +8,7 @@
 #include "lang.h"
 #include "reminder.h"
 #include "screens.h"
+#include "skin.h"
 #include "voice.h"
 #include "widgets.h"
 
@@ -101,7 +102,7 @@ static void create(lv_obj_t *root)
     if (!bay) { top = TIER + 44; step = TIER_H; }
     if (city_on()) { x = 50; top = TIER + 39; }
     rows = LV_CLAMP(1, n, BRIEFING_WORK);
-    text_ink = lv_color_hex(bay ? 0x1a1530 : land_on() ? c->ink : 0xffffff);
+    text_ink = lv_color_hex(skin_pick(0x1a1530, c->ink, 0xffffff));
     lv_obj_t *sky = box(root, 720, 720, lv_color_hex(land_on() ? c->sky[0] : 0xffd98a)), *sea = box(root, 720, 720 - SEA, lv_color_hex(0x1a1438));
     lv_obj_set_style_radius(sky, 0, 0);
     lv_obj_set_style_radius(sea, 0, 0);

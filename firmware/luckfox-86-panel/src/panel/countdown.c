@@ -1,24 +1,18 @@
 #include "countdown.h"
 #include "lang.h"
+#include "mono.h"
 #include <stdio.h>
 #include <time.h>
 
 static countdown_t slot[COUNTDOWNS];
 const countdown_t *const countdown = slot;
 
-static int64_t now_ms(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
-}
-
 int countdown_start(int seconds, const char *text)
 {
     for (int i = 0; i < COUNTDOWNS; i++) {
         if (countdown[i].on) continue;
         static int last_id;
-        slot[i] = (countdown_t){ .on = true, .id = ++last_id, .total = seconds, .end = now_ms() + (int64_t)seconds * 1000 };
+        slot[i] = (countdown_t){ .on = true, .id = ++last_id, .total = seconds, .end = mono_ms() + (int64_t)seconds * 1000 };
         snprintf(slot[i].text, sizeof(slot[i].text), "%s", text);
         return i;
     }
@@ -28,7 +22,7 @@ int countdown_start(int seconds, const char *text)
 int countdown_left(int i)
 {
     const countdown_t *c = &countdown[i];
-    int64_t ms = c->held ? c->held : c->end - now_ms();
+    int64_t ms = c->held ? c->held : c->end - mono_ms();
     return c->on && ms > 0 ? (int)((ms + 999) / 1000) : 0;
 }
 
@@ -37,13 +31,13 @@ void countdown_set(int i, int seconds)
     countdown_t *c = &slot[i];
     c->total += seconds - countdown_left(i);
     if (c->held) c->held = (int64_t)seconds * 1000;
-    else c->end = now_ms() + (int64_t)seconds * 1000;
+    else c->end = mono_ms() + (int64_t)seconds * 1000;
 }
 
 void countdown_hold(int i)
 {
     countdown_t *c = &slot[i];
-    int64_t now = now_ms();
+    int64_t now = mono_ms();
     if (c->held) { c->end = now + c->held; c->held = 0; }
     else if (c->end > now) c->held = c->end - now;           /* vừa hết giờ thì để nó reo */
 }

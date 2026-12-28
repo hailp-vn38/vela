@@ -242,7 +242,8 @@ static void reminders(void)
     CHECK(at(0).tm_mday == tm.tm_mday && at(0).tm_hour == 7);
     OK("reminder.update", "{\"time\":\"08:30\"}", " lúc 08:30.");             /* giữ ngày */
     CHECK(at(0).tm_mday == tm.tm_mday);
-    OK("reminder.update", "{\"date\":\"2098-12-25\"}", "Thứ năm, 25/12/2098 lúc 08:30.");      /* giữ giờ */
+    BAD("reminder.update", "{\"date\":\"2098-12-25\"}", "2037");             /* time_t trên bo có 32 bit */
+    OK("reminder.update", "{\"date\":\"2036-12-25\"}", "Thứ năm, 25/12/2036 lúc 08:30.");      /* giữ giờ */
     OK("reminder.cancel", "{}", "Đã bỏ");
 
     /* giờ vừa qua: không nói ngày thì mai, nói đúng thứ hôm nay thì tuần sau, nói "today" thì lỗi */
@@ -370,7 +371,7 @@ static void calendar(void)
     OK("calendar.lookup", "{\"lunar\":\"15/7\"}", "\"event\":\"Vu Lan\"");
     OK("calendar.lookup", "{\"lunar\":\"30/2\"}", "\"day\":30,\"month\":2");
     OK("calendar.lookup", "{}", "\"days_from_today\":0");
-    BAD("calendar.lookup", "{\"date\":\"2027-02-30\"}", "Không có ngày 30/2/2027");
+    BAD("calendar.lookup", "{\"date\":\"2027-02-30\"}", "Không có ngày 2027-02-30");
     BAD("calendar.lookup", "{\"date\":\"6/2/2027\"}", "YYYY-MM-DD");
     BAD("calendar.lookup", "{\"lunar\":\"31/7\"}", "15/7");
     BAD("calendar.lookup", "{\"lunar\":\"1/1\",\"date\":\"2027-02-06\"}", "một trong hai");

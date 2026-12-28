@@ -7,6 +7,7 @@
 #include "lang.h"
 #include "lunar.h"
 #include "music_data.h"
+#include "paint.h"
 #include "reminder.h"
 #include "screens.h"
 #include "todo.h"
@@ -94,15 +95,6 @@ static bool status(int i, char *text, size_t cap)
 
 static uint32_t glow(int i) { return APP[i].glow ? APP[i].glow : APP[i].wall; }       /* màu trên kính: tường sẫm quá thì có màu sáng thay */
 
-static void rect(lv_layer_t *l, int x, int y, int w, int h, uint32_t color)
-{
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.bg_color = lv_color_hex(color);
-    lv_area_t a = { x, y, x + w - 1, y + h - 1 };
-    lv_draw_rect(l, &d, &a);
-}
-
 static void triangle(lv_layer_t *l, int x1, int y1, int x2, int y2, int x3, int y3, uint32_t color)
 {
     lv_draw_triangle_dsc_t d;
@@ -140,10 +132,10 @@ static void draw_house(lv_event_t *e)
     int x = o.x1 + EAVES, y = o.y1 + ROOF, right = o.x2 + 1 - EAVES, wall = right - x;
     if (APP[i].shape == GABLE) triangle(l, x - EAVES, y, x + wall / 2, y - ROOF, right + EAVES, y, c);
     if (APP[i].shape == SHED) {
-        rect(l, x - EAVES, y - 24, wall + 2 * EAVES, 24, c);
+        paint_rect(l, x - EAVES, y - 24, wall + 2 * EAVES, 24, 0, c);
         triangle(l, x - EAVES, y - 24, right + EAVES, y - ROOF, right + EAVES, y - 24, c);
     }
-    if (APP[i].shape == STEPS) for (int k = 0; k < 3; k++) rect(l, x + (int[]){ 0, 44, 82 }[k] * wall / WALL, y - 22 * (k + 1), wall - 2 * ((int[]){ 0, 44, 82 }[k] * wall / WALL), 22, c);
+    if (APP[i].shape == STEPS) for (int k = 0; k < 3; k++) paint_rect(l, x + (int[]){ 0, 44, 82 }[k] * wall / WALL, y - 22 * (k + 1), wall - 2 * ((int[]){ 0, 44, 82 }[k] * wall / WALL), 22, 0, c);
     if (APP[i].shape == ARCH) {               /* cung tròn dây rộng bằng tường, cao ROOF */
         int r = (wall * wall / 4 + ROOF * ROOF) / (2 * ROOF);
         lv_draw_rect_dsc_t d;
@@ -155,7 +147,7 @@ static void draw_house(lv_event_t *e)
         if (l->_clip_area.y1 <= l->_clip_area.y2) lv_draw_rect(l, &d, &a);
         l->_clip_area = old;
     }
-    rect(l, x, y, wall, o.y2 - y + 1, APP[i].wall);
+    paint_rect(l, x, y, wall, o.y2 - y + 1, 0, APP[i].wall);
     if (i == ALBUM) draw_picture(l, x + 16, y + 24);
 }
 

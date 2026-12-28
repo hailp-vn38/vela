@@ -2,7 +2,9 @@
 #include "cJSON.h"
 #include "lang.h"
 #include "log.h"
+#include "lunar.h"
 #include "storage.h"
+#include "utf8.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,17 +53,6 @@ static int insert(reminder_t r)
 
 static void take(int i) { memmove(&item[i], &item[i + 1], sizeof(item[0]) * (size_t)(--reminder_count - i)); }
 
-static void set_text(reminder_t *r, const char *text)
-{
-    size_t n = strlen(text);
-    if (n >= sizeof(r->text)) {               /* cắt đúng ranh giới UTF-8 */
-        n = sizeof(r->text) - 1;
-        while (n && ((unsigned char)text[n] & 0xC0) == 0x80) n--;
-    }
-    memcpy(r->text, text, n);
-    r->text[n] = 0;
-}
-
 static int number(const cJSON *o, const char *key)
 {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(o, key);
@@ -84,7 +75,7 @@ void reminder_load(void)
                          .wake = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(o, "wake")) };
         if (reminder_count == REMINDERS || !text || !cJSON_IsNumber(at) || r.id < 1 || r.days < 0 || r.days > EVERY_DAY || r.clock < 0 || r.clock >= 1440) continue;
         r.at = (time_t)at->valuedouble;
-        set_text(&r, text);
+        utf8_append(r.text, sizeof(r.text), text);
         insert(r);
         if (r.id > last_id) last_id = r.id;
     }
@@ -100,10 +91,22 @@ int reminder_add(time_t at, int days, bool wake, const char *text)
     struct tm tm;
     localtime_r(&at, &tm);
     reminder_t r = { .id = ++last_id, .at = at, .days = days, .clock = tm.tm_hour * 60 + tm.tm_min, .wake = wake };
-    set_text(&r, text);
+    utf8_append(r.text, sizeof(r.text), text);
     int i = insert(r);
     changed();
-    return i;
+    if (reminder_saved) return i;
+    reminder_remove(i);
+    return -2;
+}
+
+bool reminder_cancel(int i)
+{
+    reminder_t old = item[i];
+    reminder_remove(i);
+    if (reminder_saved) return true;
+    insert(old);
+    changed();
+    return false;
 }
 
 void reminder_remove(int i)
@@ -139,6 +142,32 @@ const reminder_t *reminder_next(void)
 {
     for (int i = 0; i < reminder_count; i++) if (!item[i].gone && !item[i].ringing) return &item[i];
     return NULL;
+}
+
+/* ---- giờ nhắc ---- */
+
+int reminder_parse_clock(const char *s)
+{
+    int h, m, used = 0;
+    return sscanf(s, "%2d:%2d%n", &h, &m, &used) != 2 || s[used] || h < 0 || h > 23 || m < 0 || m > 59 ? -1 : h * 60 + m;
+}
+
+static time_t time_on(int day, int clock)
+{
+    date_t d = day_solar(day);
+    struct tm tm = { .tm_year = d.y - 1900, .tm_mon = d.m - 1, .tm_mday = d.d, .tm_hour = clock / 60, .tm_min = clock % 60, .tm_isdst = -1 };
+    return mktime(&tm);
+}
+
+time_t reminder_at(int day, int clock, time_t now)
+{
+    if (!day) {
+        time_t at = time_on(day_of(now), clock);
+        return at > now ? at : time_on(day_of(now) + 1, clock);
+    }
+    if (day_solar(day).y > 2037) return -1;
+    time_t at = time_on(day, clock);
+    return at > now ? at : 0;
 }
 
 /* ---- lặp lại, reo ---- */

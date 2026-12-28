@@ -1,6 +1,8 @@
 #include "form.h"
 #include "keyboard.h"
 #include "land.h"
+#include "paint.h"
+#include "skin.h"
 #include "stage.h"
 #include "widgets.h"
 
@@ -15,7 +17,7 @@ bool form_bay(void) { return theme_get() == THEME_BAY; }
 /* Đồng ruộng có nhà sàn và cò; lúc xong thì thêm cò và lúa */
 static void draw_field(lv_layer_t *l, const land_t *c, bool done)
 {
-    land_rect(l, 0, 0, 720, 460, 0, c->sky[0]);
+    paint_rect(l, 0, 0, 720, 460, 0, c->sky[0]);
     land_sun(l, c, done ? 590 : 560, done ? 392 : 420, 95);
     land_rain(l, c);
     land_house(l, 58, 347, 100);
@@ -40,14 +42,14 @@ static void draw_land(lv_layer_t *l, form_t kind)
     const land_t *c = land();
     if (kind <= FORM_PAD_BAD) {
         static const int R[3] = { 215, 150, 92 };
-        land_rect(l, 0, 0, 720, 200, 0, c->sky[0]);
-        for (int i = 0; i < 3; i++) land_disc(l, 656, 54, R[i], c->sky[i + 1]);
-        if (KEYS[kind].sun) land_disc(l, 656, 54, 33, c->sun);
+        paint_rect(l, 0, 0, 720, 200, 0, c->sky[0]);
+        for (int i = 0; i < 3; i++) paint_disc(l, 656, 54, R[i], c->sky[i + 1]);
+        if (KEYS[kind].sun) paint_disc(l, 656, 54, 33, c->sun);
         land_rain(l, c);
         land_tier(l, c, KEYS[kind].upper, 0, c->tier[4]);
         land_tier(l, c, KEYS[kind].lower, 1, c->tier[7]);
     } else if (kind <= FORM_WEB) {
-        land_rect(l, 0, 0, 720, 200, 0, c->sky[0]);
+        paint_rect(l, 0, 0, 720, 200, 0, c->sky[0]);
         land_sun(l, c, 560, 112, 62);
         land_rain(l, c);
         land_house(l, 494, 28, 77);
@@ -59,7 +61,7 @@ static void draw_land(lv_layer_t *l, form_t kind)
             land_tier(l, c, 562, 0, c->tier[7]);
         }
     } else if (kind == FORM_CODE) {
-        land_rect(l, 0, 0, 720, 530, 0, c->sky[0]);
+        paint_rect(l, 0, 0, 720, 530, 0, c->sky[0]);
         land_sun(l, c, 690, 470, 90);
         land_rain(l, c);
         land_tier(l, c, 516, 0, c->tier[3]);
@@ -122,7 +124,7 @@ void form_skin(lv_obj_t *o, part_t part)
     if (form_bay()) return;
     const land_t *c = land();
     bool input = part <= PART_BAD, bad = part == PART_BAD || part == PART_WIPE;
-    uint32_t ink = part == PART_MAIN ? 0x1a1530 : land_on() ? (bad ? 0xfff3e2 : c->ink) : 0xffffff;
+    uint32_t ink = part == PART_MAIN ? 0x1a1530 : land_on() && bad ? 0xfff3e2 : skin_ink(0);
     if (land_on()) {
         const uint32_t BG[] = { [PART_INPUT] = c->tier[7], [PART_BAD] = 0xb23a35, [PART_MAIN] = c->ripe, [PART_OFF] = c->tier[6], [PART_BTN] = c->tier[5],
                                 [PART_WIPE] = 0xb23a35, [PART_KEY] = c->tier[5], [PART_FN] = c->tier[4], [PART_SPACE] = c->tier[6] };
@@ -137,7 +139,7 @@ void form_skin(lv_obj_t *o, part_t part)
     lv_obj_set_style_text_color(o, lv_color_hex(ink), 0);
     lv_obj_set_style_text_color(o, lv_color_hex(ink), LV_PART_TEXTAREA_PLACEHOLDER);
     lv_obj_set_style_text_opa(o, 150, LV_PART_TEXTAREA_PLACEHOLDER);
-    lv_obj_set_style_border_color(o, lv_color_hex(bad ? ink : land_on() ? c->ripe : 0xffd9a0), LV_PART_CURSOR | LV_STATE_FOCUSED);
+    lv_obj_set_style_border_color(o, lv_color_hex(bad ? ink : skin_key(0)), LV_PART_CURSOR | LV_STATE_FOCUSED);
 }
 
 void form_keyboard(lv_obj_t *page, lv_obj_t *ta, uint32_t key, uint32_t number, uint32_t fn)

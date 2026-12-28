@@ -10,6 +10,7 @@
 #include "home.h"
 #include "land.h"
 #include "music_data.h"
+#include "paint.h"
 #include "photo_frame.h"
 #include "quiet.h"
 #include "reminder.h"
@@ -46,23 +47,13 @@ static lv_image_dsc_t dsc;
 
 static void light(void *o, int32_t pct) { (void)o; level_pct = pct; backlight_apply(pct); }
 
-static void circle(lv_layer_t *layer, int r, uint32_t color)
-{
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.radius = LV_RADIUS_CIRCLE;
-    d.bg_color = lv_color_hex(color);
-    lv_area_t a = { look->x - r, look->y - r, look->x + r - 1, look->y + r - 1 };
-    lv_draw_rect(layer, &d, &a);
-}
-
 static void draw_sky(lv_event_t *e)
 {
     lv_layer_t *layer = lv_event_get_layer(e);
     if (!look || (city_on() && !look->night)) return;
     if (land_on() && !look->night) { land_sun(layer, land_of(scene_now()), look->x, look->y, 110); return; }
-    if (look->ring[0]) { circle(layer, 330, look->ring[0]); circle(layer, 230, look->ring[1]); }
-    if (look->r) circle(layer, look->r, look->sun);
+    if (look->ring[0]) { paint_disc(layer, look->x, look->y, 330, look->ring[0]); paint_disc(layer, look->x, look->y, 230, look->ring[1]); }
+    if (look->r) paint_disc(layer, look->x, look->y, look->r, look->sun);
 }
 
 /* ---- hai cảnh kia ---- */
@@ -97,7 +88,7 @@ static void draw_shore(lv_event_t *e)
     int y = a.y1 + LAND_EDGE / 2;
     if (!look) return;
     if (land_on()) land_edge(l, 0, y, 0, look->sea, look->night ? 0x0c211a : land_of(scene_now())->bank);
-    else if (look->night || timing()) land_rect(l, 0, y - 1, 720, 2, 0, look->night ? 0x39406a : 0xc9ffe9);
+    else if (look->night || timing()) paint_rect(l, 0, y - 1, 720, 2, 0, look->night ? 0x39406a : 0xc9ffe9);
 }
 
 static void drop_photo(void)

@@ -3,6 +3,7 @@
 #include "device.h"
 #include "http.h"
 #include "log.h"
+#include "mono.h"
 #include "sha256.h"
 #include <dirent.h>
 #include <errno.h>
@@ -283,17 +284,10 @@ static bool check(void)
     return true;
 }
 
-static int64_t now_s(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec;
-}
-
 /* Chờ tới lượt sau, hoặc tới khi có người bấm kiểm tra. Đo bằng đồng hồ chạy đều: NTP chỉnh giờ không làm ngắn hay dài ra */
 static void rest(int seconds)
 {
-    for (int64_t end = now_s() + seconds; now_s() < end; usleep(500000)) {
+    for (int64_t end = (int64_t)mono_s() + seconds; (int64_t)mono_s() < end; usleep(500000)) {
         pthread_mutex_lock(&lock);
         bool now = asked;
         asked = false;
@@ -305,14 +299,14 @@ static void rest(int seconds)
 static void *work(void *arg)
 {
     (void)arg;
-    int64_t started = now_s();
-    while (on_trial() && now_s() - started < TRIAL_ALIVE_S) sleep(1);
+    int64_t started = (int64_t)mono_s();
+    while (on_trial() && (int64_t)mono_s() - started < TRIAL_ALIVE_S) sleep(1);
     for (;;) {
         pthread_mutex_lock(&disk);
         bool ok = check();
         pthread_mutex_unlock(&disk);
         if (!on_trial()) { rest(UPDATE_POLL_S); continue; }
-        if (!ok && now_s() - started > TRIAL_LIMIT_S) {
+        if (!ok && (int64_t)mono_s() - started > TRIAL_LIMIT_S) {
             log_line("cập nhật: bản %.12s không nối được server, quay về bản cũ", running);
             _exit(EXIT_ROLLBACK);
         }

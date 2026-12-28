@@ -4,7 +4,9 @@
 #include "land.h"
 #include "music_data.h"
 #include "music_parts.h"
+#include "paint.h"
 #include "screens.h"
+#include "skin.h"
 #include "widgets.h"
 
 #define HEAD 332
@@ -20,7 +22,7 @@ static int lit;                               /* dòng đang tô sáng; -1: khô
 
 static lv_obj_t *row_of(int i) { return lv_obj_get_child(view, i + 1); }      /* con đầu tiên là phần đầu */
 
-static lv_color_t lit_ink(void) { return land_on() ? lv_color_hex(land_ink(land(), 1)) : city_on() ? MUSIC_INK : MUSIC_DARK; }
+static lv_color_t lit_ink(void) { return lv_color_hex(skin_lit(0x1a1530)); }
 
 /* Ruộng bậc thang: mỗi dòng một thửa, tự vẽ mép trên của mình; Thành phố: ô kính cho bài đang phát, còn lại chỉ có vạch chia */
 static uint32_t field(int i) { return land()->tier[i >= 0 && i == lit ? 1 : 4]; }
@@ -36,8 +38,8 @@ static void draw_row(lv_event_t *e)
         else if (i + 1 != lit) city_shade(l, 40, a.y2 - 1, 640, 2, 0xffffff, 19);
         return;
     }
-    if (i) land_rect(l, 0, a.y1, 720, LAND_EDGE, 0, field(i - 1));
-    land_rect(l, 0, a.y1 + LAND_EDGE, 720, ROW - LAND_EDGE, 0, field(i));
+    if (i) paint_rect(l, 0, a.y1, 720, LAND_EDGE, 0, field(i - 1));
+    paint_rect(l, 0, a.y1 + LAND_EDGE, 720, ROW - LAND_EDGE, 0, field(i));
     land_edge(l, 0, a.y1 + LAND_EDGE / 2, i, field(i), land()->bank);
 }
 
@@ -45,7 +47,7 @@ static void draw_sky(lv_event_t *e)
 {
     lv_layer_t *l = lv_event_get_layer(e);
     if (city_on()) { city_draw(l); return; }
-    land_rect(l, 0, 0, 720, 720, 0, land()->sky[0]);
+    paint_rect(l, 0, 0, 720, 720, 0, land()->sky[0]);
     land_sun(l, land(), 585, 215, 95);
 }
 
