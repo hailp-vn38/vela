@@ -28,8 +28,58 @@ async fn long_result_is_truncated_by_budget() {
     let args = json!({"file": "wiki/long.md", "max_lines": 600});
     let result = wiki.tools().call(&ctx, "wiki_get", args).await.unwrap();
     assert!(result.truncated);
-    assert!(result.content.contains("[truncated"));
+    assert!(
+        result
+            .content
+            .contains("trên tổng 600 dòng; đọc tiếp với from_line=")
+    );
     assert!(result.content.len() <= 5_200 + 256);
+}
+
+/// Follow the footer from line 1 to the end, as the ingest prompt tells the agent to.
+#[tokio::test]
+async fn following_the_footer_reads_every_line_once() {
+    let (_dir, wiki) = fixture();
+    let body: String = (1..=900)
+        .map(|n| format!("dòng \"{n}\" {}\n", "x".repeat(n % 90)))
+        .collect();
+    wiki.files().write("sources/long.md", &body, None).unwrap();
+    for (tools, limit) in [(wiki.tools(), 36_000), (super::mcp(&wiki), 12_000)] {
+        let (mut from, mut read, mut calls) = (1, String::new(), 0);
+        loop {
+            let args = json!({"file": "sources/long.md", "from_line": from});
+            let result = call(&tools, Access::ReadOnly, "wiki_get", args)
+                .await
+                .unwrap();
+            assert!(result.to_value().to_string().len() <= limit);
+            let text = result.content.split_once("\n\n").unwrap().1;
+            calls += 1;
+            let Some((lines, footer)) = text.split_once("\n\n… [") else {
+                read.push_str(text);
+                break;
+            };
+            read.push_str(lines);
+            read.push('\n');
+            let next = footer.split_once("from_line=").unwrap().1;
+            from = next.trim_end_matches(']').parse().unwrap();
+        }
+        assert_eq!(read, body.trim_end_matches('\n'));
+        assert!(calls >= 3);
+    }
+}
+
+#[tokio::test]
+async fn a_line_over_the_limit_is_cut_and_the_next_one_stays_reachable() {
+    let (_dir, wiki) = fixture();
+    let body = format!("{}\nlast\n", "ộ".repeat(20_000));
+    wiki.files().write("sources/wide.md", &body, None).unwrap();
+    let args = json!({"file": "sources/wide.md"});
+    let result = call(&wiki.tools(), Access::ReadOnly, "wiki_get", args)
+        .await
+        .unwrap();
+    assert!(result.truncated);
+    assert!(result.content.contains("...[truncated]"));
+    assert!(result.content.ends_with("from_line=2]"));
 }
 
 #[tokio::test]
