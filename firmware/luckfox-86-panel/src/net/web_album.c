@@ -1,4 +1,5 @@
-/* Album trên trang web: GET /api/photos, POST /api/photos (điểm ảnh rồi tới JPEG nhỏ), GET /api/photos/<số>/thumb, DELETE /api/photos/<số> */
+/* Album trên trang web: GET /api/photos, POST /api/photos (điểm ảnh rồi tới JPEG nhỏ), GET /api/photos/<số>/thumb, DELETE /api/photos/<số>,
+ * PUT và DELETE /api/photos/<số>/chosen: chọn, bỏ chọn cho màn chờ */
 #include "album.h"
 #include "cJSON.h"
 #include "web_http.h"
@@ -12,7 +13,10 @@ static int list(struct mg_connection *c)
     if (!ids) return web_reply_json(c, 503, "", "{\"error\":\"busy\"}");
     cJSON *o = cJSON_CreateObject();
     cJSON_AddNumberToObject(o, "version", album_version());                /* đọc trước danh sách: ảnh đổi giữa chừng thì trang sẽ hỏi lại */
-    cJSON_AddItemToObject(o, "photos", cJSON_CreateIntArray(ids, album_list(ids, ALBUM_MAX)));
+    int n = album_list(ids, ALBUM_MAX), k = 0;
+    cJSON_AddItemToObject(o, "photos", cJSON_CreateIntArray(ids, n));
+    for (int i = 0; i < n; i++) if (album_chosen(ids[i])) ids[k++] = ids[i];
+    cJSON_AddItemToObject(o, "chosen", cJSON_CreateIntArray(ids, k));
     cJSON_AddBoolToObject(o, "full", album_full());
     char *s = cJSON_PrintUnformatted(o);
     int code = web_reply_json(c, 200, "", s);
@@ -58,7 +62,8 @@ int web_album(struct mg_connection *c, const char *method, const char *path)
     if (!path[0]) return get ? list(c) : !strcmp(method, "POST") ? add(c) : 0;
     if (sscanf(path, "/%9d%n", &id, &used) != 1 || id <= 0) return 0;
     if (get && !strcmp(path + used, "/thumb")) return thumb(c, id);
-    if (!strcmp(method, "DELETE") && !path[used])
-        return album_remove(id) ? web_reply_json(c, 200, "", "{}") : web_reply_json(c, 404, "", "{\"error\":\"not_found\"}");
+    bool drop = !strcmp(method, "DELETE"), chosen = !strcmp(path + used, "/chosen");
+    if ((drop && !path[used]) || (chosen && (drop || !strcmp(method, "PUT"))))
+        return (chosen ? album_choose(id, !drop) : album_remove(id)) ? web_reply_json(c, 200, "", "{}") : web_reply_json(c, 404, "", "{\"error\":\"not_found\"}");
     return 0;
 }

@@ -53,9 +53,11 @@ int main(void)
     int ids[8];
     store_dir("album", dir, sizeof(dir));
     mkdir(dir, 0700);
+    put(dir, "4.sel"); put(dir, "2.sel"); put(dir, "2.bgr"); snprintf(path, sizeof(path), "%s/2.bgr", dir); CHECK(!truncate(path, ALBUM_BYTES));
     put(dir, "7.bgr.tmp"); put(dir, "7.jpg");            /* mất điện giữa lúc tải */
     put(dir, "3.bgr"); put(dir, "ghi-chu.txt"); put(dir, "5.txt.bak"); put(dir, "6.png");          /* tệp cụt, tệp lạ */
     album_init();
+    CHECK(album_chosen(2) && !has(dir, "4.sel") && album_remove(2));         /* nhớ qua lần chạy sau, không để sót dấu của ảnh đã mất */
     CHECK(album_count() == 0 && !has(dir, "7.bgr.tmp") && !has(dir, "7.jpg") && has(dir, "ghi-chu.txt") && has(dir, "5.txt.bak") && has(dir, "6.png"));
 
     uint32_t v = album_version();
@@ -66,6 +68,12 @@ int main(void)
 
     CHECK(album_next(0) == 10 && album_next(10) == 9 && album_next(8) == 10 && album_next(99) == 10);
     CHECK(album_read(9, px) && px[0] == 0xff030214 && !album_read(77, px));
+
+    /* chọn cho màn chờ */
+    CHECK(album_shown(8) && !album_chosen(8) && !album_shown(99) && !album_choose(99, true));
+    CHECK(album_choose(8, true) && album_chosen(8) && !album_shown(9) && album_next(0) == 8 && album_next(8) == 8 && has(dir, "8.sel"));
+    CHECK(album_choose(9, true) && album_next(9) == 8 && album_next(8) == 9 && album_next(10) == 9);
+    CHECK(album_choose(8, false) && !has(dir, "8.sel") && album_next(9) == 9);
 
     /* thiếu dữ liệu thì không để lại gì */
     v = album_version();
@@ -80,7 +88,7 @@ int main(void)
     album_want((int[]){ 8, 9, 10 }, 3);
     CHECK(wait_photo(8) == ALBUM_READY && album_photo(10, px) == ALBUM_READY);
 
-    CHECK(album_remove(9) && !album_remove(9) && album_count() == 2 && !has(dir, "9.bgr") && !has(dir, "9.jpg"));
+    CHECK(album_remove(9) && !album_remove(9) && album_count() == 2 && !has(dir, "9.bgr") && !has(dir, "9.jpg") && !has(dir, "9.sel") && album_shown(8));
     CHECK(album_next(9) == 8);                /* ảnh đang hiện vừa bị xóa */
     album_want(NULL, 0);
     CHECK(album_photo(10, px) == ALBUM_WAIT);

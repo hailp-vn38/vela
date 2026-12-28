@@ -11,7 +11,7 @@ typedef struct { lv_obj_t *o; uint32_t *px; lv_image_dsc_t dsc; } sheet_t;
 static lv_obj_t *frame, *stage, *clock_at, *bell, *bell_at;
 static sheet_t sheets[2];
 static int cur, id, skipped;                  /* id: ảnh hiện gần nhất, giữ qua các lần nghỉ; skipped: ảnh đọc hỏng vừa bỏ qua */
-static uint32_t since;
+static uint32_t since, version;
 static bool on, running;
 
 static void place(sheet_t *s, int x)
@@ -50,6 +50,7 @@ static bool start(void)
     cur = skipped = 0;
     place(&sheets[0], 0);
     since = lv_tick_get();
+    version = album_version();
     return true;
 }
 
@@ -79,7 +80,11 @@ bool photo_frame_run(const char *now, const char *next_reminder)
     set_text(clock_at, now);
     set_text(bell_at, next_reminder);
     show(bell, next_reminder[0]);
-    if (lv_tick_elaps(since) >= EVERY_MS) advance();
+    if (version != album_version()) {         /* ảnh đang hiện vừa bị xóa hoặc không còn được chọn: đổi luôn */
+        version = album_version();
+        if (!album_shown(id)) since = lv_tick_get() - EVERY_MS;
+    }
+    if (lv_tick_elaps(since) >= EVERY_MS && !lv_anim_get(stage, set_slide)) advance();
     return true;
 }
 

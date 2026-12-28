@@ -22,12 +22,14 @@
 #endif
 #define RETRY_S 30
 #define APPLY_S 3                             /* chờ luồng giao diện áp dụng */
-#define HEAD "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" \
+#define HEAD "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" \
              "Content-Security-Policy: default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\nConnection: close\r\n"
 
 extern const unsigned char web_html_data[], web_js_data[], web_css_data[];
 extern const size_t web_html_size, web_js_size, web_css_size;
 
+static struct { const char *uri, *type; const void *data; size_t size; } file[2];      /* web_add_file() */
+static int files;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static char pin[WEB_PIN], token[TOKEN];       /* mọi trình duyệt đã nhập đúng mã dùng chung một token */
 static pthread_mutex_t one_change = PTHREAD_MUTEX_INITIALIZER;     /* trình duyệt gửi cùng lúc thì lần lượt từng cái */
@@ -92,7 +94,8 @@ static bool same(const char *a, const char *b, size_t n)          /* thời gian
 
 int web_reply(struct mg_connection *c, int code, const char *type, const char *extra, const void *body, size_t n)
 {
-    mg_printf(c, "HTTP/1.1 %d %s\r\n" HEAD "%sContent-Type: %s\r\nContent-Length: %zu\r\n\r\n", code, mg_get_response_code_text(c, code), extra, type, n);
+    mg_printf(c, "HTTP/1.1 %d %s\r\n" HEAD "%s%sContent-Type: %s\r\nContent-Length: %zu\r\n\r\n", code, mg_get_response_code_text(c, code),
+              strstr(extra, "Cache-Control:") ? "" : "Cache-Control: no-store\r\n", extra, type, n);
     mg_write(c, body, n);
     return code;
 }
@@ -245,6 +248,7 @@ static int handle(struct mg_connection *c)
     if (get && !strcmp(uri, "/")) return web_reply(c, 200, "text/html; charset=utf-8", "", web_html_data, web_html_size);
     if (get && !strcmp(uri, "/app.js")) return web_reply(c, 200, "text/javascript; charset=utf-8", "", web_js_data, web_js_size);
     if (get && !strcmp(uri, "/style.css")) return web_reply(c, 200, "text/css; charset=utf-8", "", web_css_data, web_css_size);
+    for (int i = 0; get && i < files; i++) if (!strcmp(uri, file[i].uri)) return web_reply(c, 200, file[i].type, "Cache-Control: max-age=604800\r\n", file[i].data, file[i].size);
     if (post && !strcmp(uri, "/api/login")) return login(c);
     if (!strncmp(uri, "/api/", 5) && !logged_in(c)) return web_reply_json(c, 401, "", "{\"error\":\"login\"}");
     if (get && !strcmp(uri, "/api/status")) return status(c);
@@ -303,6 +307,15 @@ static void *keeper(void *unused)
         }
     }
     return NULL;
+}
+
+void web_add_file(const char *uri, const char *type, const void *data, size_t size)
+{
+    if (files == sizeof(file) / sizeof(*file)) return;
+    file[files].uri = uri;
+    file[files].type = type;
+    file[files].data = data;
+    file[files++].size = size;
 }
 
 void web_start(void)

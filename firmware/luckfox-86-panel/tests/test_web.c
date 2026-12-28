@@ -81,6 +81,10 @@ static void photos(const char *home, const char *cookie)
     CHECK(ask("POST /api/photos", home, cookie, "ngan") == 400);
     CHECK(ask("GET /api/photos", home, cookie, "") == 200 && strstr(out, "\"photos\":[1]"));
     CHECK(ask("GET /api/photos/1/thumb", home, cookie, "") == 200 && strstr(out, "image/jpeg") && strstr(out, "-anh-nho"));
+    CHECK(ask("PUT /api/photos/1/chosen", home, cookie, "") == 200 && album_chosen(1) && ask("PUT /api/photos/9/chosen", home, cookie, "") == 404);
+    CHECK(ask("GET /api/photos", home, cookie, "") == 200 && strstr(out, "\"chosen\":[1]"));
+    CHECK(ask("PUT /api/photos/1/chosen", home, "", "") == 401 && ask("POST /api/photos/1/chosen", home, cookie, "") == 404);
+    CHECK(ask("DELETE /api/photos/1/chosen", home, cookie, "") == 200 && !album_chosen(1) && album_count() == 1);
     CHECK(ask("GET /api/photos/9/thumb", home, cookie, "") == 404 && ask("GET /api/photos/../web_pin", home, cookie, "") == 404);
     snprintf(evil, sizeof(evil), "%sOrigin: http://xau.example\r\n", cookie);
     CHECK(ask("DELETE /api/photos/1", home, evil, "") == 403 && album_count() == 1);
@@ -138,6 +142,7 @@ int main(void)
     const char *home = "192.168.1.88";
     char pin[WEB_PIN], wrong[WEB_PIN], old[WEB_PIN], cookie[160];
     port = atoi(getenv("PANEL_WEB_PORT"));
+    web_add_file("/font.ttf", "font/ttf", "chu", 3);
     web_start();
     CHECK(wait_for(WEB_ON) && web_port() == port);
     web_pin(pin);
@@ -148,6 +153,7 @@ int main(void)
     /* trang tĩnh ai cũng lấy được, số liệu thì không */
     CHECK(ask("GET /", home, "", "") == 200 && strstr(out, "<!doctype html>") && strstr(out, "Content-Security-Policy"));
     CHECK(ask("GET /app.js", home, "", "") == 200 && ask("GET /style.css", home, "", "") == 200);
+    CHECK(ask("GET /font.ttf", home, "", "") == 200 && strstr(out, "max-age=604800") && !strstr(out, "no-store") && strstr(out, "\r\n\r\nchu"));
     web_publish(strdup("{\"volume\":40}"));
     CHECK(ask("GET /api/status", home, "", "") == 401 && !strstr(out, "volume"));
     CHECK(ask("GET /api/khac", home, "", "") == 401);

@@ -1,5 +1,5 @@
 /* Kho ảnh của panel. Trình duyệt đã cắt ảnh về 720x720 nên ở đây chỉ cất điểm ảnh thô và một ảnh nhỏ JPEG cho trang web.
- * Mỗi ảnh là hai tệp <số>.bgr và <số>.jpg trong store_dir("album"). Gọi được từ mọi luồng */
+ * Mỗi ảnh là hai tệp <số>.bgr và <số>.jpg trong store_dir("album"); ảnh được chọn cho màn chờ có thêm tệp rỗng <số>.sel. Gọi được từ mọi luồng */
 #ifndef ALBUM_H
 #define ALBUM_H
 #include <stdbool.h>
@@ -16,8 +16,13 @@
 void album_init(void);                        /* đọc thư mục, dọn tệp dở của lần tải bị ngắt */
 int album_count(void);
 int album_list(int *ids, int max);            /* mới tải lên đứng đầu */
-int album_next(int id);                       /* ảnh cũ hơn kế tiếp, hết thì quay lại ảnh mới nhất; 0 = album trống */
-uint32_t album_version(void);                 /* đổi khi thêm hoặc xóa ảnh */
+uint32_t album_version(void);                 /* đổi khi thêm, xóa hoặc chọn ảnh */
+
+/* Màn chờ chạy những ảnh được chọn; không chọn ảnh nào thì chạy tất cả */
+bool album_choose(int id, bool on);           /* false: không có ảnh, hoặc không ghi được */
+bool album_chosen(int id);
+bool album_shown(int id);                     /* ảnh này có chạy ở màn chờ */
+int album_next(int id);                       /* ảnh cũ hơn kế tiếp chạy ở màn chờ, hết thì quay lại ảnh mới nhất; 0 = album trống */
 bool album_full(void);                        /* đủ ALBUM_MAX, hoặc bo sắp hết chỗ */
 
 /* Thêm ảnh: begin, write nhiều lần (điểm ảnh rồi tới JPEG), end. Sau begin luôn phải gọi end */

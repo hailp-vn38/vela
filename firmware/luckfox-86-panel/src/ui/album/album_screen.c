@@ -1,4 +1,4 @@
-/* Album: ảnh phủ kín màn, vuốt ngang để đổi, chạm để ẩn hoặc hiện nút. Nút giữa: cho ảnh chạy ở màn chờ. Ảnh do trang web tải lên (album.h) */
+/* Album: ảnh phủ kín màn, vuốt ngang để đổi, chạm để ẩn hoặc hiện nút. Nút trên: bật tắt ảnh ở màn chờ; nút dưới: chọn ảnh này cho màn chờ. Ảnh do trang web tải lên (album.h) */
 #include "album.h"
 #include "photo_frame.h"
 #include "screens.h"
@@ -12,7 +12,7 @@
 
 typedef struct { lv_obj_t *o; int id; bool waiting; uint32_t *px; lv_image_dsc_t dsc; } sheet_t;
 
-static lv_obj_t *root_obj, *stage, *bar, *number, *saver_btn;
+static lv_obj_t *root_obj, *stage, *bar, *number, *saver_btn, *pick_btn;
 static lv_timer_t *timer;
 static sheet_t sheets[2], *cur, *side;        /* side: ảnh đang trượt vào */
 static int side_dir;                          /* 1: từ bên phải; -1: từ bên trái */
@@ -52,6 +52,14 @@ static void fill(sheet_t *s, int i, int x)
 
 /* ---- đổi ảnh ---- */
 
+static void draw_pick(void)
+{
+    bool on = album_chosen(ids[at]);
+    lv_obj_clean(pick_btn);
+    lv_obj_set_style_bg_color(pick_btn, lv_color_hex(on ? 0xffc15a : 0x1a1530), 0);
+    lv_obj_center(text_at(pick_btn, fonts_make(26), lv_color_hex(on ? 0x1a1530 : CREAM), 0, 0, on ? "Đã chọn cho màn chờ" : "Chọn cho màn chờ"));
+}
+
 static void settle(void)                      /* cur vừa đổi: ghi số thứ tự, nạp sẵn hai ảnh bên cạnh */
 {
     char t[24];
@@ -62,6 +70,7 @@ static void settle(void)                      /* cur vừa đổi: ghi số th�
     if (at + 1 < count) want[n++] = ids[at + 1];
     if (at) want[n++] = ids[at - 1];
     album_want(want, n);
+    draw_pick();
 }
 
 static void set_slide(void *unused, int32_t x)
@@ -106,7 +115,11 @@ static void drag(lv_event_t *e)
         lv_anim_t *a = animate(stage, set_slide, there ? dx : dx / 4, turn ? -dir * 720 : 0, SLIDE_MS);
         lv_anim_set_path_cb(a, lv_anim_path_ease_out);
         lv_anim_set_completed_cb(a, slid);
-    } else if (code == LV_EVENT_RELEASED) show(bar, lv_obj_has_flag(bar, LV_OBJ_FLAG_HIDDEN));
+    } else if (code == LV_EVENT_RELEASED) {
+        bool hidden = lv_obj_has_flag(bar, LV_OBJ_FLAG_HIDDEN);
+        show(bar, hidden);
+        show(pick_btn, hidden);
+    }
 }
 
 /* ---- màn ---- */
@@ -123,6 +136,14 @@ static void draw_saver(void)
 }
 
 static void toggle_saver(lv_event_t *e) { (void)e; photo_frame_set(!saver_on); draw_saver(); }
+
+static void pick(lv_event_t *e)                /* tick() thấy album đổi thì dựng lại màn */
+{
+    (void)e;
+    bool on = !album_chosen(ids[at]);
+    if (sliding || !album_choose(ids[at], on)) return;
+    if (on && !saver_on) photo_frame_set(true);
+}
 
 static void build_empty(void)
 {
@@ -146,7 +167,7 @@ static void build(int keep)
     drop(side);
     sliding = false;
     lv_obj_clean(root_obj);
-    stage = bar = number = saver_btn = NULL;
+    stage = bar = number = saver_btn = pick_btn = NULL;
     version = album_version();
     count = album_list(ids, ALBUM_MAX);
     if (!count) { album_want(NULL, 0); build_empty(); return; }
@@ -167,6 +188,7 @@ static void build(int keep)
     draw_saver();
     number = text_at(bar, FONT_TITLE, lv_color_hex(CREAM), 0, 61, "");
     lv_obj_align(number, LV_ALIGN_RIGHT_MID, -32, 0);
+    pick_btn = stage_button(root_obj, 190, 600, 340, 72, lv_color_hex(CREAM), pick);
     settle();
     fill(cur, at, 0);
 }

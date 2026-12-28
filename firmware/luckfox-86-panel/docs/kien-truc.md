@@ -135,14 +135,15 @@ Người trong nhà mở `http://<IP của panel>` để xem trạng thái và c
 - `src/net/web.c`: cổng, mã PIN, đăng nhập, `/api/login`, `/api/status` và `/api/settings`. HTTP do CivetWeb lo. Trên bo dùng cổng 80, bận thì 8080; không mở được thì 30 giây sau thử lại.
 - `src/ui/settings/web_panel.c`: mỗi giây gom số liệu trên luồng LVGL thành JSON rồi đưa cho `web_publish()`. Luồng web chỉ đọc bản này, không gọi vào giao diện.
 - Đổi mức từ web: `/api/settings` kiểm tra tên và khoảng giá trị, sai một mục thì từ chối cả lệnh. Luồng LVGL lấy lệnh bằng `web_take()` mỗi 50 ms, áp dụng rồi đưa số liệu mới; trình duyệt chờ bản đó tối đa 3 giây, quá hạn thì lệnh bị bỏ.
+- `assets/web/`: ba tệp HTML, CSS, JS nhúng vào firmware, không cần bước build. Trang dùng chung font Montserrat và font biểu tượng với màn hình: `web_panel.c` đưa hai font có sẵn trong firmware cho `web_add_file()`, nên không tốn thêm bộ nhớ.
 - `src/ui/settings/web_screen.c`: màn có mã QR, mã PIN và nút bật tắt.
 
 ### Album ảnh
 
 Ảnh đi thẳng từ trình duyệt vào bo, không qua server.
 
-- `assets/web/app.js` đọc ảnh, xoay theo EXIF, cắt vuông, thu về 720×720 rồi gửi điểm ảnh thô (lam, lục, đỏ; 1.555.200 byte) kèm một JPEG 240×240 cho lưới ảnh trên web. Nhờ vậy panel không cần bộ giải mã ảnh, và ảnh gốc không được gửi đi.
-- `src/net/web_album.c`: `GET` và `POST /api/photos`, `GET /api/photos/<số>/thumb`, `DELETE /api/photos/<số>`. Tất cả đều cần đăng nhập. Ảnh được ghi dần xuống đĩa, không giữ cả ảnh trong RAM.
+- `assets/web/app.js` đọc ảnh, xoay theo EXIF, cắt vuông, thu về 720×720 rồi gửi điểm ảnh thô (lam, lục, đỏ; 1.555.200 byte) kèm một JPEG 360×360 cho lưới ảnh trên web. Nhờ vậy panel không cần bộ giải mã ảnh, và ảnh gốc không được gửi đi.
+- `src/net/web_album.c`: `GET` và `POST /api/photos`, `GET /api/photos/<số>/thumb`, `DELETE /api/photos/<số>`, `PUT` và `DELETE /api/photos/<số>/chosen`. Tất cả đều cần đăng nhập. Ảnh được ghi dần xuống đĩa, không giữ cả ảnh trong RAM.
 - `src/panel/album.c`: mỗi ảnh là hai tệp trong `/opt/album`. Ghi ra tệp `.tmp`, `fsync` rồi mới đổi tên; lần chạy sau dọn tệp dở. Thôi nhận ảnh khi đủ 1.000 ảnh (khoảng 1,5 GB) hoặc khi phân vùng còn dưới 500 MB.
 - `src/ui/album/album_screen.c`: màn xem. Một luồng nền đọc sẵn ảnh đang xem và hai ảnh bên cạnh, tốn khoảng 10 MB RAM lúc mở màn; rời màn thì trả lại.
 - `src/ui/shell/photo_frame.c`: khung ảnh của màn chờ, gọi từ `screensaver.c`. Giữ hai ảnh, khoảng 4 MB RAM, thoát màn chờ thì trả lại. Màn chờ và màn Album dùng chung `album_want()`, nên màn Album thôi hỏi ảnh khi bị màn chờ che và hỏi lại khi màn chờ tắt.
@@ -200,7 +201,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/web_pin`, `/data/web_token` | mã PIN và khóa đăng nhập của trang web, **bí mật**, tự tạo | – |
 | `/data/reminders` | lời nhắc, một dòng JSON | – |
 | `/data/music/` | phiên ẩn danh của YouTube Music và ảnh bìa, tự tạo | – |
-| `/opt/album/` | ảnh của album: `<số>.bgr` là điểm ảnh, `<số>.jpg` là ảnh nhỏ cho trang web | – |
+| `/opt/album/` | ảnh của album: `<số>.bgr` là điểm ảnh, `<số>.jpg` là ảnh nhỏ cho trang web, có `<số>.sel` là ảnh được chọn cho màn chờ | – |
 | `/data/wpa_supplicant.conf` | mạng Wi-Fi đã lưu, **có mật khẩu** | – |
 
 Khóa mới phải khai báo trong bảng `SETTING` của `storage.c`, không thì không lưu được. Nhờ vậy "Xóa mọi cài đặt" (`store_erase()`) không bỏ sót khóa nào; nó chỉ giữ lại `voice_client_id`.

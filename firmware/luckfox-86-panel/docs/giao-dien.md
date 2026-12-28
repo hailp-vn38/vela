@@ -343,8 +343,9 @@ Mẫu bấm thử: [`giao-dien/he-thong.html`](giao-dien/he-thong.html).
 - **Cử chỉ 2 ngón:** bốn ô cho bốn hướng. Chạm một ô để chọn ứng dụng hoặc "Không", chọn xong thì về lại bốn ô.
 - Nút quay lại đóng tầng đang mở trước, rồi mới về màn trước. Từ màn Wi-Fi, Server hay chọn nơi quay về thì tầng vừa rời vẫn mở.
 - Trạng thái server là kết quả của lần nối gần nhất, màn này không tự gọi server. Chưa nối lần nào thì chỉ ghi "Server".
+- **Giao diện trang web** ([máy tính](giao-dien/anh/e7-web-may-tinh.jpg), [điện thoại](giao-dien/anh/e8-web-dien-thoai.jpg)): cùng cái vịnh với màn hình. Trời theo giờ (ngày, chiều từ 17:00, đêm từ 22:00) và có mưa khi thời tiết báo mưa. Nội dung nằm trong các tầng nước sâu dần: đang diễn ra, album, cài đặt, mạng, thiết bị. Chỉ dùng màu phẳng, chuyển động tắt khi máy bật giảm chuyển động.
 - **Trang web của panel:** ô ở tầng Mạng ghi địa chỉ, chạm thì mở [màn có mã QR và mã PIN](giao-dien/anh/e2-trang-web.png). Ô này thay cho dòng "Địa chỉ IP" ([tầng Mạng bản mới](giao-dien/anh/e1-mang-trang-web.png)); ảnh `81` là bản cũ.
-- **Album:** ảnh phủ kín màn, [vuốt ngang để đổi](giao-dien/anh/e3-album-dang-vuot.png), chạm để ẩn hoặc hiện dải trên. Giữa dải là nút "Hiện ở màn chờ". [Chưa có ảnh](giao-dien/anh/e5-album-trong.png) thì màn chỉ đường tới trang web.
+- **Album:** ảnh phủ kín màn, [vuốt ngang để đổi](giao-dien/anh/e3-album-dang-vuot.png), chạm để ẩn hoặc hiện dải trên. Giữa dải là nút "Hiện ở màn chờ"; phía dưới là nút [chọn ảnh này cho màn chờ](giao-dien/anh/e9-album-chon-anh.png), vàng khi đã chọn. [Chưa có ảnh](giao-dien/anh/e5-album-trong.png) thì màn chỉ đường tới trang web.
 - **Chọn ứng dụng cho cử chỉ 2 ngón:** mỗi hàng năm ô, để đủ chỗ cho tám ứng dụng.
 - "Tiếng ting khi nối" chỉ tắt tiếng báo phiên thoại. Chuông hẹn giờ và lời nhắc vẫn kêu.
 - "Im lặng mỗi đêm" ở tầng Nơi ở và giờ, dưới ô chọn nơi; giờ và múi giờ gộp sang bên phải. Ảnh `84` là bản cũ.
@@ -395,6 +396,7 @@ Bật sau 60 giây không dùng, đổi được trong Hệ thống. Chạm ho�
 | --- | --- |
 | ![](giao-dien/anh/29-cho-hen-gio.png) | ![](giao-dien/anh/30-cho-nhac.png) |
 
+- Có ảnh được chọn thì khung ảnh chỉ chạy các ảnh đó, một ảnh thì đứng yên; không chọn ảnh nào thì chạy cả album.
 - Album có ảnh thì từ 6:00 đến 22:00 màn chờ là [khung ảnh](giao-dien/anh/e6-cho-khung-anh.png): mỗi ảnh 30 giây, ảnh sau trượt vào trong 0,7 giây, giờ cỡ 150 ở góc trái dưới trên nền tối dần. Hẹn giờ, nhạc và lời nhắc chưa xem được ưu tiên hơn ảnh. Ban đêm vẫn là đồng hồ nền đen. Bật tắt bằng nút ở màn Album hoặc trên trang web.
 - Đang hẹn giờ được ưu tiên hơn nhạc. Mực nước là phần thời gian còn lại.
 - Có lời nhắc thì hiện chuông và giờ nhắc ở góc phải dưới.

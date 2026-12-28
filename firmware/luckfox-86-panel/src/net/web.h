@@ -9,6 +9,8 @@
 
 typedef enum { WEB_OFF, WEB_STARTING, WEB_ON, WEB_FAILED } web_state_t;      /* FAILED: không mở được cổng, vẫn đang thử lại */
 
+/* Thêm tệp tĩnh có sẵn trong firmware, ai cũng tải được, trình duyệt giữ một tuần. Gọi trước web_start(), dữ liệu phải còn mãi; tối đa 2 tệp */
+void web_add_file(const char *uri, const char *type, const void *data, size_t size);
 void web_start(void);
 web_state_t web_state(void);
 int web_port(void);                           /* 0 khi chưa mở được */

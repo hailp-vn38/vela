@@ -22,6 +22,9 @@
 #include <string.h>
 #include <time.h>
 
+extern const unsigned char font_ttf_data[], icon_ttf_data[];
+extern const size_t font_ttf_size, icon_ttf_size;
+
 bool panel_ip(char *out, size_t cap)
 {
     wifi_status_t st;
@@ -87,6 +90,7 @@ static void add_activity(cJSON *o)
         cJSON *t = cJSON_CreateObject();
         cJSON_AddStringToObject(t, "name", countdown[i].text);
         cJSON_AddNumberToObject(t, "left", countdown_left(i));
+        cJSON_AddNumberToObject(t, "total", countdown[i].total);
         cJSON_AddBoolToObject(t, "paused", countdown[i].held != 0);
         cJSON_AddItemToArray(timers, t);
     }
@@ -156,6 +160,8 @@ static void tick(lv_timer_t *t)
 
 void web_panel_init(void)
 {
+    web_add_file("/font.ttf", "font/ttf", font_ttf_data, font_ttf_size);        /* cùng chữ và biểu tượng với màn hình */
+    web_add_file("/icons.ttf", "font/ttf", icon_ttf_data, icon_ttf_size);
     web_start();
     lv_timer_create(tick, 50, NULL);
 }

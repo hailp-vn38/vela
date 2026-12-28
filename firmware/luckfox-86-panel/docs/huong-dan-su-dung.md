@@ -165,6 +165,7 @@ Số liệu lấy lại mỗi 30 phút từ Open-Meteo. Tọa độ nơi đã ch
 
 - Tự bật sau 60 giây không dùng. Hiện giờ, kèm hẹn giờ hoặc nhạc nếu có, và lời nhắc sắp tới.
 - Album có ảnh thì ban ngày màn chờ lần lượt chạy ảnh, 30 giây một ảnh, kèm giờ. Đang hẹn giờ hoặc phát nhạc thì không chạy ảnh. Tắt ở nút "Hiện ở màn chờ" trong màn Album, hoặc trên [trang web của panel](#trang-web-của-panel).
+- Muốn màn chờ chỉ hiện vài ảnh, hoặc một ảnh cố định: mở ảnh đó trong màn Album rồi bấm "Chọn cho màn chờ", hoặc bấm vào ảnh trên trang web rồi bấm "Dùng cho màn chờ". Bỏ chọn hết thì màn chờ lại chạy mọi ảnh.
 - Chạm hoặc gọi trợ lý để trở lại.
 - Đèn nền tối đa 30 %, ban đêm (22 giờ đến 6 giờ) 10 %.
 - Thời gian chờ và độ sáng đổi ở **Cài đặt → Hệ thống → Màn hình**.
@@ -201,7 +202,7 @@ Kéo xong là lưu ngay, panel đổi theo liền. Các cài đặt khác vẫn 
 1. Mở trang web của panel trên điện thoại hoặc máy tính, bấm **Thêm ảnh** rồi chọn một hoặc nhiều ảnh. Giữ trang mở tới khi báo "Đã tải xong".
 2. Trên panel, mở **Ứng dụng → Album**. Vuốt ngang để đổi ảnh, chạm để ẩn hoặc hiện nút. Ảnh mới tải đứng đầu.
 
-Ảnh được cắt vuông cho vừa màn, nên hãy giữ ảnh gốc ở nơi khác. Xóa ảnh thì bấm "Xóa" dưới ảnh trên trang web. Album chứa tối đa 1.000 ảnh. Ảnh HEIC của iPhone chỉ tải được nếu trình duyệt đọc được loại này; không thì đổi sang JPEG.
+Ảnh được cắt vuông cho vừa màn, nên hãy giữ ảnh gốc ở nơi khác. Xóa ảnh thì bấm vào ảnh trên trang web, rồi bấm "Xóa khỏi panel" hai lần. Album chứa tối đa 1.000 ảnh. Ảnh HEIC của iPhone chỉ tải được nếu trình duyệt đọc được loại này; không thì đổi sang JPEG.
 
 ## Khi có trục trặc
 

@@ -14,11 +14,13 @@
 
 #define KEEP_FREE_MB 500                      /* chừa chỗ cho bản cập nhật firmware */
 
-static const char *const EXT[2] = { "bgr", "jpg" };
+static const char *const EXT[] = { "bgr", "jpg", "sel" };
+enum { PIXELS, THUMB, CHOSEN };
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t asked = PTHREAD_COND_INITIALIZER;
 static char dir[400];
-static int photo[ALBUM_MAX], count, last_id;  /* photo: số tăng dần */
+static struct { int id; bool chosen; } photo[ALBUM_MAX];                   /* số tăng dần */
+static int count, last_id;
 static int uploading;                         /* đã nhận chỗ nhưng chưa xong */
 static uint32_t version;
 static int wanted[ALBUM_WANTED];
@@ -36,8 +38,8 @@ static int by_number(const void *a, const void *b) { return *(const int *)a - *(
 
 static int index_of(int id)                   /* gọi khi đang giữ lock */
 {
-    int *p = bsearch(&id, photo, (size_t)count, sizeof(*photo), by_number);
-    return p ? (int)(p - photo) : -1;
+    for (int i = 0; i < count; i++) if (photo[i].id == id) return i;
+    return -1;
 }
 
 /* ---- thêm, xóa ---- */
@@ -110,7 +112,8 @@ int album_end(album_upload_t *u)
     pthread_mutex_lock(&lock);
     uploading--;
     if (ok) {
-        photo[count++] = u->id;
+        photo[count].id = u->id;
+        photo[count++].chosen = false;
         qsort(photo, (size_t)count, sizeof(*photo), by_number);       /* hai ảnh tải cùng lúc có thể xong ngược thứ tự */
         version++;
     }
@@ -129,8 +132,7 @@ bool album_remove(int id)
     if (ok) {
         memmove(photo + i, photo + i + 1, (size_t)(--count - i) * sizeof(*photo));
         version++;
-        name(path, id, 1, "");
-        unlink(path);
+        for (int k = THUMB; k <= CHOSEN; k++) { name(path, id, k, ""); unlink(path); }
     }
     pthread_mutex_unlock(&lock);
     if (ok) sync_dir();
@@ -159,19 +161,65 @@ int album_list(int *ids, int max)
 {
     pthread_mutex_lock(&lock);
     int n = count < max ? count : max;
-    for (int i = 0; i < n; i++) ids[i] = photo[count - 1 - i];
+    for (int i = 0; i < n; i++) ids[i] = photo[count - 1 - i].id;
     pthread_mutex_unlock(&lock);
     return n;
 }
 
-int album_next(int id)
+bool album_choose(int id, bool on)
+{
+    char path[512];
+    pthread_mutex_lock(&lock);
+    int i = index_of(id);
+    bool ok = i >= 0;
+    name(path, id, CHOSEN, "");
+    if (ok && on) {
+        int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+        ok = fd >= 0;
+        if (ok) close(fd);
+    } else if (ok) ok = !unlink(path) || errno == ENOENT;
+    if (ok && photo[i].chosen != on) { photo[i].chosen = on; version++; }
+    pthread_mutex_unlock(&lock);
+    if (ok) sync_dir();
+    return ok;
+}
+
+bool album_chosen(int id)
 {
     pthread_mutex_lock(&lock);
-    int i = count - 1;
-    while (i >= 0 && id && photo[i] >= id) i--;
-    int next = i >= 0 ? photo[i] : count ? photo[count - 1] : 0;
+    int i = index_of(id);
+    bool c = i >= 0 && photo[i].chosen;
     pthread_mutex_unlock(&lock);
-    return next;
+    return c;
+}
+
+static bool any_chosen(void)
+{
+    for (int i = 0; i < count; i++) if (photo[i].chosen) return true;
+    return false;
+}
+
+bool album_shown(int id)
+{
+    pthread_mutex_lock(&lock);
+    int i = index_of(id);
+    bool s = i >= 0 && (photo[i].chosen || !any_chosen());
+    pthread_mutex_unlock(&lock);
+    return s;
+}
+
+int album_next(int id)
+{
+    int next = 0, newest = 0;
+    pthread_mutex_lock(&lock);
+    bool all = !any_chosen();
+    for (int i = 0; i < count; i++) {
+        if (!all && !photo[i].chosen) continue;
+        newest = photo[i].id;
+        if (newest < id) next = newest;
+    }
+    pthread_mutex_unlock(&lock);
+    return next ? next : newest;
 }
 
 size_t album_thumb(int id, uint8_t *out, size_t cap)
@@ -279,12 +327,12 @@ void album_init(void)
         if (sscanf(e->d_name, "%d.%3[a-z]%n", &id, tail, &used) < 2 || id <= 0) continue;
         if (id > last_id) last_id = id;
         snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
-        bool pixels = !strcmp(tail, EXT[0]);
-        if (!pixels && strcmp(tail, EXT[1])) continue;
+        bool pixels = !strcmp(tail, EXT[PIXELS]);
+        if (!pixels && strcmp(tail, EXT[THUMB]) && strcmp(tail, EXT[CHOSEN])) continue;
         if (!strcmp(e->d_name + used, ".tmp")) { unlink(path); continue; }
         if (e->d_name[used]) continue;
         if (pixels) {
-            if (!stat(path, &st) && st.st_size == ALBUM_BYTES && count < ALBUM_MAX) photo[count++] = id;
+            if (!stat(path, &st) && st.st_size == ALBUM_BYTES && count < ALBUM_MAX) photo[count++].id = id;
         } else {
             char whole[512];
             name(whole, id, 0, "");
@@ -293,6 +341,7 @@ void album_init(void)
     }
     if (d) closedir(d);
     qsort(photo, (size_t)count, sizeof(*photo), by_number);
+    for (int i = 0; i < count; i++) { name(path, photo[i].id, CHOSEN, ""); photo[i].chosen = !access(path, F_OK); }
     pthread_mutex_unlock(&lock);
     if (!pthread_create(&t, NULL, reader, NULL)) pthread_detach(t);
 }

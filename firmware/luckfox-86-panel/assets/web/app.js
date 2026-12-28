@@ -2,13 +2,15 @@
 const $ = (id) => document.getElementById(id);
 const EVERY = 2000;
 const LEVELS = ["volume", "brightness", "idle", "saver_day", "saver_night", "wake_word", "chime", "quiet_nightly", "saver_photos"];
-const read = (input) => (input.type === "checkbox" ? input.checked : Number(input.value));
+const form = $("levels").elements;
+const read = (id) => (form[id].type === "checkbox" ? form[id].checked : Number(form[id].value));
 const held = new Set();          // đang kéo hoặc đang lưu: số liệu mới về không được giật lại
 const saving = new Set();
 let timer, asking = false;
 
 function open(id) {
   for (const page of ["login", "status"]) $(page).hidden = page !== id;
+  if (id === "login") sky();
 }
 
 function clock(s) {
@@ -36,8 +38,9 @@ const UPDATE = {
 };
 
 function fill(id, rows) {
-  $(id).replaceChildren(...rows.filter(Boolean).map(([name, value]) => {
+  $(id).replaceChildren(...rows.filter(Boolean).map(([name, value, kind]) => {
     const row = document.createElement("div");
+    if (kind) row.className = kind;
     const dt = document.createElement("dt"), dd = document.createElement("dd");
     dt.textContent = name;
     dd.textContent = value;
@@ -47,32 +50,68 @@ function fill(id, rows) {
 }
 
 function label(input) {
-  const out = input.type === "range" && input.labels[0].querySelector("output");
-  if (out) out.textContent = `${input.value}%`;
+  if (input.type !== "range") return;
+  input.labels[0].querySelector("output").textContent = `${input.value}%`;
+  input.parentElement.style.setProperty("--v", (input.value - input.min) / (input.max - input.min));
 }
 
 function showLevels(s) {
   for (const id of LEVELS) {
     if (held.has(id)) continue;
-    const input = $(id);
+    const input = form[id];
     if (input.type === "checkbox") { input.checked = s[id]; continue; }
-    if (id === "idle" && ![...input.options].some((o) => +o.value === s.idle)) input.add(new Option(`${s.idle} giây`, s.idle));
     if (input.type === "range") input.step = s[id] % 5 ? 1 : 5;      // trợ lý đặt được mức lẻ
-    input.value = s[id];
-    label(input);
+    if (id === "idle") for (const r of input) r.checked = +r.value === s.idle;
+    else { input.value = s[id]; label(input); }
   }
+  $("odd").textContent = [...form.idle].some((r) => r.checked) ? "" : `${s.idle} giây`;
+}
+
+/* ---- trời và những gì đang diễn ra ---- */
+
+function sky(text = "") {
+  const h = new Date().getHours(), root = document.documentElement;
+  root.dataset.sky = h >= 22 || h < 6 ? "night" : h >= 17 ? "dusk" : "day";
+  root.toggleAttribute("data-rain", /mưa|dông|giông/i.test(text));
+  document.querySelector("meta[name=theme-color]").content = getComputedStyle(root).getPropertyValue("--sky").trim();
+}
+
+// Thẻ cũ thì chỉ đổi chữ: dựng lại là đĩa nhạc quay lại từ đầu
+function card(key, kind, big, small, left) {
+  const made = [...$("cards").children].find((li) => li.dataset.key === key);
+  const li = made || document.createElement("li");
+  if (!made) {
+    li.dataset.key = key;
+    li.append(document.createElement("b"), document.createElement("span"));
+  }
+  li.className = `card ${kind}`;
+  li.children[0].textContent = big;
+  li.children[1].textContent = small;
+  if (left !== undefined) li.style.setProperty("--left", `${left * 100}%`);
+  return li;
+}
+
+function showNow(s) {
+  const cards = [
+    s.music && card("music", s.music.paused ? "music" : "music on", s.music.title, [s.music.artist, s.music.paused && "tạm dừng"].filter(Boolean).join(" · ")),
+    ...s.timers.map((t, i) => card(`timer${i}`, "timer", clock(t.left), [t.name || "Hẹn giờ", t.paused && "tạm dừng"].filter(Boolean).join(" · "), t.left / Math.max(t.total, t.left, 1))),
+    s.reminder && card("due", "due", s.reminder.when, s.reminder.text),
+  ].filter(Boolean);
+  for (const li of [...$("cards").children]) if (!cards.includes(li)) li.remove();
+  cards.forEach((li, i) => { if ($("cards").children[i] !== li) $("cards").insertBefore(li, $("cards").children[i] || null); });
+  $("now").hidden = !cards.length;
+  $("quiet").hidden = !s.quiet;
+  $("weather").hidden = !s.weather;
+  sky(s.weather ? s.weather.text : "");
+  if (!s.weather) return;
+  $("temp").textContent = `${s.weather.temp}°`;
+  $("sky").textContent = `${s.weather.text}, ${s.weather.place}`;
 }
 
 function show(s) {
   showLevels(s);
+  showNow(s);
   if (s.album !== album) loadAlbum().catch(() => {});
-  const now = [
-    s.music && [s.music.paused ? "Nhạc, tạm dừng" : "Đang phát", [s.music.title, s.music.artist].filter(Boolean).join(" · ")],
-    ...s.timers.map((t) => [t.name || "Hẹn giờ", t.paused ? `${clock(t.left)}, tạm dừng` : `còn ${clock(t.left)}`]),
-    s.reminder && ["Nhắc tới", `${s.reminder.when}, ${s.reminder.text}`],
-    s.weather && [s.weather.place, `${s.weather.temp}° ${s.weather.text}`],
-  ].filter(Boolean);
-  fill("now", now.length ? now : [["Không có gì đang chạy", ""]]);
   fill("network", [
     ["Wi-Fi", s.wifi ? s.wifi.ssid : "Chưa kết nối"],
     s.wifi && ["Sóng", `${wave(s.wifi.dbm)}, ${s.wifi.dbm} dBm`],
@@ -80,38 +119,39 @@ function show(s) {
     ["Server", s.server.address || "Chưa đặt"],
     s.server.address && ["Kết nối server", LINK[s.server.link]],
   ]);
-  fill("settings", [
-    ["Đang im lặng", s.quiet ? "Có" : "Không"],
-  ]);
   fill("device", [
     ["Phiên bản", s.version],
     ["Cập nhật", UPDATE[s.update]],
     ["Đã chạy", lasted(s.uptime)],
     s.memory_mb && ["Bộ nhớ trống", size(s.memory_mb)],
     s.disk_total_mb && ["Lưu trữ trống", `${size(s.disk_mb)} / ${size(s.disk_total_mb)}`],
-    ["Device ID", s.device_id],
+    ["Device ID", s.device_id, "long"],
   ]);
 }
 
 /* ---- album ---- */
 
-const SIDE = 720, THUMB = 240;
-let album, uploading = false;    // album: phiên bản đang hiện
+const SIDE = 720, THUMB = 360, THUMB_MAX = 60000;
+let album, uploading = false, viewing, chosen = new Set();    // album: phiên bản đang hiện
 
 async function loadAlbum() {
   const r = await fetch("/api/photos");
   if (!r.ok) return;
   const o = await r.json();
   album = o.version;
-  $("total").textContent = o.photos.length ? `${o.photos.length} ảnh` : "";
+  chosen = new Set(o.chosen);
+  $("total").textContent = !o.photos.length ? "" : `${o.photos.length} ảnh${chosen.size ? `, ${chosen.size} ở màn chờ` : ""}`;
+  showChoice();
   $("files").disabled = uploading || o.full;
   $("full").hidden = !o.full;
-  const old = new Map([...$("photos").children].map((li) => [+li.dataset.id, li]));
+  const old = new Map([...$("photos").querySelectorAll("[data-id]")].map((li) => [+li.dataset.id, li]));
   const now = new Set(o.photos);
   for (const [id, li] of old) if (!now.has(id)) li.remove();
   o.photos.forEach((id, i) => {
     const li = old.get(id) || photo(id);
-    if ($("photos").children[i] !== li) $("photos").insertBefore(li, $("photos").children[i] || null);
+    li.classList.toggle("chosen", chosen.has(id));
+    li.querySelector("img").alt = `Ảnh số ${id}${chosen.has(id) ? ", đang chọn cho màn chờ" : ""}`;
+    if ($("photos").children[i + 1] !== li) $("photos").insertBefore(li, $("photos").children[i + 1] || null);      // ô đầu là "Thêm ảnh"
   });
 }
 
@@ -119,29 +159,64 @@ function photo(id) {
   const li = document.createElement("li"), img = new Image(), button = document.createElement("button");
   li.dataset.id = id;
   img.loading = "lazy";
-  img.alt = `Ảnh số ${id}`;
   img.src = `/api/photos/${id}/thumb`;
   button.type = "button";
-  button.textContent = "Xóa";
-  button.setAttribute("aria-label", `Xóa ảnh số ${id}`);
-  button.addEventListener("click", () => remove(id, button));
-  li.append(img, button);
+  button.append(img);
+  button.addEventListener("click", () => view(id, img.src));
+  li.append(button);
   return li;
 }
 
-async function remove(id, button) {
-  if (!confirm("Xóa ảnh này khỏi panel?")) return;
-  button.disabled = true;
+function showChoice() {
+  const on = chosen.has(viewing);
+  $("choose").setAttribute("aria-pressed", on);
+  $("choose").lastElementChild.textContent = on ? "Đang dùng cho màn chờ" : "Dùng cho màn chờ";
+}
+
+$("choose").addEventListener("click", async () => {
+  const on = !chosen.has(viewing);
+  $("choose").disabled = true;
   try {
-    const r = await fetch(`/api/photos/${id}`, { method: "DELETE" });
+    const r = await fetch(`/api/photos/${viewing}/chosen`, { method: on ? "PUT" : "DELETE" });
+    if (!r.ok) throw new Error(r.status);
+    if (on && !form.saver_photos.checked) form.saver_photos.click();      // chọn ảnh mà màn chờ đang tắt ảnh thì bật luôn
+    await loadAlbum();
+  } catch {
+    $("choose").lastElementChild.textContent = "Chưa lưu được, bấm để thử lại";
+  }
+  $("choose").disabled = false;
+});
+
+function ask(sure) {
+  $("delete").classList.toggle("sure", sure);
+  $("delete").textContent = sure ? "Bấm lần nữa để xóa" : "Xóa khỏi panel";
+}
+
+function view(id, src) {
+  viewing = id;
+  $("big").src = src;
+  $("big").alt = `Ảnh số ${id}`;
+  showChoice();
+  ask(false);
+  $("viewer").showModal();
+}
+
+$("close").addEventListener("click", () => $("viewer").close());
+$("viewer").addEventListener("click", (e) => { if (e.target === $("viewer")) $("viewer").close(); });
+$("delete").addEventListener("click", async () => {
+  if (!$("delete").classList.contains("sure")) { ask(true); return; }
+  $("delete").disabled = true;
+  try {
+    const r = await fetch(`/api/photos/${viewing}`, { method: "DELETE" });
     if (!r.ok && r.status !== 404) throw new Error(r.status);
-    $("upload").textContent = "";
+    $("upload").textContent = "Đã xóa một ảnh.";
     await loadAlbum();
   } catch {
     $("upload").textContent = "Chưa xóa được ảnh. Thử lại sau ít giây.";
-    button.disabled = false;
   }
-}
+  $("delete").disabled = false;
+  $("viewer").close();
+});
 
 // Cắt vuông: ảnh đứng bỏ một phần năm chỗ thừa ở trên, phần còn lại ở dưới, để không mất đầu người
 function crop(source, side) {
@@ -167,15 +242,23 @@ async function pack(file) {
     bgr[k++] = rgba[i + 1];
     bgr[k++] = rgba[i];
   }
-  const thumb = await new Promise((done) => crop(full, THUMB).toBlob(done, "image/jpeg", 0.8));
+  const small = crop(full, THUMB);
+  let thumb;
+  for (const quality of [0.8, 0.6, 0.4]) {
+    thumb = await new Promise((done) => small.toBlob(done, "image/jpeg", quality));
+    if (thumb.size <= THUMB_MAX) break;
+  }
   return new Blob([bgr, thumb]);
 }
 
 async function upload(files) {
   let unread = 0, unsent = 0, left = 0, stop = "";
   uploading = $("files").disabled = true;
+  $("add").classList.add("busy");
+  $("upload").textContent = "Giữ trang này mở tới khi tải xong.";
   for (let i = 0; i < files.length && !stop; i++) {
-    $("upload").textContent = `Đang tải ${i + 1} / ${files.length}`;
+    $("pick").textContent = `${i + 1} / ${files.length}`;
+    $("add").style.setProperty("--done", `${(i + 0.5) / files.length * 100}%`);
     let body;
     try { body = await pack(files[i]); } catch { unread++; continue; }
     try {
@@ -187,6 +270,9 @@ async function upload(files) {
     } catch { unsent++; }
   }
   uploading = false;
+  $("add").classList.remove("busy");
+  $("add").style.setProperty("--done", "0%");
+  $("pick").textContent = "Thêm ảnh";
   $("upload").textContent = [
     stop && `${stop} còn ${left} ảnh chưa tải.`,
     unread && `${unread} tệp trình duyệt không đọc được. Ảnh HEIC cần đổi sang JPEG.`,
@@ -213,9 +299,9 @@ async function refresh() {
     if (r.status === 401) { open("login"); $("pin").focus(); return; }
     if (!r.ok) throw new Error(r.status);
     show(await r.json());
-    live("Đang cập nhật", false);
+    live("Đã kết nối", false);
   } catch {
-    live("Mất kết nối với panel, đang thử lại", true);
+    live("Mất kết nối, đang thử lại", true);
   } finally {
     asking = false;
   }
@@ -223,6 +309,7 @@ async function refresh() {
   timer = setTimeout(refresh, EVERY);
 }
 
+$("pin").addEventListener("input", () => { if (/^\d{6}$/.test($("pin").value) && !$("form").querySelector("button").disabled) $("form").requestSubmit(); });
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const button = e.target.querySelector("button");
@@ -243,7 +330,7 @@ $("form").addEventListener("submit", async (e) => {
 });
 
 async function save(input) {
-  const id = input.id, value = read(input);
+  const id = input.name, value = read(id);
   $("saved").textContent = "";
   saving.add(id);
   let state;
@@ -255,16 +342,16 @@ async function save(input) {
   } catch {
     $("saved").textContent = "Chưa lưu được. Thử lại sau ít giây.";
   }
-  if (read(input) !== value) return;      // đã kéo tiếp: lần lưu sau sẽ lo
+  if (read(id) !== value) return;      // đã kéo tiếp: lần lưu sau sẽ lo
   saving.delete(id);
   held.delete(id);
   if (state) show(state); else refresh();
 }
 
-$("levels").addEventListener("input", (e) => { held.add(e.target.id); label(e.target); });
+$("levels").addEventListener("input", (e) => { held.add(e.target.name); label(e.target); });
 $("levels").addEventListener("change", (e) => save(e.target));
 // Kéo đi rồi kéo về chỗ cũ thì không có "change", nên phải tự thả ra
-$("levels").addEventListener("pointerup", (e) => setTimeout(() => { if (!saving.has(e.target.id)) held.delete(e.target.id); }));
+$("levels").addEventListener("pointerup", (e) => setTimeout(() => { if (!saving.has(e.target.name)) held.delete(e.target.name); }));
 $("levels").addEventListener("submit", (e) => e.preventDefault());
 
 document.addEventListener("visibilitychange", refresh);
