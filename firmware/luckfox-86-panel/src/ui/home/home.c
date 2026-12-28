@@ -23,9 +23,15 @@ static lv_obj_t *track, *dot[3];
 static lv_timer_t *timer;
 static int page = PAGE_HOME;                  /* nhớ lại khi mở màn khác rồi quay về */
 
-static void update_clock(lv_obj_t *root)
+void home_day(const struct tm *tm, char *out, size_t cap)
 {
     static const char *const DAY[] = { "Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy" };
+    if (lang_get() == LANG_EN) lv_snprintf(out, cap, "%s, %d %.3s", tr(DAY[tm->tm_wday]), tm->tm_mday, month_en(tm->tm_mon + 1));
+    else lv_snprintf(out, cap, "%s, %d tháng %d", DAY[tm->tm_wday], tm->tm_mday, tm->tm_mon + 1);
+}
+
+static void update_clock(lv_obj_t *root)
+{
     time_t now = time(NULL);
     struct tm tm;
     char text[48];
@@ -35,8 +41,7 @@ static void update_clock(lv_obj_t *root)
     if (ahead) lv_snprintf(text, sizeof(text), "%d°", home_data.forecast.temp);
     else lv_snprintf(text, sizeof(text), "%02d:%02d", tm.tm_hour, tm.tm_min);
     set_text(time_lbl, known || ahead ? text : "--:--");
-    if (lang_get() == LANG_EN) lv_snprintf(text, sizeof(text), "%s, %d %.3s", tr(DAY[tm.tm_wday]), tm.tm_mday, month_en(tm.tm_mon + 1));
-    else lv_snprintf(text, sizeof(text), "%s, %d tháng %d", DAY[tm.tm_wday], tm.tm_mday, tm.tm_mon + 1);
+    home_day(&tm, text, sizeof(text));
     const char *day = ahead ? home_data.forecast.text : known ? text : "";
     bool changed = strcmp(lv_label_get_text(date_lbl), day) != 0;
     if (changed) {
@@ -81,7 +86,7 @@ static void update_header(void)
     lv_snprintf(text, sizeof(text), "%d°", home_data.weather.temp);
     set_text(temp_lbl, text);
     lv_obj_update_layout(sky_lbl);
-    int right = mic ? 536 : 612, sky_w = lv_obj_get_width(sky_lbl);
+    int right = mic ? 616 : 680, sky_w = lv_obj_get_width(sky_lbl);
     lv_obj_set_x(sky_lbl, right - sky_w);
     lv_obj_set_x(temp_lbl, right - sky_w - 10 - lv_obj_get_width(temp_lbl));
 }
@@ -106,7 +111,6 @@ static void tick(lv_timer_t *t)
 
 static void open_weather(lv_event_t *e) { (void)e; weather_open(); }
 static void open_calendar(lv_event_t *e) { (void)e; if (!home_data.forecast.on) screen_open(&screen_calendar); }
-static void open_settings(lv_event_t *e) { (void)e; screen_open(&screen_settings); }
 
 /* ---- khung vuốt ---- */
 
@@ -194,8 +198,7 @@ static void create(lv_obj_t *screen)
         lv_obj_set_ext_click_area(part[i], 20);
         lv_obj_add_event_cb(part[i], i < 2 ? open_weather : open_calendar, LV_EVENT_CLICKED, NULL);
     }
-    mic_btn = wake_mic(root, 544);
-    header_btn(root, 624, 0, "cog-outline", open_settings);
+    mic_btn = wake_mic(root, 624);
     time_lbl = ink(text_at(root, fonts_make(206), C_TEXT, 32, 246, ""));
     lv_obj_set_style_text_letter_space(time_lbl, -9, 0);
     tiles_create(root);

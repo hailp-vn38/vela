@@ -50,9 +50,6 @@ html:not([data-sky="night"]) .stars, [data-rain] .stars, html:not([data-rain]) .
 .sky { position: relative; padding-top: max(20px, env(safe-area-inset-top)); color: var(--hero); }
 .top { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
 .top h1 { font-size: 24px; }
-#lang { display: flex; padding: 4px; border-radius: 26px; background: var(--dark); }
-#lang button { min-width: 52px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; color: var(--cream); cursor: pointer; }
-#lang [aria-pressed="true"] { background: var(--cream); color: var(--dark); }
 #live { margin-left: auto; display: flex; align-items: center; gap: 9px; font-size: 16px; }
 #live::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--mint); }
 #live.bad { padding: 6px 14px; border-radius: 20px; background: var(--red); color: var(--cream); }
@@ -160,10 +157,9 @@ button:disabled { opacity: .6; cursor: default; }
 
 /* ---- cài đặt ---- */
 
-.meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; }
 /* Phần đã tô phủ tới hết núm kéo; chữ đổi màu đúng chỗ mép tô */
 .meter { --edge: calc(56px + (100% - 56px) * var(--v, 0)); position: relative; height: 84px; border-radius: 26px; overflow: hidden; background: linear-gradient(90deg, var(--fill) var(--edge), var(--tile) var(--edge)); }
-.blue { --fill: #8fd3ff; } .gold { --fill: var(--gold); } .violet { --fill: var(--violet); }
+.cream { --fill: var(--cream); } .gold { --fill: var(--gold); } .violet { --fill: var(--violet); }
 .meter input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: grab; touch-action: pan-y; }
 .meter input:active { cursor: grabbing; }
 .meter input::-webkit-slider-runnable-track { height: 84px; }
@@ -174,21 +170,27 @@ button:disabled { opacity: .6; cursor: default; }
 .meter label { position: absolute; inset: 0; display: flex; align-items: center; gap: 14px; padding: 0 24px; font-size: 19px; pointer-events: none;
   color: transparent; background: linear-gradient(90deg, var(--dark) var(--edge), var(--cream) var(--edge)); background-clip: text; -webkit-background-clip: text; }
 .meter output { margin-left: auto; font-size: 30px; letter-spacing: -.02em; }
-.switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-top: 14px; }
-.switches label { position: relative; display: flex; flex-direction: column; gap: 4px; min-height: 142px; padding: 18px 20px; border-radius: 26px; background: var(--tile); font-size: 16px; line-height: 1.3; cursor: pointer; transition: background-color .2s, color .2s; }
-.switches .icon { margin-bottom: auto; font-size: 34px; }
-.switches label::after { content: "Tắt"; font-size: 24px; line-height: 1.2; }
-.switches label:has(:checked)::after { content: "Bật"; }
-.switches label:lang(en)::after { content: "Off"; }
-.switches label:lang(en):has(:checked)::after { content: "On"; }
-.switches label:has(:checked), .choices label:has(:checked) { background: var(--cream); color: var(--dark); }
-.switches input, .choices input { position: absolute; opacity: 0; }
-fieldset { margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
+#levels { columns: 2 340px; column-gap: 32px; }
+.group { display: flow-root; break-inside: avoid; margin-bottom: 36px; }
+.group h3 { margin-top: 0; }
+.group > * + * { margin-top: 14px; }
+.switch { position: relative; display: flex; align-items: center; gap: 14px; min-height: 84px; padding: 14px 24px; border-radius: 26px; background: var(--tile); font-size: 19px; line-height: 1.3; cursor: pointer; transition: background-color .2s, color .2s; }
+.switch::after { content: ""; flex: none; width: 68px; height: 40px; margin-left: auto; border-radius: 20px; background: radial-gradient(circle at 20px, var(--cream) 14px, transparent 15px), rgb(26 21 48 / .35); }
+.switch:has(:checked)::after { background: radial-gradient(circle at 48px, var(--dark) 14px, transparent 15px), var(--gold); }
+.switch:has(:checked), .choices label:has(:checked) { background: var(--cream); color: var(--dark); }
+.switch input, .choices input { position: absolute; opacity: 0; }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 10px; }
-.switches + fieldset { margin-top: 24px; }
+.hours { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.hours .field { margin: 0; }
+#lang { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#lang button { min-height: 64px; padding: 0 12px; border: 0; border-radius: 22px; background: var(--tile); color: var(--cream); font-size: 19px; cursor: pointer; }
+#lang [aria-pressed="true"] { background: var(--cream); color: var(--dark); }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; }
+.choices.sizes { grid-template-columns: repeat(4, 1fr); }
+.choices.sizes label { padding-inline: 2px; }
 .choices label { position: relative; padding: 16px 8px; border-radius: 22px; background: var(--tile); text-align: center; cursor: pointer; transition: background-color .2s, color .2s; }
-.choices + p, #levels > p { margin-top: 16px; opacity: .85; }
+.group > p { opacity: .85; }
 #saved { position: fixed; z-index: 2; left: 50%; bottom: max(20px, env(safe-area-inset-bottom)); translate: -50%; width: max-content; max-width: calc(100vw - 40px); padding: 14px 22px; border-radius: 24px; background: var(--red); }
 #saved:empty { display: none; }
 

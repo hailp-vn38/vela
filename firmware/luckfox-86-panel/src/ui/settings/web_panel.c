@@ -146,6 +146,10 @@ static void publish(void)
     cJSON_AddBoolToObject(o, "wake_word", voice_wake_enabled());
     cJSON_AddBoolToObject(o, "chime", chime_enabled());
     cJSON_AddBoolToObject(o, "quiet_nightly", quiet_nightly());
+    int from, to;
+    quiet_hours(&from, &to);
+    cJSON_AddNumberToObject(o, "quiet_from", from);
+    cJSON_AddNumberToObject(o, "quiet_to", to);
     cJSON_AddBoolToObject(o, "saver_photos", photo_frame_enabled());
     cJSON_AddBoolToObject(o, "quiet", quiet_on());
     web_publish(cJSON_PrintUnformatted(o));
@@ -162,6 +166,9 @@ static void apply(const web_change_t *c)
     if (c->wake_word != WEB_KEEP) voice_set_wake(c->wake_word);
     if (c->chime != WEB_KEEP) chime_set(c->chime);
     if (c->quiet_nightly != WEB_KEEP) quiet_set_nightly(c->quiet_nightly);
+    int from, to;
+    quiet_hours(&from, &to);
+    quiet_set_hours(c->quiet_from != WEB_KEEP ? c->quiet_from : from, c->quiet_to != WEB_KEEP ? c->quiet_to : to);
     if (c->saver_photos != WEB_KEEP) photo_frame_set(c->saver_photos);
     screensaver_relight();
     bool lang = c->english != WEB_KEEP && c->english != (lang_get() == LANG_EN);

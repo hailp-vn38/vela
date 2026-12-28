@@ -15,7 +15,7 @@ const pin_info_t PIN[PINS] = {
     [PIN_QUIET]    = { "Im lặng", "moon-waning-crescent", 0xa78bff, 1, 1 },
     [PIN_CALENDAR] = { "Lịch", "calendar-month", 0xff8d5c, 1, 1 },
     [PIN_EXPLORE]  = { "Khám phá", "playlist-music", 0xff7a7f, 1, 1 },
-    [PIN_SYSTEM]   = { "Hệ thống", "cog", 0xa78bff, 1, 1 },
+    [PIN_SYSTEM]   = { "Cài đặt", "cog", 0xa78bff, 1, 1 },
 };
 #define DEFAULT "0:0 1:1 2:2 3:10 5:14"       /* chừa ô 11 để thấy dấu cộng */
 

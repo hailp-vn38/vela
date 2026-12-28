@@ -9,9 +9,9 @@ typedef struct {
     uint32_t ring[2];                         /* hai vòng màu lúc chuyển màn (bloom.h), ngoài rồi trong; bỏ trống = tím */
 } screen_t;
 
-extern const screen_t screen_home, screen_music, screen_settings, screen_wifi, screen_server;
+extern const screen_t screen_home, screen_music, screen_wifi, screen_server;
 extern const screen_t screen_weather, screen_place, screen_timer, screen_calendar, screen_reminder;
-extern const screen_t screen_system;           /* cài đặt chi tiết; mở bằng system_open() */
+extern const screen_t screen_system;           /* màn Cài đặt; mở bằng system_open(). Cài đặt nhanh ở quick.h */
 void system_open(void);
 extern const screen_t screen_web;              /* địa chỉ và mã PIN của trang web trên panel */
 extern const screen_t screen_music_search;     /* gõ tên bài, chọn trong các bài tìm được */
@@ -32,6 +32,8 @@ extern const screen_t screen_album;            /* ảnh tải lên từ trang we
 void briefing_open(void);                     /* bản tin buổi sáng: mở màn và nhờ server đọc */
 extern const screen_t screen_pick;             /* chọn ghim, xem pins.h */
 extern const screen_t screen_hello, screen_code, screen_done;      /* thiết lập ban đầu, xem setup.h */
+
+#define SCREEN_EDGE 32                        /* dải sát mép trên và mép dưới, chỉ nhận cú vuốt */
 
 void screens_init(void);
 void screen_open(const screen_t *s);

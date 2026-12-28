@@ -16,5 +16,6 @@ typedef struct {
 lv_draw_buf_t *bloom_shot(bool top);          /* ảnh đang hiện, gọi trước khi đổi màn; NULL nếu hết bộ nhớ */
 /* Gọi sau khi dựng màn mới. before: từ bloom_shot(), hàm này lo giải phóng */
 void bloom_start(lv_draw_buf_t *before, const bloom_t *b);
+bool bloom_running(void);
 void bloom_stop(void);                        /* bỏ hiệu ứng đang chạy, hiện luôn màn mới */
 #endif

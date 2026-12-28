@@ -53,7 +53,7 @@ Tên theo kiểu `self.*` của firmware ESP32, để cấu hình theo tên trê
 | `self.reminder.cancel` | `id` (tùy chọn), `next_only`; hoặc `all` | giữ nguyên |
 | `self.alert.dismiss` | `snooze_minutes` 1–180 (tùy chọn) | tắt màn chuông |
 | `self.wake_word.set_enabled` | `enabled` | giữ nguyên |
-| `self.do_not_disturb.set` | `enabled`, `minutes` 1–1440 (tùy chọn, bỏ trống là tới 6 giờ sáng) | giữ nguyên |
+| `self.do_not_disturb.set` | `enabled`, `minutes` 1–1440 (tùy chọn, bỏ trống là tới giờ kết thúc đã chọn, mặc định 6 giờ sáng) | giữ nguyên |
 | `self.weather.get` | `day` 0–7, mặc định 0 là hôm nay | cảnh dự báo của ngày đó |
 | `self.calendar.lookup` | `date` (dương, `YYYY-MM-DD`) hoặc `lunar` (`15/7`, lần tới, không tính tháng nhuận); bỏ trống là hôm nay | giữ nguyên |
 
@@ -82,7 +82,7 @@ Viết tiếng Anh như các tool sẵn có. Đây là phần quyết định LL
 | `self.reminder.*` | xem bảng `TOOL` trong `device_tools.c` |
 | `self.alert.dismiss` | Stop the timer or reminder alert that is showing now. For "remind me again in 10 minutes", pass `snooze_minutes`. |
 | `self.wake_word.set_enabled` | Turn listening for the wake word on or off. When it is off, the user has to tap the microphone to talk. |
-| `self.do_not_disturb.set` | Turn do not disturb on or off. While it is on, reminders show silently; alarms and timers still ring. Pass `minutes` only if the user says how long; otherwise it lasts until 6 in the morning. |
+| `self.do_not_disturb.set` | Turn do not disturb on or off. While it is on, reminders show silently; alarms and timers still ring. Pass `minutes` only if the user says how long; otherwise it lasts until the end time set on the panel, normally 06:00. |
 | `self.weather.get` | Forecast for the place set on this panel: `day` 0 is today, up to 7 days ahead. It cannot look up other places. |
 | `self.calendar.lookup` | Convert between the solar and Vietnamese lunar calendars, with weekday, holiday and days from today. Never work out lunar dates yourself. Pass `date` for a solar date, `lunar` for the next time a lunar date occurs (Tet is 1/1), or nothing for today. |
 

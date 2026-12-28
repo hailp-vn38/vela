@@ -10,7 +10,8 @@
 
 /* Mọi thứ store_erase() xóa. DIR_KEY: các thư mục của store_dir(). KEEP: định danh của thiết bị, không phải cài đặt */
 static const char *const SETTING[] = { "voice_server", "place", "pins", "pin_cells", "reminders", "volume", "brightness", "wake_word", "chime",
-                                       "idle_seconds", "saver_photos", "saver_day", "saver_night", "quiet_until", "quiet_nightly", "news_seen",
+                                       "idle_seconds", "saver_photos", "saver_day", "saver_night", "quiet_until", "quiet_nightly", "quiet_from", "quiet_to",
+                                       "news_seen",
                                        "gesture_up", "gesture_down", "gesture_left", "gesture_right", "web_on", "web_pin", "web_token",
                                        "language", "text_size" };
 static const char *const DIR_KEY[] = { "music", "album" };

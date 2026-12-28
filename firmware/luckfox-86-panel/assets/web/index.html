@@ -40,7 +40,7 @@
 <main id="login" hidden>
   <header class="sky"><div class="wide">
     <h1 class="huge">Mã PIN</h1>
-    <p>Sáu số đang hiện trên panel. Mở Hệ thống, Mạng, rồi Trang web của panel.</p>
+    <p>Sáu số đang hiện trên panel. Mở Cài đặt, Mạng, rồi Trang web của panel.</p>
   </div></header>
   <section class="band deep"><form id="form" class="wide">
     <label for="pin" class="unseen">Mã PIN</label>
@@ -52,8 +52,7 @@
 
 <main id="status" hidden>
   <header class="sky"><div class="wide">
-    <div class="top"><h1>Panel</h1><p id="live" role="status"></p>
-      <div id="lang" role="group" aria-label="Ngôn ngữ / Language"><button type="button" value="vi" lang="vi" aria-label="Tiếng Việt" aria-pressed="true">VI</button><button type="button" value="en" lang="en" aria-label="English" aria-pressed="false">EN</button></div></div>
+    <div class="top"><h1>Panel</h1><p id="live" role="status"></p></div>
     <p id="weather"><span class="huge" id="temp" hidden></span><button type="button" id="where"><i class="icon" aria-hidden="true">&#xF034E;</i><span id="sky"></span></button></p>
     <p id="quiet" hidden><i class="icon">&#xF0F65;</i> Đang im lặng</p>
   </div></header>
@@ -82,45 +81,65 @@
   <section class="band middle"><div class="wide">
     <h2>Cài đặt</h2>
     <form id="levels">
-      <div class="meters">
-        <div class="meter blue"><input type="range" id="volume" name="volume" min="0" max="100" step="5">
+      <section class="group">
+        <h3>Âm thanh</h3>
+        <div class="meter cream"><input type="range" id="volume" name="volume" min="0" max="100" step="5">
           <label for="volume"><i class="icon" aria-hidden="true">&#xF057E;</i>Âm lượng<output></output></label></div>
+        <label class="switch"><input type="checkbox" role="switch" name="chime"><i class="icon" aria-hidden="true">&#xF009E;</i><span>Tiếng ting khi nối</span></label>
+      </section>
+      <section class="group">
+        <h3>Trợ lý</h3>
+        <label class="switch"><input type="checkbox" role="switch" name="wake_word"><i class="icon" aria-hidden="true">&#xF036C;</i><span>Gọi bằng "Alexa"</span></label>
+      </section>
+      <section class="group">
+        <h3>Không làm phiền</h3>
+        <label class="switch"><input type="checkbox" role="switch" name="quiet_nightly"><i class="icon" aria-hidden="true">&#xF0F65;</i><span>Tự bật mỗi đêm</span></label>
+        <div class="hours">
+          <label class="field"><span>Từ</span><input type="time" name="quiet_from"></label>
+          <label class="field"><span>Đến</span><input type="time" name="quiet_to"></label>
+        </div>
+        <p>Báo thức và hẹn giờ vẫn reo.</p>
+      </section>
+      <section class="group">
+        <h3>Màn hình</h3>
         <div class="meter gold"><input type="range" id="brightness" name="brightness" min="5" max="100" step="5">
           <label for="brightness"><i class="icon" aria-hidden="true">&#xF00DF;</i>Độ sáng<output></output></label></div>
-      </div>
-      <div class="switches">
-        <label><input type="checkbox" role="switch" name="wake_word"><i class="icon" aria-hidden="true">&#xF036C;</i>Gọi bằng "Alexa"</label>
-        <label><input type="checkbox" role="switch" name="chime"><i class="icon" aria-hidden="true">&#xF009E;</i>Tiếng ting khi nối</label>
-        <label><input type="checkbox" role="switch" name="quiet_nightly"><i class="icon" aria-hidden="true">&#xF0F65;</i>Im lặng 22h đến 6h</label>
-        <label><input type="checkbox" role="switch" name="saver_photos"><i class="icon" aria-hidden="true">&#xF04B9;</i>Chạy ảnh ở màn chờ</label>
-      </div>
-      <fieldset>
-        <legend>Cỡ chữ trên panel</legend>
-        <div class="choices">
-          <label><input type="radio" name="text_size" value="3"><span>Nhỏ</span></label>
-          <label><input type="radio" name="text_size" value="0"><span>Vừa</span></label>
-          <label><input type="radio" name="text_size" value="1"><span>Lớn</span></label>
-          <label><input type="radio" name="text_size" value="2"><span>Rất lớn</span></label>
-        </div>
-      </fieldset>
-      <h3>Màn chờ</h3>
-      <fieldset>
-        <legend>Nghỉ màn sau <span id="odd"></span></legend>
-        <div class="choices">
-          <label><input type="radio" name="idle" value="30"><span>30 giây</span></label>
-          <label><input type="radio" name="idle" value="60"><span>1 phút</span></label>
-          <label><input type="radio" name="idle" value="300"><span>5 phút</span></label>
-          <label><input type="radio" name="idle" value="600"><span>10 phút</span></label>
-          <label><input type="radio" name="idle" value="0"><span>Không</span></label>
-        </div>
-      </fieldset>
-      <div class="meters">
+        <fieldset>
+          <legend>Cỡ chữ trên panel</legend>
+          <div class="choices sizes">
+            <label><input type="radio" name="text_size" value="3"><span>Nhỏ</span></label>
+            <label><input type="radio" name="text_size" value="0"><span>Vừa</span></label>
+            <label><input type="radio" name="text_size" value="1"><span>Lớn</span></label>
+            <label><input type="radio" name="text_size" value="2"><span>Rất lớn</span></label>
+          </div>
+        </fieldset>
+      </section>
+      <section class="group">
+        <h3>Màn chờ</h3>
+        <fieldset>
+          <legend>Nghỉ màn sau <span id="odd"></span></legend>
+          <div class="choices">
+            <label><input type="radio" name="idle" value="30"><span>30 giây</span></label>
+            <label><input type="radio" name="idle" value="60"><span>1 phút</span></label>
+            <label><input type="radio" name="idle" value="300"><span>5 phút</span></label>
+            <label><input type="radio" name="idle" value="600"><span>10 phút</span></label>
+            <label><input type="radio" name="idle" value="0"><span>Không</span></label>
+          </div>
+        </fieldset>
         <div class="meter gold"><input type="range" id="saver_day" name="saver_day" min="5" max="100" step="5">
           <label for="saver_day"><i class="icon" aria-hidden="true">&#xF0599;</i>Sáng ban ngày<output></output></label></div>
         <div class="meter violet"><input type="range" id="saver_night" name="saver_night" min="5" max="100" step="5">
           <label for="saver_night"><i class="icon" aria-hidden="true">&#xF0594;</i>Sáng ban đêm<output></output></label></div>
-      </div>
-      <p>Đêm tính từ 22h đến 6h. Màn chờ không sáng hơn độ sáng đang dùng.</p>
+        <label class="switch"><input type="checkbox" role="switch" name="saver_photos"><i class="icon" aria-hidden="true">&#xF04B9;</i><span>Ảnh trong album</span></label>
+        <p>Đêm tính từ 22h đến 6h. Màn chờ không sáng hơn độ sáng đang dùng.</p>
+      </section>
+      <section class="group">
+        <h3>Ngôn ngữ</h3>
+        <div id="lang" role="group" aria-label="Ngôn ngữ / Language">
+          <button type="button" value="vi" lang="vi" aria-pressed="true">Tiếng Việt</button>
+          <button type="button" value="en" lang="en" aria-pressed="false">English</button>
+        </div>
+      </section>
     </form>
   </div></section>
 

@@ -55,7 +55,7 @@ Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên ph�
 - Chưa có dữ liệu thì không có nhà. Thời tiết, Lời nhắc, Hẹn giờ và Cài đặt luôn có; Lịch có khi panel đã biết giờ.
 - Dãy trước ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa. Đủ tám nhà thì mỗi dãy bốn nhà ([ảnh](giao-dien/anh/e4-pho-tam-nha.png)). Dãy có bốn nhà thì tường hẹp lại, từ 222 còn 164 px.
 - Nhạc, Thời tiết, Lịch, Lời nhắc, Hẹn giờ, Tin tức và Cài đặt mở màn riêng.
-- Nhà Cài đặt mở thẳng [Hệ thống](#hệ-thống). Cài đặt nhanh mở bằng nút bánh răng ở màn chính.
+- Nhà Cài đặt mở thẳng [Cài đặt](#cài-đặt). Màn chính không còn nút bánh răng; [cài đặt nhanh](#vuốt-xuống-mở-cài-đặt-nhanh) mở bằng cách vuốt xuống.
 
 **Ghim:** lưới 4×4, ô 157×155.
 
@@ -80,7 +80,21 @@ Mở màn khác rồi quay về bằng nút quay lại thì vẫn ở màn vừa
 - Chạm trong dải đó vẫn tới nút bên dưới, tính lúc nhả tay. Kéo bắt đầu từ dải đó thì không cuộn và không đổi mức của màn.
 - Không có ở ba màn chính và lúc thiết lập ban đầu. Lớp thoại, lời nhắc, chuông, báo lỗi và màn chờ nằm trên nên cũng không nhận cú vuốt này.
 
-**Vuốt 2 ngón** theo bốn hướng để mở ứng dụng, chọn ở [Hệ thống](#hệ-thống) → Cử chỉ 2 ngón. Mặc định cả bốn hướng đều trống.
+### Vuốt xuống mở cài đặt nhanh
+
+Mẫu kéo thử: [`giao-dien/vuot-xuong.html`](giao-dien/vuot-xuong.html).
+
+![Màn chính, đang kéo, đã mở trên màn chính và trên màn nhạc](giao-dien/anh/f1-vuot-xuong.jpg)
+
+- **Mở:** ở màn chính kéo xuống từ đâu cũng được. Ở màn khác, kể cả màn ghim và màn ứng dụng, phải bắt đầu trong 32 px sát mép trên, để không tranh với danh sách và cột mức. Vạch kem ở mép trên là gợi ý.
+- Tấm đi theo ngón tay. Nhả tay khi đã qua một phần tư hoặc đang hất nhanh thì mở hẳn, chưa tới thì tự rút lên.
+- **Đóng:** vuốt lên từ bất kỳ đâu, kể cả trên thanh mức, hoặc chạm phần còn hở bên dưới. Đổi màn, có lớp thoại, chuông, báo lỗi hay màn chờ thì tấm tự cất.
+- Màn bên dưới vẫn giữ nguyên, đóng tấm lại là dùng tiếp.
+- Không mở lúc thiết lập ban đầu và khi có lớp nổi đang che màn.
+- Ngoài màn chính, chạm trong dải mép trên vẫn tới nút bên dưới, tính lúc nhả tay.
+- **Vẽ:** lúc kéo thì hiện ảnh chụp sẵn của màn dưới và của tấm, mỗi khung chỉ chép điểm ảnh; tốn khoảng 4 MB tới khi dừng. Chưa đo trên bo.
+
+**Vuốt 2 ngón** theo bốn hướng để mở ứng dụng, chọn ở [Cài đặt](#cài-đặt) → Màn hình. Mặc định cả bốn hướng đều trống.
 
 - Cả hai ngón phải cùng đi 90 px về một phía. Chụm, xòe, vuốt chéo, một ngón đứng yên hoặc ba ngón thì không tính. Mỗi cú chỉ mở một lần, muốn vuốt tiếp phải nhấc hết tay.
 - Ngón thứ hai chạm vào thì hủy thao tác một ngón đang dở.
@@ -91,7 +105,7 @@ Mở màn khác rồi quay về bằng nút quay lại thì vẫn ở màn vừa
 
 Màn mới nở thành đĩa tròn từ chỗ chạm trong 650 ms. Quay lại thì đĩa thu về đúng chỗ đó trong 500 ms.
 
-- Quanh đĩa có hai vòng dày 90 px, lấy màu tường và mái của nhà ứng dụng tương ứng. Hệ thống dùng màu xanh nước. Màn không có màu riêng thì dùng màu tím của Cài đặt.
+- Quanh đĩa có hai vòng dày 90 px, lấy màu tường và mái của nhà ứng dụng tương ứng. Cài đặt dùng màu xanh nước. Màn không có màu riêng thì dùng màu tím.
 - Chỉ chạy khi mở bằng cách chạm. Mở bằng giọng nói hoặc màn tự chuyển thì đổi thẳng.
 - Trong lúc chuyển thì không nhận chạm. Có lệnh đổi màn khác thì bỏ hiệu ứng, sang luôn màn đó.
 - Vuốt giữa ba màn chính không dùng hiệu ứng này.
@@ -110,7 +124,7 @@ Màn mới nở thành đĩa tròn từ chỗ chạm trong 650 ms. Quay lại th
 - Kéo ngang trên đồi: mặt trời đi theo ngón tay, số và màu trời đổi theo giờ đó. Thả tay thì về hiện tại.
 - Mặt nước là bảy ngày, số trên cao nhất, số dưới thấp nhất.
 - Mở từ nhà "Thời tiết", ô ghim, hoặc chạm nhiệt độ ở màn chính. Chưa chọn nơi thì vào thẳng trang chọn nơi.
-- Đổi nơi: chạm bánh răng hoặc tên nơi ở màn thời tiết, ô "Nơi ở" trong Cài đặt, hoặc tầng "Nơi ở và giờ" trong Hệ thống. Chọn xong thì về màn vừa mở. "Nơi khác" mở bàn phím và tìm bằng geocoding của Open-Meteo, gõ không dấu được, hiện tối đa năm nơi.
+- Đổi nơi: chạm bánh răng hoặc tên nơi ở màn thời tiết, hoặc nhóm "Nơi ở và ngôn ngữ" trong Cài đặt. Chọn xong thì về màn vừa mở. "Nơi khác" mở bàn phím và tìm bằng geocoding của Open-Meteo, gõ không dấu được, hiện tối đa năm nơi.
 - Mất mạng quá một giờ thì ghi giờ lấy cạnh tên nơi, quá 24 giờ thì bỏ số cũ. Chưa lấy được lần nào thì hiện màn báo.
 
 **Nguồn: Open-Meteo.** Không cần khóa, gọi được bằng HTTP thường nên không thêm TLS. Một lần gọi có số từng giờ và theo ngày cho tám ngày; "hiện tại" là số của giờ này. Lấy lại mỗi 30 phút, hỏng thì thử lại sau 30 giây. Đã gọi thử ngày 22/12/2026.
@@ -193,7 +207,7 @@ Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, 
 | --- | --- | --- |
 | ![](giao-dien/anh/08-nhac.png) | ![](giao-dien/anh/88-cai-dat-nhanh.png) | ![](giao-dien/anh/07-chinh-tat-alexa.png) |
 
-Đây là cài đặt nhanh; phần chi tiết nằm ở [Hệ thống](#hệ-thống), mở bằng ô cuối. Ảnh `09` và `10` là bản cũ, lúc ô thứ ba còn là Server. Cột phải nay có năm ô cao 107, thêm "Không làm phiền" ở giữa (màu `#a78bff` khi bật); ảnh `88` chưa có ô này. Màn nhạc và cài đặt đặt nút micro ở góc phải trên, x = 624.
+Ảnh cài đặt ở đây là bản cũ, lúc còn là một màn riêng. Nay là [tấm kéo từ trên xuống](#vuốt-xuống-mở-cài-đặt-nhanh), phần chi tiết ở [Cài đặt](#cài-đặt). Màn nhạc đặt nút micro ở góc phải trên, x = 624.
 
 ### Khám phá và danh sách nhạc
 
@@ -259,13 +273,13 @@ Chạy với nhạc thật; các ảnh dưới chụp ở chế độ demo nên 
 | --- | --- | --- |
 | ![](giao-dien/anh/c7-nhac-ra-loa.png) | ![](giao-dien/anh/c8-noi-loa-hong.png) | ![](giao-dien/anh/c9-khong-thay-loa.png) |
 
-| Chọn nơi phát, mở từ màn nhạc | Mất loa giữa bài | Lối vào từ Hệ thống |
+| Chọn nơi phát, mở từ màn nhạc | Mất loa giữa bài | Lối vào từ Cài đặt (bản cũ) |
 | --- | --- | --- |
 | ![](giao-dien/anh/c12-chon-noi-phat.png) | ![](giao-dien/anh/c10-mat-loa.png) | ![](giao-dien/anh/c11-he-thong-loa.png) |
 
 - Thử trên sim: `VELA_DEMO=nhac VELA_OPEN=speaker`. "Loa bếp" cố ý nối hỏng lần đầu. Thay `nhac` bằng `nhac,loa` (đã nối sẵn), `nhac,loamat` (mất loa sau 3 giây) hoặc `nhac,loakhong` (không thấy loa nào).
 - **Nút loa ở màn nhạc chỉ để chọn nơi phát**: loa panel hoặc một loa đã từng nối. Chọn xong bảng đóng ngay, nút ghi "Đang nối" rồi tới tên loa. Chạm loa đang dùng để chỉnh âm lượng hoặc quên loa.
-- Tìm loa mới: dòng "Thêm loa Bluetooth" cuối bảng, hoặc ô loa trong Hệ thống.
+- Tìm loa mới: dòng "Thêm loa Bluetooth" cuối bảng, hoặc ô loa ở nhóm Âm thanh trong Cài đặt.
 - Cái đĩa ở đáy là panel. Loa sóng mạnh nằm vòng trong, sóng yếu nằm vòng ngoài; trái hay phải không có nghĩa gì. Vàng là loa đã từng nối, xanh là loa mới.
 - Hình chỉ chứa năm loa sóng mạnh nhất, còn lại mở bằng nút "+3 loa". Chỉ hiện thiết bị tự khai là loa hoặc tai nghe.
 - Lúc tìm, ba vòng sáng lần lượt, mỗi 450 ms đổi một vòng, không vẽ liên tục.
@@ -327,29 +341,25 @@ Vì vậy server chọn tin và thu nhỏ ảnh sẵn cho panel ([ADR 0176](../.
 - Tin xếp theo thời điểm đăng thật, thiếu thì dùng lúc server lấy về. Các nguồn lần lượt, nên một nguồn đăng nhiều không chiếm hết tám tin.
 - Tóm tắt là đoạn RSS nếu đã đúng tiếng Việt, không thì đoạn mở đầu của bản tóm tắt, tối đa 320 ký tự. Bài chưa có thì panel ẩn tóm tắt.
 
-### Hệ thống
+### Cài đặt
 
-Mẫu bấm thử: [`giao-dien/he-thong.html`](giao-dien/he-thong.html).
+Mẫu bấm thử: [`giao-dien/cai-dat.html`](giao-dien/cai-dat.html). Thay cho màn Hệ thống cũ ([`he-thong.html`](giao-dien/he-thong.html), ảnh `80` đến `87`), nơi mỗi tầng khi mở chỉ có khoảng 275 px nên mục mới không còn chỗ.
 
-| Tất cả các tầng | Mạng | Trợ lý |
-| --- | --- | --- |
-| ![](giao-dien/anh/80-he-thong.png) | ![](giao-dien/anh/81-he-thong-mang.png) | ![](giao-dien/anh/82-he-thong-tro-ly.png) |
+![Cài đặt nhanh, màn tổng, tám nhóm và chọn ứng dụng cho cử chỉ 2 ngón](giao-dien/anh/f0-cai-dat.jpg)
 
-| Màn hình | Nơi ở và giờ | Thiết bị, đang giữ nút xóa |
-| --- | --- | --- |
-| ![](giao-dien/anh/83-he-thong-man-hinh.png) | ![](giao-dien/anh/84-he-thong-noi-o.png) | ![](giao-dien/anh/86-he-thong-dang-giu.png) |
-
-- Mỗi nhóm là một tầng nước, càng sâu càng tối. Chạm để mở, chạm lần nữa để đóng. Mở một tầng thì năm tầng kia còn 49 px, vẫn chạm được, nên không phải cuộn. Các ảnh trên là bản cũ, chưa có tầng Cử chỉ 2 ngón.
-- **Cử chỉ 2 ngón:** bốn ô cho bốn hướng. Chạm một ô để chọn ứng dụng hoặc "Không", chọn xong thì về lại bốn ô.
-- Nút quay lại đóng tầng đang mở trước, rồi mới về màn trước. Từ màn Wi-Fi, Server hay chọn nơi quay về thì tầng vừa rời vẫn mở.
+- **Màn tổng:** tám nhóm là tám tầng nước cao 76, càng sâu càng tối, bên phải ghi trạng thái chính. Chạm thì nhóm mở ra cả màn, cùng màu nước với tầng của nó.
+- **Chuyển động:** vào một nhóm hay sâu hơn thì phần nước trượt từ phải sang trong 280 ms, quay lại thì trượt ngược. Trời, thuyền và nút đầu màn đứng yên, tên màn hiện dần. Lúc trượt chỉ chép hai ảnh chụp sẵn; chưa đo trên bo.
+- **Ba loại ô:** có mũi tên thì mở màn khác, có công tắc thì bật tắt (đang bật thì ô màu kem), có phần tô thì kéo. Thêm mục mới thì dùng `link_row()`, `switch_row()`, `level_row()` trong `system_groups.c`. Hàng cao 124, cách nhau 136, hàng đầu ở y = 140; một nhóm chứa được bốn hàng.
+- Nút quay lại đi từng bước: chọn ứng dụng, bốn hướng vuốt, nhóm, màn tổng, rồi màn trước. Từ màn Wi-Fi, Server hay chọn nơi quay về thì nhóm vừa rời vẫn mở.
+- Panel không có Bluetooth thì nhóm Âm thanh không có ô loa.
 - Trạng thái server là kết quả của lần nối gần nhất, màn này không tự gọi server. Chưa nối lần nào thì chỉ ghi "Server".
-- **Giao diện trang web** ([máy tính](giao-dien/anh/e7-web-may-tinh.jpg), [điện thoại](giao-dien/anh/e8-web-dien-thoai.jpg)): cùng cái vịnh với màn hình. Trời theo giờ (ngày, chiều từ 17:00, đêm từ 22:00) và có mưa khi thời tiết báo mưa. Nội dung nằm trong các tầng nước sâu dần: đang diễn ra, album, cài đặt, mạng, thiết bị. Chỉ dùng màu phẳng, chuyển động tắt khi máy bật giảm chuyển động.
+- **Giao diện trang web** ([máy tính](giao-dien/anh/e7-web-may-tinh.jpg), [điện thoại](giao-dien/anh/e8-web-dien-thoai.jpg)): cùng cái vịnh với màn hình. Trời theo giờ (ngày, chiều từ 17:00, đêm từ 22:00) và có mưa khi thời tiết báo mưa. Nội dung nằm trong các tầng nước sâu dần: đang diễn ra, album, cài đặt, mạng, thiết bị. Phần cài đặt chia nhóm và đặt tên như trên panel; hai ảnh là bản cũ, chưa chia nhóm. Chỉ dùng màu phẳng, chuyển động tắt khi máy bật giảm chuyển động.
 - **Thẻ trên trang web:** mỗi việc đang diễn ra là một thẻ có nút tròn; ô "Mở nhạc", "Thêm lời nhắc" và "Hẹn giờ" đứng cuối, mở bảng nhập. Bỏ thì nút X đổi thành "Bỏ?" màu đỏ, bấm lần nữa mới bỏ.
-- **Trang web của panel:** ô ở tầng Mạng ghi địa chỉ, chạm thì mở [màn có mã QR và mã PIN](giao-dien/anh/e2-trang-web.png). Ô này thay cho dòng "Địa chỉ IP" ([tầng Mạng bản mới](giao-dien/anh/e1-mang-trang-web.png)); ảnh `81` là bản cũ.
+- **Trang web của panel:** ô ở nhóm Mạng ghi địa chỉ, chạm thì mở [màn có mã QR và mã PIN](giao-dien/anh/e2-trang-web.png).
 - **Album:** ảnh phủ kín màn, [vuốt ngang để đổi](giao-dien/anh/e3-album-dang-vuot.png), chạm để ẩn hoặc hiện dải trên. Giữa dải là nút "Hiện ở màn chờ"; phía dưới là nút [chọn ảnh này cho màn chờ](giao-dien/anh/e9-album-chon-anh.png), vàng khi đã chọn. [Chưa có ảnh](giao-dien/anh/e5-album-trong.png) thì màn chỉ đường tới trang web.
-- **Chọn ứng dụng cho cử chỉ 2 ngón:** mỗi hàng năm ô, để đủ chỗ cho tám ứng dụng.
+- **Chọn ứng dụng cho cử chỉ 2 ngón:** ba hàng ba ô, đủ cho "Không mở gì" và tám ứng dụng.
 - "Tiếng ting khi nối" chỉ tắt tiếng báo phiên thoại. Chuông hẹn giờ và lời nhắc vẫn kêu.
-- "Im lặng mỗi đêm" ở tầng Nơi ở và giờ, dưới ô chọn nơi; giờ và múi giờ gộp sang bên phải. Ảnh `84` là bản cũ.
+- **Giờ im lặng:** mũi tên hai bên đổi nửa tiếng, giữ thì chạy tiếp, nhả tay mới lưu. Hai giờ không được trùng nhau.
 - Nghỉ màn sau 30 giây, 1, 5, 10 phút, hoặc không nghỉ. Nói "tắt màn hình" thì vẫn nghỉ.
 - **Cỡ chữ:** Nhỏ bớt 12%, Lớn thêm 12%, Rất lớn thêm 25%. Chữ trên 30 px chỉ thêm bớt bằng chữ 30 px, chữ trên 60 px giữ nguyên. Ở mức Nhỏ, chữ 20 px còn 18 px.
 - **Khởi động lại** và **Xóa mọi cài đặt** phải giữ đủ 3 giây, nhả sớm hoặc trượt ra ngoài thì hủy. Xóa thì mất Wi-Fi, server, nơi ở, ghim, lời nhắc, mọi mức đã chỉnh và cache nhạc; panel giữ lại định danh nên server vẫn nhận ra. Không quên được Wi-Fi thì dừng, chưa xóa gì.
@@ -381,14 +391,14 @@ Mỗi bước trời sáng thêm một nấc, con thuyền tiến dần tới ch
 | --- | --- | --- |
 | ![](giao-dien/anh/23-server-loi.png) | ![](giao-dien/anh/24-ma-dang-ky.png) | ![](giao-dien/anh/25-xong.png) |
 
-- Màn Wi-Fi và Server mở từ Cài đặt và Hệ thống dùng chung các màn này, có thêm nút quay lại, Device ID và phiên bản. Mạng đang dùng tô xanh: lúc thiết lập, chạm vào nó để đi tiếp; trong Cài đặt, chạm vào nó để quên mạng.
+- Màn Wi-Fi và Server mở từ tấm cài đặt nhanh và Cài đặt dùng chung các màn này, có thêm nút quay lại, Device ID và phiên bản. Mạng đang dùng tô xanh: lúc thiết lập, chạm vào nó để đi tiếp; trong Cài đặt, chạm vào nó để quên mạng.
 - Mật khẩu ẩn sẵn, chạm con mắt để hiện. Phím `abc` đổi bàn phím số sang bàn phím chữ.
 - Địa chỉ server được thử ngay khi nhập. Không nối được thì giữ địa chỉ cũ.
 - Màn mã tự sang "Xong rồi" khi mã được nhập trên trang quản trị. Chạm màn hình để rời đi. Màn này cũng tự mở khi gọi trợ lý mà thiết bị chưa đăng ký.
 
 ### Màn chờ
 
-Bật sau 60 giây không dùng, đổi được trong Hệ thống. Chạm hoặc gọi trợ lý thì trở về màn đang mở; nếu là màn ứng dụng hay màn ghim thì về màn chính.
+Bật sau 60 giây không dùng, đổi được ở nhóm Màn chờ trong Cài đặt. Chạm hoặc gọi trợ lý thì trở về màn đang mở; nếu là màn ứng dụng hay màn ghim thì về màn chính.
 
 | Chiều, 17:00–22:00 | Ngày, 6:00–17:00 | Đêm, 22:00–6:00 |
 | --- | --- | --- |
@@ -405,7 +415,7 @@ Bật sau 60 giây không dùng, đổi được trong Hệ thống. Chạm ho�
 - Đang không làm phiền thì có mặt trăng `#a78bff` ở góc phải trên. Lời nhắc tới giờ lúc này hiện luôn trên màn chờ, đèn nền không đổi.
 - Vào màn chờ: màn đang mở thu thành đĩa tròn về mặt trời hoặc mặt trăng của màn chờ trong 1,1 giây, đèn nền giảm dần theo. Đang có nhạc thì thu về tâm đĩa than, có lời nhắc chưa xem thì về cái chuông, hẹn giờ thì về giữa màn. Chạm trong lúc này là thoát luôn.
 - Chạm để thoát: màn chính nở từ chỗ chạm trong 0,65 giây, đèn nền sáng dần. Gọi trợ lý, đến giờ nhắc hay báo lỗi thì tắt màn chờ ngay, không có hiệu ứng.
-- Đèn nền tối đa 30 %, ban đêm 10 %, đổi được trong Hệ thống. Mức người dùng chọn thấp hơn thì giữ mức đó.
+- Đèn nền tối đa 30 %, ban đêm 10 %, đổi được ở nhóm Màn chờ trong Cài đặt. Mức người dùng chọn thấp hơn thì giữ mức đó.
 - Chữ số cỡ 440, baseline 336 và 690, x = 26, giãn chữ −20. Mặt nước ở y = 560.
 
 ### Đến giờ nhắc, hết giờ hẹn
@@ -652,8 +662,8 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Báo lỗi | `fault.c`; loại lỗi lấy từ `voice_fault()` | xong |
 | Đến giờ nhắc, hết giờ hẹn | `alert.c` | xong; tự hiện khi hẹn giờ hay lời nhắc tới giờ, kêu 7 hồi chuông |
 | Mức micro, mức loa cho Orb | `voice_level()` | xong |
-| Cài đặt nhanh | `settings.c` | xong, nối dữ liệu thật |
-| Hệ thống | `system_screen.c`; khởi động lại và xóa cài đặt ở `platform/power.c` | xong, chưa thử trên bo |
+| Cài đặt nhanh | `quick.c`, nhận ngón tay từ `gestures.c`; thanh kéo ngang ở `slider.c`, dùng chung với Cài đặt | xong, chưa đo độ mượt trên bo |
+| Cài đặt | `system_screen.c` (khung, màn tổng, số liệu), `system_groups.c` (tám nhóm); khởi động lại và xóa cài đặt ở `platform/power.c` | xong, chưa thử trên bo |
 | Hẹn giờ | `countdown.c` (dữ liệu, tối đa ba), `timer_screen.c` | xong |
 | Lời nhắc | `reminder.c` (dữ liệu, lặp lại, lưu; tối đa 16), `reminder_screen.c` | xong, lưu và reo ngay trên panel |
 | Lịch | `lunar.c` (âm lịch, can chi, ngày lễ), `calendar_screen.c` | xong |
@@ -704,7 +714,7 @@ Chụp màn hình sim và bo: xem [phat-trien.md](phat-trien.md#chụp-màn-hìn
 | --- | --- |
 | Ngắt lời khi máy đang nói. Micro tắt lúc loa phát nên không gọi "Alexa" được | chạm bất kỳ đâu trên màn hình (đang làm vậy) |
 | Trạng thái `VOICE_CONNECTING` | Orb màu nghe, dòng nhỏ ghi "Đang kết nối" (đang làm vậy) |
-| Lối vào màn Wi-Fi, server và chọn nơi | chạm ô Wi-Fi, ô "Nơi ở" trong Cài đặt, hoặc các tầng trong Hệ thống (đang làm vậy) |
+| Lối vào màn Wi-Fi, server và chọn nơi | chạm ô Wi-Fi trong tấm cài đặt nhanh, hoặc các nhóm trong Cài đặt (đang làm vậy) |
 | Mở lại từ đánh thức khi đã tắt | nói qua nút micro, hoặc chạm ô "Alexa" trong Cài đặt (đang làm vậy) |
 | Vuốt ngang | chưa đo trên bo; mỗi khung vẽ lại cả màn, là thao tác nặng nhất hiện nay |
 | Chữ số 440 px của màn chờ | chưa đo bộ nhớ và tốc độ vẽ trên bo; mỗi giây hẹn giờ vẽ lại hai chữ số |

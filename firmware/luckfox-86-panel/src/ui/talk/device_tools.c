@@ -823,7 +823,7 @@ static const struct { const char *name, *description, *schema; char *(*run)(cons
       NEEDS("enabled", BOOL("enabled")), set_wake_word },
     { "self.do_not_disturb.set",
       "Turn do not disturb on or off. While it is on, reminders show silently; alarms and timers still ring. "
-      "Pass `minutes` only if the user says how long; otherwise it lasts until 6 in the morning.",
+      "Pass `minutes` only if the user says how long; otherwise it lasts until the end time set on the panel, normally 06:00.",
       NEEDS("enabled", BOOL("enabled") "," INT("minutes", 1, 1440)), set_quiet },
     { "self.music.search",
       "Search YouTube Music and show up to 5 songs on this panel, without playing. Use it when the user wants to see or choose songs. "

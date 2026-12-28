@@ -35,7 +35,7 @@ Cài firmware lên bo: xem [README](../README.md#cài-lên-bo). Khi chưa có đ
 1. Chọn Wi-Fi và nhập mật khẩu.
 2. Nhập địa chỉ `vela-server`, ví dụ `192.168.1.10:8000`. Panel thử nối ngay.
 3. Nếu hiện mã sáu số, nhập mã đó trên trang quản trị của server. Panel tự chuyển sang "Xong rồi".
-4. Chọn nơi ở để có thời tiết: **Cài đặt → Nơi ở**.
+4. Chọn nơi ở để có thời tiết: **Cài đặt → Nơi ở và ngôn ngữ**.
 
 Server cũng phải được cấu hình cho panel truy cập, xem [README](../README.md#cài-lên-bo).
 
@@ -43,7 +43,7 @@ Server cũng phải được cấu hình cho panel truy cập, xem [README](../R
 
 - **Vuốt sang phải** từ màn chính: màn ghim. **Vuốt sang trái:** màn ứng dụng.
 - **Về màn chính từ bất kỳ màn nào:** đặt ngón tay ở vạch sát đáy rồi vuốt lên.
-- **Vuốt 2 ngón** lên, xuống, trái, phải: mở ứng dụng đã chọn cho hướng đó ở **Hệ thống → Cử chỉ 2 ngón**. Ban đầu cả bốn hướng đều trống.
+- **Vuốt 2 ngón** lên, xuống, trái, phải: mở ứng dụng đã chọn cho hướng đó ở **Cài đặt → Màn hình → Vuốt 2 ngón để mở nhanh**. Ban đầu cả bốn hướng đều trống.
 - **Màn chính:** chạm dòng ngày để mở lịch, chạm nhiệt độ để mở thời tiết. Có nhạc, lời nhắc hoặc hẹn giờ thì có ô riêng, chạm để mở.
 - **Màn ứng dụng:** mỗi ngôi nhà là một ứng dụng. Nhà nào chưa có dữ liệu thì không hiện.
 - **Màn ghim:** kéo dọc hai cột để chỉnh âm lượng, độ sáng. Chạm 5, 10, 15 hoặc 30 phút để hẹn giờ ngay. Chạm dấu cộng để ghim thêm. Giữ lâu để sửa: chạm một ô để bỏ, chạm "Xong" khi sửa xong.
@@ -116,8 +116,8 @@ Khởi động lại panel thì lời nhắc và báo thức vẫn còn.
 
 - **Khi đang bật:** đến giờ nhắc thì panel không kêu, không ngắt nhạc và không làm sáng màn; lời nhắc nằm trên màn đến khi bạn chạm. Tiếng ting khi gọi trợ lý cũng im. Tắt chế độ này thì lời nhắc đã qua không kêu bù.
 - **Vẫn reo:** báo thức và hẹn giờ. Gọi "Alexa" và nghe nhạc vẫn như thường.
-- **Bật, tắt:** ô "Không làm phiền" trong Cài đặt, bằng giọng nói, hoặc ô "Im lặng" ở màn ghim (phải tự ghim). Không nói bao lâu thì tự tắt lúc 6 giờ sáng kế tiếp.
-- **Tự bật mỗi đêm**, 22 giờ đến 6 giờ: **Cài đặt → Hệ thống → Nơi ở và giờ → Im lặng mỗi đêm**. Mặc định tắt. Đang đêm mà tắt không làm phiền thì chỉ bỏ đêm đó.
+- **Bật, tắt:** ô "Không làm phiền" trong Cài đặt nhanh, công tắc "Im lặng ngay bây giờ" ở **Cài đặt → Không làm phiền**, bằng giọng nói, hoặc ô "Im lặng" ở màn ghim (phải tự ghim). Không nói bao lâu thì tự tắt vào giờ kết thúc kế tiếp, mặc định 6 giờ sáng.
+- **Tự bật mỗi đêm:** **Cài đặt → Không làm phiền → Tự bật mỗi đêm**. Ngay dưới là chỗ chọn giờ bắt đầu, giờ kết thúc: mỗi lần chạm mũi tên đổi nửa tiếng, giữ thì chạy nhanh. [Trang web của panel](#trang-web-của-panel) chọn được cả phút lẻ. Mặc định tắt, giờ là 22:00 đến 06:00. Đang đêm mà tắt không làm phiền thì chỉ bỏ đêm đó.
 - Đang bật thì có mặt trăng ở màn chính và màn chờ.
 
 ## Hẹn giờ
@@ -168,38 +168,42 @@ Số liệu lấy lại mỗi 30 phút từ Open-Meteo. Tọa độ nơi đã ch
 - Muốn màn chờ chỉ hiện vài ảnh, hoặc một ảnh cố định: mở ảnh đó trong màn Album rồi bấm "Chọn cho màn chờ", hoặc bấm vào ảnh trên trang web rồi bấm "Dùng cho màn chờ". Bỏ chọn hết thì màn chờ lại chạy mọi ảnh.
 - Chạm hoặc gọi trợ lý để trở lại.
 - Đèn nền tối đa 30 %, ban đêm (22 giờ đến 6 giờ) 10 %.
-- Thời gian chờ và độ sáng đổi ở **Cài đặt → Hệ thống → Màn hình**.
+- Thời gian chờ và độ sáng đổi ở **Cài đặt → Màn chờ**.
 
 ## Cài đặt
 
-Chạm bánh răng ở màn chính để mở. Nhà "Cài đặt" ở màn ứng dụng mở thẳng **Hệ thống**.
+**Cài đặt nhanh:** vuốt từ trên xuống, như trên điện thoại. Ở màn chính bắt đầu từ đâu cũng được; ở màn khác đặt ngón tay sát mép trên, chỗ có vạch nhỏ. Có Wi-Fi, bật tắt "Alexa", [không làm phiền](#không-làm-phiền), nghỉ màn ngay, âm lượng và độ sáng. Vuốt lên, hoặc chạm phần còn hở bên dưới, để đóng.
 
-Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", [không làm phiền](#không-làm-phiền), nơi ở và **Hệ thống**. Nút **VI | EN** ở góc trên của cả hai màn đổi [ngôn ngữ](#ngôn-ngữ). Trong Hệ thống:
+**Cài đặt đầy đủ:** chạm bánh răng trong tấm cài đặt nhanh, chạm nhà "Cài đặt" ở màn ứng dụng, hoặc nói "mở cài đặt".
+
+Cài đặt có tám nhóm, mỗi dòng ghi sẵn trạng thái chính. Chạm để mở một nhóm. Ô có mũi tên thì mở màn khác, ô có công tắc thì bật tắt, thanh tô màu thì kéo.
 
 | Nhóm | Có gì |
 | --- | --- |
-| Mạng | mạng đang dùng, sóng, đổi Wi-Fi, [trang web của panel](#trang-web-của-panel) |
-| Trợ lý | trạng thái và địa chỉ server, bật tắt "Alexa", tiếng ting khi nối |
-| Màn hình | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng lúc nghỉ, [cỡ chữ](#cỡ-chữ) |
-| Cử chỉ 2 ngón | ứng dụng mở khi vuốt 2 ngón theo từng hướng |
-| Nơi ở và giờ | nơi dùng cho thời tiết, im lặng mỗi đêm, giờ, múi giờ |
-| Thiết bị | phiên bản, cập nhật, khởi động lại, xóa mọi cài đặt |
+| Mạng | đổi Wi-Fi, [trang web của panel](#trang-web-của-panel), cường độ sóng |
+| Âm thanh | âm lượng, tiếng ting khi nối, loa Bluetooth (khi panel có Bluetooth) |
+| Trợ lý | bật tắt "Alexa", trạng thái và địa chỉ server |
+| Không làm phiền | [im lặng ngay, tự bật mỗi đêm, giờ im lặng](#không-làm-phiền) |
+| Màn hình | độ sáng, [cỡ chữ](#cỡ-chữ), ứng dụng mở khi vuốt 2 ngón theo từng hướng |
+| Màn chờ | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng ban ngày và ban đêm, chạy ảnh trong album |
+| Nơi ở và ngôn ngữ | nơi dùng cho thời tiết, [ngôn ngữ](#ngôn-ngữ), giờ, múi giờ |
+| Thiết bị | phiên bản và cập nhật, Device ID, khởi động lại, xóa mọi cài đặt |
 
 "Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức, ngôn ngữ, cỡ chữ, các mức đã chỉnh, mã PIN của trang web, ảnh bìa nhạc đã tải và mọi ảnh trong album.
 
 ### Ngôn ngữ
 
-Panel có tiếng Việt (mặc định) và tiếng Anh. Chạm **VI | EN** ở màn Xin chào lúc thiết lập, trong Cài đặt, trong Hệ thống, hoặc ở đầu [trang web của panel](#trang-web-của-panel). Panel và trang web đổi cùng lúc và nhớ lựa chọn này. Bản tin sáng cũng được đọc bằng tiếng Anh, nên giọng đọc trên server phải nói được tiếng Anh. Nội dung tin tức, tên bài hát, lời nhắc đã đặt và câu trả lời của trợ lý không đổi theo.
+Panel có tiếng Việt (mặc định) và tiếng Anh. Chọn bằng nút **VI | EN** ở màn Xin chào lúc thiết lập, ở **Cài đặt → Nơi ở và ngôn ngữ**, hoặc ở phần Cài đặt của [trang web của panel](#trang-web-của-panel). Panel và trang web đổi cùng lúc và nhớ lựa chọn này. Bản tin sáng cũng được đọc bằng tiếng Anh, nên giọng đọc trên server phải nói được tiếng Anh. Nội dung tin tức, tên bài hát, lời nhắc đã đặt và câu trả lời của trợ lý không đổi theo.
 
 ### Cỡ chữ
 
-Bốn mức **Nhỏ**, **Vừa** (mặc định), **Lớn** và **Rất lớn**, áp dụng cho mọi màn của panel. Chọn ở **Hệ thống → Màn hình**, hoặc ở phần Cài đặt của [trang web của panel](#trang-web-của-panel). Panel đổi ngay và nhớ lựa chọn này. Chữ vốn đã to như đồng hồ thì giữ nguyên; chỗ chật thì chữ chỉ to lên vừa khung. Cỡ chữ của trang web theo trình duyệt, không theo mức này.
+Bốn mức **Nhỏ**, **Vừa** (mặc định), **Lớn** và **Rất lớn**, áp dụng cho mọi màn của panel. Chọn ở **Cài đặt → Màn hình**, hoặc ở phần Cài đặt của [trang web của panel](#trang-web-của-panel). Panel đổi ngay và nhớ lựa chọn này. Chữ vốn đã to như đồng hồ thì giữ nguyên; chỗ chật thì chữ chỉ to lên vừa khung. Cỡ chữ của trang web theo trình duyệt, không theo mức này.
 
 ### Trang web của panel
 
-Xem trạng thái và chỉnh ngôn ngữ, cỡ chữ trên panel, âm lượng, độ sáng, màn chờ, "Alexa", tiếng ting, im lặng mỗi đêm từ điện thoại hoặc máy tính cùng mạng, không cần server.
+Xem trạng thái và chỉnh ngôn ngữ, cỡ chữ trên panel, âm lượng, độ sáng, màn chờ, "Alexa", tiếng ting, im lặng mỗi đêm và giờ im lặng từ điện thoại hoặc máy tính cùng mạng, không cần server.
 
-1. Mở **Hệ thống → Mạng → Trang web của panel**.
+1. Mở **Cài đặt → Mạng → Trang web của panel**.
 2. Quét mã QR, hoặc gõ địa chỉ đang hiện vào trình duyệt.
 3. Nhập mã PIN sáu số trên màn. Trình duyệt được nhớ 90 ngày.
 
@@ -225,9 +229,9 @@ Kéo xong là lưu ngay, panel đổi theo liền. Các cài đặt khác vẫn 
 | Hiện tượng | Thử |
 | --- | --- |
 | Gọi "Alexa" không thưa | Đang phát nhạc thì chạm nút micro. Thử đọc kiểu tiếng Anh. Vẫn không được thì xem "Gọi bằng" trong Cài đặt đã bật chưa |
-| Mất Wi-Fi | **Cài đặt → Wi-Fi**, chọn lại mạng |
-| Không gọi được server | Xem server có đang chạy không, và địa chỉ ở **Hệ thống → Trợ lý** |
-| Server chưa nhận thiết bị | Duyệt thiết bị trên trang quản trị theo Device ID ở **Hệ thống → Thiết bị** |
+| Mất Wi-Fi | **Cài đặt → Mạng**, chọn lại mạng |
+| Không gọi được server | Xem server có đang chạy không, và địa chỉ ở **Cài đặt → Trợ lý** |
+| Server chưa nhận thiết bị | Duyệt thiết bị trên trang quản trị theo Device ID ở **Cài đặt → Thiết bị** |
 | Không có thời tiết | Chọn nơi ở và kiểm tra Internet |
 | Giờ hiện `--:--` | Panel chưa lấy được giờ, kiểm tra mạng |
 | Nhạc không tải được | Kiểm tra Internet, chạm thử lại |

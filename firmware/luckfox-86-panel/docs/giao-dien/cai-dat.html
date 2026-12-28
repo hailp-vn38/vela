@@ -1,0 +1,70 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu cài đặt</title>
+<!-- Màn tổng là tám tầng nước, mỗi nhóm mở ra cả màn. Xuất ảnh: ?s kèm m=nhanh|tong|0..7 (nhóm)|cu-chi|chon -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+@font-face{font-family:M;src:url(../../fonts/Montserrat-Medium.ttf)}
+*{box-sizing:border-box;margin:0}body{font:500 16px/1.4 M,sans-serif;color:#333;background:#fff;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px}
+body.shot{padding:0;display:block}.shot #tip{display:none}.shot #fit{border-radius:0;width:720px;height:720px}
+#fit{width:min(96vw,88vh,720px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:16px;touch-action:none}
+#p{position:absolute;left:0;top:0;width:720px;height:720px;transform-origin:0 0;overflow:hidden;user-select:none;font-size:24px;line-height:1.2;color:#fff3e2}
+.a{position:absolute;white-space:nowrap}i{line-height:1;display:block}i::before{font-size:inherit!important;line-height:1!important}[data-b]{cursor:pointer}
+.t{position:absolute;border-radius:28px;overflow:hidden}.e{overflow:hidden;text-overflow:ellipsis}.c{display:flex;align-items:center;justify-content:center}
+</style><div id="fit"><div id="p"></div></div><div id="tip">Chạm một tầng để vào nhóm. Hai nút cuối ở Thiết bị phải giữ 3 giây.</div>
+<script>
+const P=document.getElementById('p'),Q=new URLSearchParams(location.search);if(Q.has('s'))document.body.classList.add('shot');
+let K=1;const F=document.getElementById('fit'),size=()=>{K=F.clientWidth/720;P.style.transform=`scale(${K})`};new ResizeObserver(size).observe(F);size();
+const I=(n,s)=>`<i class="mdi mdi-${n}" style="font-size:${s}px"></i>`,D='#1a1530',W='#fff3e2',TOP=112;
+// tên, icon, màu nước, màu ô, màu chữ. Càng xuống sâu càng tối
+const G=[['Mạng','wifi','#8fd3ff','#6fbdf0',D],['Âm thanh','volume-high','#74c0f2','#55a6de',D],['Trợ lý','microphone','#5aace2','#3f93cd',D],['Không làm phiền','moon-waning-crescent','#2f78b5','#225f95',W],
+ ['Màn hình','brightness-6','#28689f','#1c5283',W],['Màn chờ','image-outline','#205789','#17436d',W],['Nơi ở và ngôn ngữ','map-marker','#184672','#113658',W],['Thiết bị','information-outline','#102f55','#1c4270',W]];
+const S={vol:35,bri:80,day:30,night:10,wake:1,ting:1,now:0,nightly:1,from:1320,to:360,size:1,idle:1,photo:1,en:0,g:['Nhạc','Không mở gì','Thời tiết','Không mở gì']};
+let v=Q.get('m')||'tong',way=0,hold=null,pct=0;if(/^\d$/.test(v))v=+v;
+const IDLE=['30 giây','1 phút','5 phút','10 phút','Không'],SIZE=['Nhỏ','Vừa','Lớn','Rất lớn'],WAY=[['Vuốt lên','chevron-up'],['Vuốt xuống','chevron-down'],['Vuốt sang trái','chevron-left'],['Vuốt sang phải','chevron-right']];
+const APP=[['Không mở gì','close'],['Nhạc','music'],['Thời tiết','weather-partly-rainy'],['Lịch','calendar-month'],['Lời nhắc','bell'],['Hẹn giờ','timer-sand'],['Tin tức','newspaper-variant'],['Album','image'],['Cài đặt','cog']];
+const hm=m=>String(m/60|0).padStart(2,0)+':'+String(m%60).padStart(2,0);
+const sum=()=>['Nhà mình',S.vol+'%, loa panel',S.wake?'Gọi bằng "Alexa"':'Đã tắt "Alexa"',S.now?'Đến '+hm(S.to):S.nightly?hm(S.from)+' đến '+hm(S.to):'Tắt','Sáng '+S.bri+'%, chữ '+SIZE[S.size].toLowerCase(),S.idle==4?'Luôn sáng':'Sau '+IDLE[S.idle],'Hà Nội, '+(S.en?'English':'Tiếng Việt'),'Bản 0.1.0'];
+const box=(b,x,y,w,h,bg,k,html,cls='')=>`<div class="t ${cls}" ${b?`data-b="${b}"`:''} style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:${bg};color:${k}">${html}</div>`;
+const lines=(a,b,x,h,w)=>`<div class="a e" style="left:${x}px;top:${h/2-37}px;width:${w}px;font-size:22px;line-height:28px;opacity:.82">${a}</div><div class="a e" style="left:${x}px;top:${h/2-7}px;width:${w}px;font-size:30px;line-height:40px">${b}</div>`;
+// Ba loại ô, nhìn là biết chạm vào thì sao: mũi tên = mở màn khác, công tắc = bật tắt, phần tô = kéo
+const link=(c,b,y,ic,a,t,h=124)=>box(b,24,y,672,h,c[3],c[4],`<div class="a" style="left:26px;top:${h/2-28}px">${I(ic,56)}</div>${lines(a,t,108,h,480)}<div class="a" style="right:24px;top:${h/2-22}px">${I('chevron-right',44)}</div>`);
+const sw=(c,b,y,ic,a,t,h=124)=>{const on=S[b];return box(b,24,y,672,h,on?W:c[3],on?D:c[4],`<div class="a" style="left:26px;top:${h/2-28}px">${I(ic,56)}</div>${lines(a,t,108,h,430)}<div class="a" style="right:26px;top:${h/2-28}px;width:100px;height:56px;border-radius:28px;background:${on?'#ffc15a':'rgb(0 0 0/.28)'}"><div class="a" style="top:6px;${on?'right':'left'}:6px;width:44px;height:44px;border-radius:22px;background:${on?D:c[4]==D?W:'#a9bfd6'}"></div></div>`)};
+const meter=(c,b,y,ic,name,color,h=124,x=24,w=672)=>{const f=k=>`<div style="position:absolute;left:0;top:0;width:${w}px;height:${h}px;color:${k}"><div class="a" style="left:26px;top:${h/2-28}px">${I(ic,56)}</div><div class="a" style="left:108px;top:${h/2-18}px;font-size:30px;line-height:36px">${name}</div><div class="a" style="right:28px;top:${h/2-28}px;font-size:46px;line-height:56px;letter-spacing:-1px">${S[b]}%</div></div>`;
+ return box('~'+b,x,y,w,h,c[3],c[4],f(c[4])+`<div style="position:absolute;left:0;top:0;bottom:0;width:${S[b]}%;background:${color};overflow:hidden">${f(D)}</div>`)};
+const head=(y,t)=>`<div class="a" style="left:30px;top:${y}px;font-size:24px;line-height:30px;opacity:.85">${t}</div>`;
+const pick=(c,b,x,y,w,h,on,html)=>box(b,x,y,w,h,on?W:c[3],on?D:c[4],html,'c');
+const step=(c,b,x,y,name,t)=>box('',x,y,330,176,c[3],c[4],`<div class="a" style="left:0;right:0;top:20px;text-align:center;font-size:24px;opacity:.85">${name}</div><div class="a" style="left:0;right:0;top:66px;text-align:center;font-size:58px;line-height:70px;letter-spacing:-1px">${t}</div>`)+box(b+'-',x,y,80,176,'none',c[4],I('chevron-left',52),'c')+box(b+'+',x+250,y,80,176,'none',c[4],I('chevron-right',52),'c');
+const fact=(x,y,a,b)=>`<div class="a" style="left:${x}px;top:${y}px"><div style="font-size:22px;line-height:28px;opacity:.8">${a}</div><div style="font-size:30px;line-height:40px">${b}</div></div>`;
+const Y=140;
+const IN=[
+ c=>link(c,'x',Y,'wifi-strength-4','Wi-Fi, sóng mạnh','Nhà mình')+link(c,'x',Y+136,'cellphone-link','Trang web của panel','192.168.1.42:8080')+fact(50,Y+290,'Cường độ sóng','-52 dBm')+fact(368,Y+290,'Địa chỉ IP','192.168.1.42'),
+ c=>meter(c,'vol',Y,'volume-high','Âm lượng',W,180)+sw(c,'ting',Y+192,S.ting?'bell-ring':'bell-off','Tiếng ting khi nối',S.ting?'Bật':'Tắt')+link(c,'x',Y+328,'speaker-bluetooth','Loa Bluetooth','Chưa nối, đang phát ở panel'),
+ c=>sw(c,'wake',Y,S.wake?'microphone':'microphone-off','Gọi bằng "Alexa"',S.wake?'Luôn lắng nghe':'Chạm micro để nói')+link(c,'x',Y+136,'server','Server, đã kết nối','192.168.1.10:8000'),
+ c=>sw(c,'now',Y,'moon-waning-crescent','Im lặng ngay bây giờ',S.now?'Đến '+hm(S.to):'Đang tắt')+sw(c,'nightly',Y+136,'weather-night','Tự bật mỗi đêm',S.nightly?hm(S.from)+' đến '+hm(S.to):'Đang tắt')+step(c,'from',24,Y+272,'Từ',hm(S.from))+step(c,'to',366,Y+272,'Đến',hm(S.to))+head(Y+468,'Báo thức và hẹn giờ vẫn reo.'),
+ c=>meter(c,'bri',Y,'brightness-6','Độ sáng','#ffc15a')+head(Y+148,'Cỡ chữ')+SIZE.map((t,i)=>pick(c,'size'+i,24+i*171,Y+190,159,148,S.size==i,`<div style="text-align:center"><div style="font-size:${[38,46,54,62][i]}px;line-height:72px">Aa</div>${t}</div>`)).join('')+link(c,'cu-chi',Y+362,'gesture-swipe','Vuốt 2 ngón để mở nhanh',S.g.filter(x=>x!=APP[0][0]).length+' hướng đã đặt'),
+ c=>head(Y-6,'Nghỉ màn sau')+IDLE.map((t,i)=>pick(c,'idle'+i,24+i*136,Y+36,128,92,S.idle==i,`<span style="font-size:26px">${t}</span>`)).join('')+meter(c,'day',Y+152,'weather-sunny','Sáng ban ngày','#ffc15a',112)+meter(c,'night',Y+276,'weather-night','Sáng ban đêm','#a78bff',112)+sw(c,'photo',Y+400,'image-multiple','Ảnh trong album',S.photo?'Chạy 12 ảnh':'Chỉ hiện đồng hồ'),
+ c=>link(c,'x',Y,'map-marker','Dùng cho thời tiết','Hà Nội')+head(Y+148,'Ngôn ngữ')+['Tiếng Việt','English'].map((t,i)=>pick(c,'en'+i,24+i*342,Y+190,330,124,S.en==i,`<span style="font-size:34px">${t}</span>`)).join('')+fact(50,Y+346,'Giờ trên panel','16:45, thứ hai 28/12')+fact(480,Y+346,'Múi giờ','GMT+7'),
+ c=>link(c,'x',Y,'update','Bản đang chạy 0.1.0','Có bản mới, chạm để cài')+fact(50,Y+150,'Đã chạy','3 ngày')+fact(300,Y+150,'Bộ nhớ trống','86 MB')+fact(50,Y+238,'Device ID','95bf8a89-b011-4d4d-82b4-341018fd2fea')
+  +[['restart','restart','Khởi động lại','#ffc15a',c[3]],['reset','delete-outline','Xóa mọi cài đặt','#ff7a7f','#5a2440']].map(([b,ic,t,k,bg],i)=>{const p=hold==b?pct:0,f=n=>`<div style="position:absolute;left:0;top:0;width:330px;height:150px;color:${n}"><div class="a" style="left:24px;top:18px">${I(ic,46)}</div><div class="a" style="left:26px;top:72px;font-size:30px;line-height:36px">${t}</div><div class="a" style="left:26px;top:108px;font-size:22px;opacity:.85">${p?'Giữ tiếp':'Giữ 3 giây'}</div></div>`;return box('!'+b,24+i*342,Y+340,330,150,bg,W,f(W)+`<div style="position:absolute;left:0;top:0;bottom:0;width:${p}%;background:${k};overflow:hidden">${f(D)}</div>`)}).join('')];
+const wave=(y,c,x=0)=>`<svg class="a" style="left:${x}px;top:${y-8}px;pointer-events:none" width="780" height="18" viewBox="0 0 780 18"><path fill="${c}" d="M0 8${'q15-11 30 0t30 0'.repeat(13)}V18H0Z"/></svg>`;
+const sky=t=>`<div class="a" style="inset:0;background:#38296b"></div>`+[[170,'#5b3279'],[104,'#8b3c7d'],[50,'#ff8d5c']].map(([r,c])=>`<div class="a" style="left:${606-r}px;top:${TOP-r}px;width:${2*r}px;height:${2*r}px;border-radius:50%;background:${c}"></div>`).join('')
+ +`<svg class="a" style="left:478px;top:38px" width="84" height="80" viewBox="0 0 84 80"><path fill="${W}" d="M38 2V60H8Q34 38 38 2ZM43 10Q64 34 70 60H43ZM4 65H80L70 78H16Z"/></svg>`
+ +box('back',8,8,84,96,'none',W,I('chevron-left',44),'c')+`<div class="a" style="left:92px;top:29px;font-size:36px;line-height:46px">${t}</div>`+(S.wake?'':`<div class="a" style="right:28px;top:28px">${I('microphone',42)}</div>`);
+function draw(){let h;
+ if(v=='nhanh'){const col=(b,x,c,ic)=>box('|'+b,x,104,206,592,'#30294f',W,`<div style="position:absolute;left:0;right:0;bottom:0;height:${S[b]}%;background:${c}"></div><div class="a" style="left:0;right:0;top:27px;text-align:center;font-size:52px;line-height:62px">${S[b]}%</div><div class="a" style="left:77px;bottom:36px;color:${D}">${I(ic,52)}</div>`);
+  const t=(b,i,ic,a,x,on)=>box(b,476,104+i*151,220,139,on||'#30294f',on?D:W,`<div class="a" style="left:20px;top:14px">${I(ic,40)}</div><div class="a" style="left:22px;top:62px;font-size:22px;letter-spacing:-.4px;opacity:.85">${a}</div><div class="a e" style="left:22px;top:90px;width:184px;font-size:28px;line-height:36px">${x}</div>`);
+  h=`<div class="a" style="inset:0;background:${D}"></div>`+box('back',8,8,84,96,'none',W,I('chevron-left',44),'c')+`<div class="a" style="left:92px;top:29px;font-size:36px;line-height:46px">Cài đặt nhanh</div>`+col('vol',24,'#8fd3ff','volume-high')+col('bri',250,'#ffc15a','brightness-6')+t('x',0,'wifi','Wi-Fi','Nhà mình','#8fd3ff')+t('wake',1,'microphone','Gọi bằng','"Alexa"',S.wake&&'#8fd3ff')+t('now',2,'moon-waning-crescent','Không làm phiền',S.now?'Đến '+hm(S.to):'Tắt',S.now&&'#a78bff')+t('all',3,'cog','Mở','Mọi cài đặt',0)}
+ else if(v=='tong'){const H=(720-TOP)/8;h=sky('Cài đặt')+G.map((c,i)=>`<div class="a" data-b="go${i}" style="left:0;top:${TOP+i*H}px;width:720px;height:${H+20}px;background:${c[2]}"></div>`+wave(TOP+i*H,c[2],-30*(i%2))).join('')
+  +G.map((c,i)=>`<div class="a" style="left:0;top:${TOP+i*H}px;width:720px;height:${H}px;color:${c[4]};pointer-events:none"><div class="a" style="left:30px;top:${H/2-17}px">${I(c[1],40)}</div><div class="a" style="left:92px;top:${H/2-21}px;font-size:34px;line-height:46px;letter-spacing:-.5px">${c[0]}</div><div class="a e" style="right:30px;top:${H/2-14}px;max-width:290px;font-size:24px;line-height:34px;opacity:.85">${sum()[i]}</div></div>`).join('')}
+ else{const sub=v=='cu-chi'||v=='chon',c=G[sub?4:v];
+  h=sky(v=='cu-chi'?'Vuốt 2 ngón':v=='chon'?WAY[way][0]:c[0])+`<div class="a" style="left:0;top:${TOP}px;width:720px;height:608px;background:${c[2]}"></div>`+wave(TOP,c[2])+`<div class="a" style="inset:0;color:${c[4]};pointer-events:none"></div><div style="color:${c[4]}">`
+   +(v=='cu-chi'?WAY.map((w,i)=>link(c,'way'+i,Y+i*136,w[1],w[0],S.g[i])).join(''):v=='chon'?APP.map((a,i)=>pick(c,'app'+i,24+i%3*228,Y+(i/3|0)*182,216,170,S.g[way]==a[0],`<div style="display:grid;justify-items:center;gap:12px">${I(a[1],60)}${a[0]}</div>`)).join(''):IN[v](c))+'</div>'}
+ P.innerHTML=h+`<div class="a" style="left:300px;top:708px;width:120px;height:5px;border-radius:3px;background:${W};opacity:.45"></div>`}
+const act=b=>{if(b=='back')v=v=='chon'?'cu-chi':v=='cu-chi'?4:v=='tong'?'nhanh':v=='nhanh'?'nhanh':'tong';else if(b=='all')v='tong';else if(b=='cu-chi')v=b;else if(b.startsWith('go'))v=+b[2];
+ else if(b.startsWith('way')){way=+b[3];v='chon'}else if(b.startsWith('app')){S.g[way]=APP[b[3]][0];v='cu-chi'}else if(/^(size|idle|en)\d$/.test(b))S[b.slice(0,-1)]=+b.slice(-1);
+ else if(/^(from|to)[-+]$/.test(b)){const k=b.slice(0,-1);S[k]=(S[k]+(b.endsWith('+')?30:1410))%1440}else if(b in S)S[b]=+!S[b];draw()};
+let g=null,tm;const slide=e=>{const r=P.getBoundingClientRect(),k=g.slice(1),n=g[0]=='~'?((e.clientX-r.x)/K-24)/672:1-((e.clientY-r.y)/K-104)/592;S[k]=Math.max(k=='vol'?0:5,Math.min(100,Math.round(n*20)*5));draw()};
+P.onpointerdown=e=>{const b=e.target.closest('[data-b]');g=b&&b.dataset.b;P.setPointerCapture(e.pointerId);if(!g)return;if('~|'.includes(g[0]))slide(e);if(g[0]=='!'){hold=g.slice(1);const t0=performance.now();tm=setInterval(()=>{pct=Math.min(100,(performance.now()-t0)/30);draw();if(pct==100)clearInterval(tm)},40)}};
+P.onpointermove=e=>g&&'~|'.includes(g[0])&&slide(e);
+P.onpointerup=P.onpointercancel=()=>{clearInterval(tm);const b=g;g=null;hold=null;pct=0;if(b&&!'~|!'.includes(b[0]))act(b);else draw()};
+draw();
+</script></html>

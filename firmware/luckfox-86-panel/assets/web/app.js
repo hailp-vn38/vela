@@ -1,9 +1,11 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const EVERY = 2000;
-const LEVELS = ["volume", "brightness", "idle", "saver_day", "saver_night", "text_size", "wake_word", "chime", "quiet_nightly", "saver_photos"];
+const LEVELS = ["volume", "brightness", "idle", "saver_day", "saver_night", "text_size", "wake_word", "chime", "quiet_nightly", "quiet_from", "quiet_to", "saver_photos"];
 const form = $("levels").elements;
-const read = (id) => (form[id].type === "checkbox" ? form[id].checked : Number(form[id].value));
+const minutes = (time) => (time ? time.slice(0, 2) * 60 + +time.slice(3) : NaN);
+const dayTime = (m) => [m / 60, m % 60].map((n) => String(Math.floor(n)).padStart(2, "0")).join(":");
+const read = (id) => (form[id].type === "checkbox" ? form[id].checked : form[id].type === "time" ? minutes(form[id].value) : Number(form[id].value));
 const held = new Set();          // đang kéo hoặc đang lưu: số liệu mới về không được giật lại
 const saving = new Set();
 let timer, asking = false, shown = 0;       // shown: đã hiện bao nhiêu bản số liệu
@@ -87,6 +89,7 @@ function showLevels(s) {
     if (held.has(id)) continue;
     const input = form[id];
     if (input.type === "checkbox") { input.checked = s[id]; continue; }
+    if (input.type === "time") { input.value = dayTime(s[id]); continue; }
     if (input.type === "range") input.step = s[id] % 5 ? 1 : 5;      // trợ lý đặt được mức lẻ
     if (input instanceof RadioNodeList) for (const r of input) r.checked = +r.value === s[id];
     else { input.value = s[id]; label(input); }
@@ -611,7 +614,15 @@ $("lang").addEventListener("click", async (e) => {
 });
 
 $("levels").addEventListener("input", (e) => { held.add(e.target.name); label(e.target); });
-$("levels").addEventListener("change", (e) => save(e.target));
+$("levels").addEventListener("change", (e) => {
+  if (e.target.type === "time" && (!e.target.value || form.quiet_from.value === form.quiet_to.value)) {
+    held.delete(e.target.name);
+    $("saved").textContent = e.target.value ? t("Giờ bắt đầu và kết thúc phải khác nhau.") : "";
+    refresh();
+    return;
+  }
+  save(e.target);
+});
 // Kéo đi rồi kéo về chỗ cũ thì không có "change", nên phải tự thả ra
 $("levels").addEventListener("pointerup", (e) => setTimeout(() => { if (!saving.has(e.target.name)) held.delete(e.target.name); }));
 $("levels").addEventListener("submit", (e) => e.preventDefault());

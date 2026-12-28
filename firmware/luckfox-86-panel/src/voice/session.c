@@ -143,7 +143,7 @@ static const char *fetch_ota(ota_t *ota)
     char addr[SERVER_MAX], url[SERVER_MAX + 40], headers[300], body[512], reply[8192];
     url_t u;
     server_address(addr, sizeof(addr));
-    if (!addr[0]) return fail(FAULT_ADDRESS, tr("Chưa đặt địa chỉ server. Mở Cài đặt → Server."));
+    if (!addr[0]) return fail(FAULT_ADDRESS, tr("Chưa đặt địa chỉ server. Mở Cài đặt → Trợ lý."));
     if (server_ota_url(addr, url, sizeof(url)) || url_parse(url, &u)) return fail(FAULT_ADDRESS, tr("Địa chỉ server không hợp lệ."));
     snprintf(headers, sizeof(headers), "Device-Id: %s\r\nClient-Id: %s\r\n", device_id(), device_client_id());
     update_request(body, sizeof(body));

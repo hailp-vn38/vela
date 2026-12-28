@@ -1,4 +1,4 @@
-/* Nút hai nửa "VI | EN" đổi ngôn ngữ giao diện, có ở đầu hai màn cài đặt và màn Xin chào */
+/* Nút hai nửa "VI | EN" đổi ngôn ngữ giao diện, có ở màn Xin chào */
 #ifndef LANG_SWITCH_H
 #define LANG_SWITCH_H
 #include "lvgl.h"

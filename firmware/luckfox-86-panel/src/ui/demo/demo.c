@@ -84,7 +84,7 @@ static void do_volume(void)
 
 static void do_next_song(void) { demo_music_next(); screen_open(&screen_music); }
 static void do_stop_music(void) { demo_music_stop(); home_show(PAGE_HOME); }
-static void do_settings(void) { screen_open(&screen_settings); }
+static void do_settings(void) { system_open(); }
 static void do_wake_off(void) { voice_set_wake(false); }
 static void do_wake_on(void) { voice_set_wake(true); }
 static void do_home(void) { home_show(PAGE_HOME); }

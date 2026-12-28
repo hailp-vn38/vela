@@ -192,7 +192,8 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/wake_word` | nghe từ đánh thức: 1 bật, 0 tắt | 1 |
 | `/data/chime` | tiếng ting khi nối phiên: 1 bật, 0 tắt | 1 |
 | `/data/quiet_until` | không làm phiền bật bằng tay: số dương là im tới mốc đó (giây Unix), số âm là không im tới mốc đó | 0 |
-| `/data/quiet_nightly` | không làm phiền mỗi đêm, 22 giờ đến 6 giờ: 1 bật, 0 tắt | 0 |
+| `/data/quiet_nightly` | không làm phiền mỗi đêm: 1 bật, 0 tắt | 0 |
+| `/data/quiet_from`, `/data/quiet_to` | giờ bắt đầu và kết thúc im lặng, phút trong ngày; giờ kết thúc cũng là lúc tự tắt khi bật bằng tay | 1320, 360 |
 | `/data/idle_seconds` | số giây chờ trước màn chờ, 15–600; 0 là không nghỉ | 60 |
 | `/data/gesture_up`, `_down`, `_left`, `_right` | ứng dụng mở khi vuốt 2 ngón: số thứ tự trong bảng `APP` của `apps.c`, -1 là không | -1 |
 | `/data/pin_cells` | các mục ở màn ghim, dạng `mục:ô` (bảng `PIN` của `pin_grid.c`), `-` là đã bỏ hết | `0:0 1:1 2:2 3:10 5:14` |

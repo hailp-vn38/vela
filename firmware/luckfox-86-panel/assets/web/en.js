@@ -2,13 +2,14 @@
 // Bản tiếng Anh của trang. Khóa là câu tiếng Việt trong index.html và app.js; {0}, {1} là số liệu điền vào
 const EN = {
   "Mã PIN": "PIN",
-  "Sáu số đang hiện trên panel. Mở Hệ thống, Mạng, rồi Trang web của panel.": "The six digits shown on the panel. Open System, Network, then Panel web page.",
+  "Sáu số đang hiện trên panel. Mở Cài đặt, Mạng, rồi Trang web của panel.": "The six digits shown on the panel. Open Settings, Network, then Panel web page.",
   "Vào": "Sign in", "Đang im lặng": "Do not disturb is on", "Đang diễn ra": "Happening now",
   "Panel đã hết chỗ cho ảnh. Xóa bớt để thêm.": "The panel is out of space for photos. Delete some to add more.",
   "Thêm ảnh": "Add photos", "Ảnh được cắt vuông rồi mới gửi. Ảnh gốc không rời máy này.": "Photos are cropped square before sending. Originals stay on this device.",
   "Cài đặt": "Settings", "Âm lượng": "Volume", "Độ sáng": "Brightness", "Gọi bằng \"Alexa\"": "Wake with \"Alexa\"",
-  "Tiếng ting khi nối": "Chime on connect", "Im lặng 22h đến 6h": "Quiet 22:00 to 06:00", "Chạy ảnh ở màn chờ": "Photos in the screensaver",
-  "Màn chờ": "Screensaver", "Nghỉ màn sau": "Sleep after", "Cỡ chữ trên panel": "Text size on the panel", "Nhỏ": "Small", "Vừa": "Normal", "Lớn": "Large", "Rất lớn": "Largest", "30 giây": "30 sec", "1 phút": "1 min", "5 phút": "5 min", "10 phút": "10 min", "Không": "Never",
+  "Tiếng ting khi nối": "Chime on connect", "Âm thanh": "Sound", "Trợ lý": "Assistant", "Không làm phiền": "Do not disturb", "Tự bật mỗi đêm": "Turn on every night", "Báo thức và hẹn giờ vẫn reo.": "Alarms and timers still ring.", "Màn hình": "Display", "Từ": "From", "Đến": "Until",
+  "Giờ bắt đầu và kết thúc phải khác nhau.": "The start and end times must differ.", "Ảnh trong album": "Album photos",
+  "Màn chờ": "Screensaver", "Ngôn ngữ": "Language", "Nghỉ màn sau": "Sleep after", "Cỡ chữ trên panel": "Text size on the panel", "Nhỏ": "Small", "Vừa": "Normal", "Lớn": "Large", "Rất lớn": "Largest", "30 giây": "30 sec", "1 phút": "1 min", "5 phút": "5 min", "10 phút": "10 min", "Không": "Never",
   "Sáng ban ngày": "Daytime brightness", "Sáng ban đêm": "Night brightness",
   "Đêm tính từ 22h đến 6h. Màn chờ không sáng hơn độ sáng đang dùng.": "Night is 22:00 to 06:00. The screensaver is never brighter than the current brightness.",
   "Mạng": "Network", "Thiết bị": "Device", "Xem ảnh": "View photo", "Đóng": "Close",

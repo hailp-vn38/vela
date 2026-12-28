@@ -83,6 +83,8 @@ void bloom_stop(void)
     drop(&frame);
 }
 
+bool bloom_running(void) { return img != NULL; }
+
 static void done(lv_anim_t *a) { (void)a; bloom_stop(); }
 
 lv_draw_buf_t *bloom_shot(bool top)
