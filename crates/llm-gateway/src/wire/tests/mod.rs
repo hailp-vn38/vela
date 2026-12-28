@@ -3,6 +3,7 @@
 
 mod anthropic;
 mod codex;
+mod codex_retry;
 mod gemini;
 mod gemini_retry;
 mod http;

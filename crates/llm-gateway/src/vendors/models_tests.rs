@@ -79,7 +79,7 @@ async fn upstream_models_reads_anthropic_list() {
 #[tokio::test]
 async fn upstream_models_reads_codex_list_without_hidden_models() {
     let base = serve(
-        "/v1/models?client_version=0.159.0",
+        "/v1/models?client_version=0.177.1",
         json!({ "models": [
             { "slug": "gpt-a", "display_name": "GPT A", "visibility": "list", "context_window": 272000 },
             { "slug": "gpt-hidden", "visibility": "hide" },

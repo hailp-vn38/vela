@@ -34,6 +34,19 @@ fn vendor_quota_payload_parsers_match_9router_formats() {
     assert_eq!(codex_quota.windows[1].name, "Weekly");
     assert_eq!(codex_quota.windows[1].remaining_percentage, 40.0);
 
+    let extra_limits = parse_codex_usage_payload(&json!({
+        "additional_rate_limits": [
+            { "limit_name": "code_review", "rate_limit": { "primary_window": { "used_percent": 10 } } },
+            { "metered_feature": "GPT-5.3-Codex-Spark", "primary_window": { "used_percent": 20 } },
+        ]
+    }));
+    let names: Vec<&str> = extra_limits
+        .windows
+        .iter()
+        .map(|w| w.name.as_str())
+        .collect();
+    assert_eq!(names, ["Review (5h)", "Spark (5h)"]);
+
     // 2. Anthropic Claude (`/api/oauth/usage?cedar_ember=1`)
     let claude_json = json!({
         "five_hour": {

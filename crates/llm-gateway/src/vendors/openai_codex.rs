@@ -22,7 +22,11 @@ pub const CODEX_REDIRECT_URI: &str = "http://localhost:1455/auth/callback";
 pub const CODEX_FIXED_PORT: u16 = 1455;
 const CODEX_SCOPES: &str = "openid profile email offline_access";
 const CODEX_ORIGINATOR: &str = "codex_cli_rs";
-pub(crate) const CODEX_VERSION: &str = "0.159.0";
+/// The backend refuses old clients: `0.159.0` gets a 400, and GPT-6.3 needs `0.177.0`.
+pub(crate) const CODEX_VERSION: &str = "0.177.1";
+
+/// Refresh this long before the access token expires.
+const REFRESH_LEAD_SECS: i64 = 600;
 
 pub struct OpenAiCodexOAuthDriver {
     http: reqwest::Client,
@@ -157,6 +161,19 @@ fn unwrap_rate_limit_node(node: Option<&Value>) -> Option<&Value> {
     n.get("rate_limit").filter(|v| v.is_object()).or(Some(n))
 }
 
+/// Entry of `additional_rate_limits` whose name contains `feature`.
+fn additional_rate_limit<'a>(data: &'a Value, feature: &str) -> Option<&'a Value> {
+    data.get("additional_rate_limits")?
+        .as_array()?
+        .iter()
+        .find(|entry| {
+            ["limit_name", "metered_feature", "id"]
+                .iter()
+                .find_map(|field| entry[*field].as_str().filter(|name| !name.is_empty()))
+                .is_some_and(|name| name.to_ascii_lowercase().contains(feature))
+        })
+}
+
 pub(crate) fn parse_codex_usage_payload(data: &Value) -> VendorQuotaSnapshot {
     let plan = data
         .get("plan_type")
@@ -208,7 +225,8 @@ pub(crate) fn parse_codex_usage_payload(data: &Value) -> VendorQuotaSnapshot {
             .or_else(|| {
                 by_limit_id
                     .and_then(|m| m.get("code_review").or_else(|| m.get("codex_code_review")))
-            }),
+            })
+            .or_else(|| additional_rate_limit(data, "review")),
     );
     if let Some(rl) = review_rl {
         if let Some(w) = parse_codex_window(
@@ -226,11 +244,14 @@ pub(crate) fn parse_codex_usage_payload(data: &Value) -> VendorQuotaSnapshot {
     }
 
     let spark_rl = unwrap_rate_limit_node(data.get("spark_rate_limit").or_else(|| {
-        by_limit_id.and_then(Value::as_object).and_then(|map| {
-            map.iter()
-                .find(|(k, _)| k.to_ascii_lowercase().contains("spark"))
-                .map(|(_, v)| v)
-        })
+        by_limit_id
+            .and_then(Value::as_object)
+            .and_then(|map| {
+                map.iter()
+                    .find(|(k, _)| k.to_ascii_lowercase().contains("spark"))
+                    .map(|(_, v)| v)
+            })
+            .or_else(|| additional_rate_limit(data, "spark"))
     }));
     if let Some(rl) = spark_rl {
         if let Some(w) = parse_codex_window(
@@ -398,7 +419,7 @@ impl OAuthVendorDriver for OpenAiCodexOAuthDriver {
             "client_id": CODEX_CLIENT_ID,
             "refresh_token": refresh_token,
         });
-        let mut resp = self
+        let resp = self
             .http
             .post(CODEX_TOKEN_URL)
             .header("Accept", "application/json")
@@ -406,22 +427,6 @@ impl OAuthVendorDriver for OpenAiCodexOAuthDriver {
             .send()
             .await
             .map_err(|e| GatewayError::OAuthExchangeFailed(e.to_string()))?;
-        if !resp.status().is_success() {
-            let form_body = url::form_urlencoded::Serializer::new(String::new())
-                .append_pair("grant_type", "refresh_token")
-                .append_pair("client_id", CODEX_CLIENT_ID)
-                .append_pair("refresh_token", refresh_token)
-                .finish();
-            resp = self
-                .http
-                .post(CODEX_TOKEN_URL)
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .header("Accept", "application/json")
-                .body(form_body)
-                .send()
-                .await
-                .map_err(|e| GatewayError::OAuthExchangeFailed(e.to_string()))?;
-        }
         if !resp.status().is_success() {
             return Err(super::refresh_failure_for_status(resp.status().as_u16()));
         }
@@ -492,6 +497,10 @@ impl OAuthVendorDriver for OpenAiCodexOAuthDriver {
             .await
             .map_err(|e| GatewayError::OAuthExchangeFailed(format!("codex_quota_json: {e}")))?;
         Ok(parse_codex_usage_payload(&payload))
+    }
+
+    fn proactive_refresh_margin_secs(&self, default_margin_secs: i64) -> i64 {
+        default_margin_secs.max(REFRESH_LEAD_SECS)
     }
 
     fn extra_headers_for(&self, bundle: &OAuthTokenBundle) -> Vec<(String, String)> {

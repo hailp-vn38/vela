@@ -11,6 +11,9 @@ use llm_types::{LlmError, LlmEvent};
 
 use crate::{FailureKind, GatewayLease};
 
+/// Length of one backoff second. Tests do not wait for real.
+pub(super) const RETRY_SECOND: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 1000 });
+
 pub type CallDetailSink = Arc<Mutex<Option<String>>>;
 
 #[derive(Default)]

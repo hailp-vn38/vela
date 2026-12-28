@@ -12,7 +12,7 @@ use llm_types::{
 use super::gemini_identity::{envelope_identity, session_id};
 use super::gemini_prompt::{is_prompt_refusal, move_system_to_contents, system_instruction};
 use super::http::{
-    CallDetailSink, apply_lease_headers, drain_next_sse_line, record_call_detail,
+    CallDetailSink, RETRY_SECOND, apply_lease_headers, drain_next_sse_line, record_call_detail,
     summarize_error_body,
 };
 use crate::{
@@ -23,8 +23,6 @@ const MAX_OUTPUT_TOKENS: u32 = 64_000;
 const MAX_RETRIES: u32 = 3;
 /// Longest `retry-after` worth waiting for on the same account.
 const MAX_RETRY_AFTER_SECS: u64 = 10;
-/// Length of one backoff second. Tests do not wait for real.
-const RETRY_SECOND: Duration = Duration::from_millis(if cfg!(test) { 1 } else { 1000 });
 
 pub(crate) fn resolve_gemini_model_and_thinking(
     raw_model: &str,

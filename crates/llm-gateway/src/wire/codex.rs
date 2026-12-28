@@ -1,25 +1,36 @@
-use std::collections::{BTreeMap, HashMap};
+use std::{
+    collections::{BTreeMap, HashMap},
+    time::Duration,
+};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
+use bytes::Bytes;
 use futures_util::stream::poll_fn;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
 use llm_types::{
     LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, ToolCall, collect_chat_stream,
-    responses_input::{parse_response_usage, response_input, response_tools},
+    responses_input::parse_response_usage,
 };
 
+use super::codex_bootstrap::{Bootstrap, hold_until_output};
+use super::codex_request::{
+    build_responses_body, is_lite_model, normalize_codex_model, session_id,
+};
 use super::http::{
-    CallDetailSink, apply_lease_headers, drain_next_sse_line, extract_sse_error_detail,
-    parse_tool_arguments, record_call_detail, summarize_error_body,
+    CallDetailSink, RETRY_SECOND, apply_lease_headers, drain_next_sse_line,
+    extract_sse_error_detail, parse_tool_arguments, record_call_detail, summarize_error_body,
 };
-use crate::{FailureKind, GatewayLease, gateway::CallOptions};
+use crate::{FailureKind, GatewayLease};
 
-const DEFAULT_CODEX_INSTRUCTIONS: &str = "You are a helpful assistant.";
 const DEFAULT_CODEX_FALLBACK_MODEL: &str = "gpt-5.6-terra";
 const CODEX_ORIGINATOR: &str = "codex_cli_rs";
-const EFFORT_SUFFIXES: &[&str] = &["none", "minimal", "low", "medium", "high", "xhigh"];
+/// Resends on the same account when the backend is overloaded, and the wait before each.
+const OVERLOAD_RETRIES: u32 = 3;
+const OVERLOAD_DELAY_SECS: u32 = 2;
+
+struct ModelUnsupported;
 
 fn responses_url(endpoint_base: &str) -> String {
     let trimmed = endpoint_base.trim_end_matches('/');
@@ -28,77 +39,6 @@ fn responses_url(endpoint_base: &str) -> String {
     } else {
         format!("{trimmed}/responses")
     }
-}
-
-pub(crate) fn normalize_codex_model(raw_model: &str) -> (String, Option<String>) {
-    let mut model = raw_model.trim().to_owned();
-    if let Some(stripped) = model.strip_suffix("[1m]") {
-        model = stripped.to_owned();
-    }
-    if model != "codex-auto-review"
-        && let Some(stripped) = model.strip_suffix("-review")
-    {
-        model = stripped.to_owned();
-    }
-    let mut model_effort = None;
-    for level in EFFORT_SUFFIXES {
-        let suffix = format!("-{level}");
-        if let Some(stripped) = model.strip_suffix(&suffix)
-            && !stripped.is_empty()
-        {
-            model = stripped.to_owned();
-            model_effort = Some((*level).to_owned());
-            break;
-        }
-    }
-    (model, model_effort)
-}
-
-fn build_responses_body(
-    model: &str,
-    model_effort: Option<&str>,
-    config: &CallOptions,
-    request: &LlmRequest,
-    override_input: Option<Vec<Value>>,
-) -> Value {
-    let (system_parts, mut input) = response_input(&request.messages);
-    if let Some(custom_input) = override_input {
-        input = custom_input;
-    }
-    if input.is_empty() {
-        input.push(json!({
-            "type": "message",
-            "role": "user",
-            "content": [{ "type": "input_text", "text": "..." }],
-        }));
-    }
-
-    let instructions = if system_parts.is_empty() {
-        DEFAULT_CODEX_INSTRUCTIONS.to_owned()
-    } else {
-        system_parts.join("\n\n")
-    };
-
-    let mut body = json!({
-        "model": model,
-        "instructions": instructions,
-        "input": input,
-        "stream": true,
-        "store": false,
-    });
-
-    if let Some(effort) = config.reasoning_effort.as_deref().or(model_effort) {
-        body["reasoning"] = json!({ "effort": effort });
-    }
-
-    if !request.tools.is_empty() {
-        let tools = response_tools(&request.tools);
-        if !tools.is_empty() {
-            body["tools"] = json!(tools);
-        }
-    }
-
-    body
 }
 
 fn is_codex_model_unsupported_error(status: reqwest::StatusCode, body_text: &str) -> bool {
@@ -112,116 +52,115 @@ fn is_codex_model_unsupported_error(status: reqwest::StatusCode, body_text: &str
         || lower.contains("does not exist")
 }
 
-async fn check_codex_response_status(
-    resp: reqwest::Response,
-    account_key: &str,
-    model: &str,
-    err_slot: &CallDetailSink,
-) -> Result<reqwest::Response, FailureKind> {
-    let status = resp.status();
-    if status.is_success() {
-        return Ok(resp);
+/// Seconds until the account's usage window resets, from a `usage_limit_reached` body.
+fn usage_reset_secs(body_text: &str, now: i64) -> Option<u64> {
+    let body: Value = serde_json::from_str(body_text).ok()?;
+    let error = &body["error"];
+    if error["type"] != "usage_limit_reached" {
+        return None;
     }
-    let retry_after = resp
-        .headers()
-        .get("retry-after")
-        .and_then(|h| h.to_str().ok())
-        .and_then(|s| s.trim().parse::<u64>().ok());
-    let body_text = resp.text().await.unwrap_or_default();
-    let summary = summarize_error_body(&body_text);
-    record_call_detail(
-        err_slot,
-        format!(
-            "Codex HTTP {} on account '{}' (model '{}'): {}",
-            status.as_u16(),
-            account_key,
-            model,
-            summary
-        ),
-    );
-    Err(super::classify_codex_status(status.as_u16(), retry_after))
+    error["resets_at"]
+        .as_i64()
+        .map(|at| at - now)
+        .filter(|secs| *secs > 0)
+        .or_else(|| error["resets_in_seconds"].as_i64().filter(|secs| *secs > 0))
+        .map(i64::unsigned_abs)
 }
 
-async fn send_codex_responses_request(
+/// Wait before resending after `status`, or `None` when it is not worth resending.
+fn retry_delay(status: u16, retry: u32) -> Option<Duration> {
+    let (attempts, secs) = match status {
+        502 => (3, 3),
+        503 => (OVERLOAD_RETRIES, OVERLOAD_DELAY_SECS),
+        504 => (2, 3),
+        _ => return None,
+    };
+    (retry <= attempts).then(|| RETRY_SECOND * secs)
+}
+
+/// Sends `body`, resending it after a transient failure. `Ok(Err(_))`: the backend does not
+/// serve this model to the account.
+async fn send_codex_request(
     http: &reqwest::Client,
     url: &str,
     lease: &GatewayLease,
-    mut body: Value,
+    session_id: &str,
+    body: &Value,
     err_slot: &CallDetailSink,
-) -> Result<reqwest::Response, FailureKind> {
+) -> Result<Result<reqwest::Response, ModelUnsupported>, FailureKind> {
+    let model = body["model"].as_str().unwrap_or_default();
     let has_originator = lease
         .extra_headers
         .iter()
         .any(|(k, _)| k.eq_ignore_ascii_case("originator"));
-
-    let build_req = |payload: &Value| {
+    let mut retry = 0;
+    loop {
+        retry += 1;
         let mut builder =
-            apply_lease_headers(http.post(url).header("Accept", "text/event-stream"), lease);
+            apply_lease_headers(http.post(url).header("Accept", "text/event-stream"), lease)
+                .header("session_id", session_id);
         if !has_originator {
             builder = builder.header("originator", CODEX_ORIGINATOR);
         }
-        builder.json(payload)
-    };
-
-    let current_model = body
-        .get("model")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .to_owned();
-    let resp = build_req(&body).send().await.map_err(|e| {
-        record_call_detail(
-            err_slot,
-            format!(
-                "Codex HTTP request failed on account '{}' (model '{}', timeout={}, connect={})",
-                lease.account_key,
-                current_model,
-                e.is_timeout(),
-                e.is_connect()
-            ),
-        );
-        FailureKind::Fatal
-    })?;
-    let status = resp.status();
-    if matches!(status.as_u16(), 400 | 404) {
-        let err_text = resp.text().await.unwrap_or_default();
-        if current_model != DEFAULT_CODEX_FALLBACK_MODEL
-            && is_codex_model_unsupported_error(status, &err_text)
-        {
-            body["model"] = json!(DEFAULT_CODEX_FALLBACK_MODEL);
-            let retry_resp = build_req(&body).send().await.map_err(|e| {
+        if is_lite_model(model) {
+            builder = builder.header("x-openai-internal-codex-responses-lite", "true");
+        }
+        let resp = match builder.json(body).send().await {
+            Ok(resp) => resp,
+            Err(e) => {
                 record_call_detail(
                     err_slot,
                     format!(
-                        "Codex fallback HTTP request failed on account '{}' (model '{}', timeout={}, connect={})",
+                        "Codex HTTP request failed on account '{}' (model '{}', timeout={}, connect={})",
                         lease.account_key,
-                        DEFAULT_CODEX_FALLBACK_MODEL,
+                        model,
                         e.is_timeout(),
                         e.is_connect()
                     ),
                 );
-                FailureKind::Fatal
-            })?;
-            return check_codex_response_status(
-                retry_resp,
-                &lease.account_key,
-                DEFAULT_CODEX_FALLBACK_MODEL,
-                err_slot,
-            )
-            .await;
+                match retry_delay(502, retry) {
+                    Some(delay) if !e.is_timeout() => {
+                        tokio::time::sleep(delay).await;
+                        continue;
+                    }
+                    _ => return Err(FailureKind::Fatal),
+                }
+            }
+        };
+        let status = resp.status();
+        if status.is_success() {
+            return Ok(Ok(resp));
         }
+        let retry_after = resp
+            .headers()
+            .get("retry-after")
+            .and_then(|h| h.to_str().ok())
+            .and_then(|s| s.trim().parse::<u64>().ok());
+        let text = resp.text().await.unwrap_or_default();
         record_call_detail(
             err_slot,
             format!(
                 "Codex HTTP {} on account '{}' (model '{}'): {}",
                 status.as_u16(),
                 lease.account_key,
-                current_model,
-                summarize_error_body(&err_text)
+                model,
+                summarize_error_body(&text)
             ),
         );
-        return Err(FailureKind::Rejected);
+        if is_codex_model_unsupported_error(status, &text) {
+            return Ok(Err(ModelUnsupported));
+        }
+        match retry_delay(status.as_u16(), retry) {
+            Some(delay) => tokio::time::sleep(delay).await,
+            None => {
+                let now = crate::clock::unix_seconds().unwrap_or(0);
+                return Err(super::classify_codex_status(
+                    status.as_u16(),
+                    usage_reset_secs(&text, now).or(retry_after),
+                ));
+            }
+        }
     }
-    check_codex_response_status(resp, &lease.account_key, &current_model, err_slot).await
 }
 
 fn flush_pending_tools(
@@ -285,7 +224,7 @@ pub(crate) async fn open_sse_stream(
 async fn open_sse_stream_internal(
     ctx: &super::WireCtx<'_>,
     request: &LlmRequest,
-    override_input: Option<Vec<Value>>,
+    override_input: Option<&[Value]>,
 ) -> Result<LlmEventStream, FailureKind> {
     let super::WireCtx {
         http,
@@ -294,24 +233,71 @@ async fn open_sse_stream_internal(
         cfg: config,
         detail_sink,
         strict_completion,
+        last_account,
     } = ctx;
     let err_slot = (*detail_sink).clone();
     let strict_completion = *strict_completion;
+    let last_account = *last_account;
     let url = responses_url(endpoint_base);
-    let (model, model_effort) = normalize_codex_model(&config.model);
-    let body = build_responses_body(
-        &model,
-        model_effort.as_deref(),
-        config,
-        request,
-        override_input,
-    );
-    let mut resp = send_codex_responses_request(http, &url, lease, body, &err_slot).await?;
+    let (mut model, model_effort) = normalize_codex_model(&config.model);
+    let session_id = session_id(&lease.account_key, &request.messages);
+    let mut overloads = 0;
+    let (held, mut resp) = loop {
+        let body = build_responses_body(
+            &model,
+            model_effort.as_deref(),
+            &session_id,
+            config,
+            request,
+            override_input,
+        );
+        let sent = send_codex_request(http, &url, lease, &session_id, &body, &err_slot).await?;
+        let Ok(resp) = sent else {
+            if model == DEFAULT_CODEX_FALLBACK_MODEL {
+                return Err(FailureKind::Rejected);
+            }
+            model = DEFAULT_CODEX_FALLBACK_MODEL.to_owned();
+            continue;
+        };
+        let opened = hold_until_output(resp).await.map_err(|e| {
+            record_call_detail(
+                &err_slot,
+                format!(
+                    "Codex SSE stream read failed before any output on account '{}' (model '{}', timeout={})",
+                    lease.account_key,
+                    model,
+                    e.is_timeout()
+                ),
+            );
+            FailureKind::Fatal
+        })?;
+        match opened {
+            Bootstrap::Open { held, resp } => break (held, resp),
+            Bootstrap::Overloaded {
+                at_capacity,
+                detail,
+            } => {
+                record_call_detail(
+                    &err_slot,
+                    format!(
+                        "Codex overloaded on account '{}' (model '{}'): {detail}",
+                        lease.account_key, model
+                    ),
+                );
+                if at_capacity || !last_account || overloads == OVERLOAD_RETRIES {
+                    return Err(FailureKind::Transient);
+                }
+                overloads += 1;
+                tokio::time::sleep(RETRY_SECOND * OVERLOAD_DELAY_SECS).await;
+            }
+        }
+    };
     let account_key = lease.account_key.clone();
 
     let (tx, mut rx) = mpsc::unbounded_channel::<Result<LlmEvent, LlmError>>();
     tokio::spawn(async move {
         let mut raw_buf: Vec<u8> = Vec::new();
+        let mut held = Some(Bytes::from(held));
         let mut pending_tools: BTreeMap<u64, (String, String, String)> = BTreeMap::new();
         let mut item_id_to_index: HashMap<String, u64> = HashMap::new();
         let mut next_tool_index: u64 = 0;
@@ -320,7 +306,11 @@ async fn open_sse_stream_internal(
         let mut activity = super::http::ActivityThrottle::new();
 
         loop {
-            let Some(chunk) = super::http::next_chunk(&tx, &mut resp).await else {
+            let next = match held.take() {
+                Some(held) => Some(Ok(Some(held))),
+                None => super::http::next_chunk(&tx, &mut resp).await,
+            };
+            let Some(chunk) = next else {
                 return;
             };
             let chunk_opt = match chunk {
@@ -692,7 +682,7 @@ pub(crate) async fn execute_vision(
         "data:{mime_type};base64,{}",
         BASE64_STANDARD.encode(image_bytes)
     );
-    let vision_input = vec![json!({
+    let vision_input = [json!({
         "type": "message",
         "role": "user",
         "content": [
@@ -701,7 +691,7 @@ pub(crate) async fn execute_vision(
         ]
     })];
     let dummy_req = LlmRequest::text_turn(prompt.to_owned());
-    let stream = open_sse_stream_internal(ctx, &dummy_req, Some(vision_input)).await?;
+    let stream = open_sse_stream_internal(ctx, &dummy_req, Some(&vision_input)).await?;
     let out = collect_chat_stream(stream)
         .await
         .map_err(|_| FailureKind::Fatal)?;

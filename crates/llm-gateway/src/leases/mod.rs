@@ -306,6 +306,15 @@ impl GatewayLeases {
             .and_then(|record| record.lease().map_err(|_| NoLease::NeedsReauth))
     }
 
+    /// Whether a call on `binding` can still move to an account outside `tried`.
+    pub(crate) fn has_account_besides(
+        &self,
+        binding: &GatewayBinding,
+        tried: &HashSet<String>,
+    ) -> bool {
+        matches!(binding, GatewayBinding::Pool(_)) && self.select(binding, tried, false).is_ok()
+    }
+
     pub(crate) fn report_outcome(&self, account_key: &str, outcome: GatewayCallOutcome) {
         let now = Instant::now();
         let records = self.records.read().unwrap_or_else(|p| p.into_inner());
