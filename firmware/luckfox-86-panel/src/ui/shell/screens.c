@@ -2,10 +2,12 @@
 #include "alert.h"
 #include "answer.h"
 #include "bloom.h"
+#include "city.h"
 #include "fault.h"
 #include "forecast.h"
 #include "home.h"
 #include "quick.h"
+#include "scene.h"
 #include "setup.h"
 #include "theme.h"
 #include "widgets.h"
@@ -42,6 +44,8 @@ static void open_async(void *next)
     quick_hide();
     if (current && current->destroy) current->destroy();
     lv_obj_clean(root);
+    city_free();
+    scene_enter();
     current = next;
     current->create(root);
     show(edge, current != &screen_home && !setup_running());
@@ -97,6 +101,13 @@ static void edge_touch(lv_event_t *e)
     }
 }
 
+/* Đổi cảnh khi trời đổi thì phải dựng lại màn: đợi màn chờ che đã. Màn chính tự đổi */
+static void follow_scene(lv_timer_t *t)
+{
+    (void)t;
+    if (theme_get() != THEME_BAY && current != &screen_home && screensaver_active() && scene_now() != scene_screen()) screen_reload();
+}
+
 static lv_obj_t *create_edge(lv_obj_t *scr, bool above)
 {
     lv_obj_t *o = box(scr, 720, SCREEN_EDGE, C_BG);
@@ -122,6 +133,7 @@ void screens_init(void)
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     edge = create_edge(scr, false);
     top = create_edge(scr, true);
+    lv_timer_create(follow_scene, 5000, NULL);
     path[0].screen = &screen_home;
     open_async((void *)&screen_home);
     speaker_wave_init();

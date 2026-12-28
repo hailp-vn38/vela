@@ -16,4 +16,5 @@ void alarm_stop(void);
 int alarm_step(void);                         /* nấc theo thời gian đã reo; đã thôi reo thì là nấc cuối */
 void alarm_build(lv_obj_t *cover, int step, const char *text, lv_event_cb_t snooze);
 void alarm_draw(lv_layer_t *layer, int step);
+void alarm_clear(void);                       /* trả lại ảnh của cảnh Thành phố; gọi khi cover không còn là báo thức */
 #endif

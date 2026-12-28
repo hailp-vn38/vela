@@ -1,3 +1,5 @@
+#include "city.h"
+#include "land.h"
 #include "scene.h"
 #include "stage.h"
 #include "widgets.h"
@@ -87,10 +89,46 @@ lv_obj_t *stage_input(lv_obj_t *root, int y, int w, int h, int px, bool bad)
 
 static void move(void *o, int32_t x) { lv_obj_set_x(o, x); }
 
+/* Ruộng bậc thang: cò lội ngang ruộng nước, để lại vòng nước. Thành phố: xe bay để lại vệt sáng */
+static void draw_paddy(lv_event_t *e)
+{
+    lv_layer_t *l = lv_event_get_layer(e);
+    const land_t *c = land();
+    land_rect(l, 0, 0, 720, 410, 0, c->sky[0]);
+    land_sun(l, c, 545, 372, 100);
+    land_rain(l, c);
+    land_house(l, 58, 295, 100);
+    land_tier(l, c, 394, 0, c->tier[2]);
+    land_tier(l, c, 424, 1, c->water);
+    land_glint(l, c, 430, 470, 190);
+    land_glint(l, c, 480, 500, 120);
+    land_glint(l, c, 60, 520, 140);
+    land_glint(l, c, 330, 560, 90);
+    land_tier(l, c, 610, 0, c->tier[7]);
+}
+
+static void draw_walker(lv_event_t *e)
+{
+    static const struct { int x, y, w; } RIPPLE[] = { { 206, 146, 68 }, { 146, 150, 48 }, { 100, 153, 32 } };
+    lv_layer_t *l = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+    if (land_on()) {
+        for (int i = 0; i < 3; i++) land_glint(l, land(), a.x1 + RIPPLE[i].x, a.y1 + RIPPLE[i].y, RIPPLE[i].w);
+        land_stork(l, a.x1 + 240, a.y1 + 146, 105);
+        return;
+    }
+    for (int i = 0; i < 3; i++) city_shade(l, a.x1 + i * 56, a.y1 + 88, 50, 5, 0x8ff0ff, 20 + i * 25);
+    city_car(l, a.x1 + 240, a.y1 + 82, 113, 0x8ff0ff);
+}
+
 void stage_sail(lv_obj_t *root, const unsigned char *png, size_t size, uint32_t boat, uint32_t foam, const char *name, const char *doing)
 {
     static const struct { int x, y, w, opa; } WAKE[] = { { 128, 88, 90, 204 }, { 58, 91, 46, 153 }, { 8, 94, 22, 102 } };
-    stage_backdrop(root, png, size);
+    bool bay = theme_get() == THEME_BAY;
+    if (bay) stage_backdrop(root, png, size);
+    if (city_on()) city_back(root, (city_t){ .clear = 720, .dim = 34 });
+    if (land_on()) lv_obj_add_event_cb(box(root, 720, 720, lv_color_black()), draw_paddy, LV_EVENT_DRAW_MAIN_END, NULL);
     bool fits = lv_text_get_width(name, lv_strlen(name), fonts_make(100), -3) <= 660;
     stage_title(root, fits ? 100 : 54, 36, 168, name);
     stage_text(root, 42, 233, doing);
@@ -100,16 +138,23 @@ void stage_sail(lv_obj_t *root, const unsigned char *png, size_t size, uint32_t 
     lv_obj_set_pos(ship, 0, 338);
     lv_obj_set_size(ship, 330, 100);
     lv_obj_remove_flag(ship, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    for (int i = 0; i < 3; i++) {
+    if (!bay) {
+        lv_obj_set_pos(ship, 0, land_on() ? 300 : 380);
+        lv_obj_set_height(ship, 164);
+        lv_obj_add_event_cb(ship, draw_walker, LV_EVENT_DRAW_MAIN, NULL);
+    }
+    for (int i = 0; bay && i < 3; i++) {
         lv_obj_t *w = box(ship, WAKE[i].w, 5, lv_color_hex(foam));
         lv_obj_set_pos(w, WAKE[i].x, WAKE[i].y);
         lv_obj_set_style_radius(w, 2, 0);
         lv_obj_set_style_bg_opa(w, (lv_opa_t)WAKE[i].opa, 0);
     }
-    lv_obj_t *b = stage_picture(ship, boat_data, boat_size, true);
-    lv_obj_set_pos(b, 236, 0);
-    lv_obj_set_style_image_recolor(b, lv_color_hex(boat), 0);
-    lv_obj_set_style_image_recolor_opa(b, LV_OPA_COVER, 0);
+    if (bay) {
+        lv_obj_t *b = stage_picture(ship, boat_data, boat_size, true);
+        lv_obj_set_pos(b, 236, 0);
+        lv_obj_set_style_image_recolor(b, lv_color_hex(boat), 0);
+        lv_obj_set_style_image_recolor_opa(b, LV_OPA_COVER, 0);
+    }
 
     lv_anim_t a;
     lv_anim_init(&a);

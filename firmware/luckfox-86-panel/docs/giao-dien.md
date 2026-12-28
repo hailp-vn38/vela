@@ -23,6 +23,7 @@ docs/giao-dien/chup-sim.sh
 - Thêm, bỏ ghim: [`giao-dien/ghim.html`](giao-dien/ghim.html), chạm và giữ thử được bằng chuột.
 - Cảnh nền Ruộng bậc thang: [`giao-dien/ruong-bac-thang.html`](giao-dien/ruong-bac-thang.html), kéo thử được bằng chuột.
 - Cảnh nền Thành phố và ô kính: [`giao-dien/thanh-pho.html`](giao-dien/thanh-pho.html), kéo thử được bằng chuột.
+- Các màn ngoài ba màn chính theo Ruộng bậc thang và Thành phố, 47 màn: [`giao-dien/man-theo-canh.html`](giao-dien/man-theo-canh.html), chọn cảnh và lúc trong ngày ở đầu trang.
 - Màn thời tiết: [`giao-dien/thoi-tiet.html`](giao-dien/thoi-tiet.html), kéo thử được bằng chuột.
 - Màn hẹn giờ: [`giao-dien/hen-gio.html`](giao-dien/hen-gio.html), kéo thử được bằng chuột.
 - Màn lịch: [`giao-dien/lich.html`](giao-dien/lich.html), vuốt thử được bằng chuột.
@@ -77,6 +78,37 @@ Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên ph�
 - Thành phố là ảnh dựng 3D trong `docs/giao-dien/thanh-pho-dung.html`. Sửa xong thì chạy `docs/giao-dien/thanh-pho-dung.sh` để xuất lại 12 ảnh JPEG và ảnh cho mẫu.
 - Riêng Thành phố, các ô, cột mức và dãy nhà là kính mờ. `glass.c` làm mờ cảnh một lần khi đổi cảnh rồi vẽ sẵn từng tấm kính vào một ảnh, lúc vuốt chỉ chép ảnh. Lúc sửa ghim các ô vẫn là màu đặc.
 - Thêm cảnh: thêm một dòng vào bảng `THEME` trong `scene.c`, nền hai màn bên trong `pano.c`, tên trong `system_groups.c` và trang web.
+
+**Các màn khác** cũng theo cảnh đang chọn; ở Vịnh biển thì giữ màu riêng của từng màn. Máy mới hoặc vừa xóa mọi cài đặt luôn ở Vịnh biển, nên các bước thiết lập lần đầu thường hiện theo cảnh đó.
+
+| | Cài đặt | Hẹn giờ | Lời nhắc | Nhạc |
+|---|---|---|---|---|
+| Ruộng bậc thang | ![](giao-dien/anh/47-ruong-cai-dat.png) | ![](giao-dien/anh/47-ruong-hen-gio.png) | ![](giao-dien/anh/47-ruong-loi-nhac.png) | ![](giao-dien/anh/47-ruong-nhac.png) |
+| Thành phố | ![](giao-dien/anh/47-pho-cai-dat.png) | ![](giao-dien/anh/47-pho-hen-gio.png) | ![](giao-dien/anh/47-pho-loi-nhac.png) | ![](giao-dien/anh/47-pho-nhac.png) |
+
+| | Báo thức | Bản tin sáng | Tìm nhạc | Chọn nơi |
+|---|---|---|---|---|
+| Ruộng bậc thang | ![](giao-dien/anh/47-ruong-bao-thuc.png) | ![](giao-dien/anh/47-ruong-ban-tin.png) | ![](giao-dien/anh/47-ruong-tim-nhac.png) | ![](giao-dien/anh/47-ruong-chon-noi.png) |
+| Thành phố | ![](giao-dien/anh/47-pho-bao-thuc.png) | ![](giao-dien/anh/47-pho-ban-tin.png) | ![](giao-dien/anh/47-pho-tim-nhac.png) | ![](giao-dien/anh/47-pho-chon-noi.png) |
+
+| | Xin chào | Đang kết nối | Địa chỉ server | Trang web của panel |
+|---|---|---|---|---|
+| Ruộng bậc thang | ![](giao-dien/anh/47-ruong-xin-chao.png) | ![](giao-dien/anh/47-ruong-dang-noi.png) | ![](giao-dien/anh/47-ruong-server.png) | ![](giao-dien/anh/47-ruong-trang-web.png) |
+| Thành phố | ![](giao-dien/anh/47-pho-xin-chao.png) | ![](giao-dien/anh/47-pho-dang-noi.png) | ![](giao-dien/anh/47-pho-server.png) | ![](giao-dien/anh/47-pho-trang-web.png) |
+
+| | Báo lỗi | Mất loa Bluetooth | Khung ảnh | Khung ảnh có slogan |
+|---|---|---|---|---|
+| Ruộng bậc thang | ![](giao-dien/anh/47-ruong-loi-wifi.png) | ![](giao-dien/anh/47-ruong-loi-loa.png) | ![](giao-dien/anh/47-ruong-khung-anh.png) | ![](giao-dien/anh/47-ruong-khung-anh-slogan.png) |
+| Thành phố | ![](giao-dien/anh/47-pho-loi-wifi.png) | ![](giao-dien/anh/47-pho-loi-loa.png) | ![](giao-dien/anh/47-pho-khung-anh.png) | ![](giao-dien/anh/47-pho-khung-anh-slogan.png) |
+
+- `land.c`: bảng màu bốn cảnh của Ruộng bậc thang (trời, tám bậc ruộng, nước, lúa chín) và các hình dùng chung: mặt trời, bờ ruộng, nhà sàn, cò, mưa. Mọi thứ vẽ thẳng, không giữ ảnh.
+- `city.c`: ảnh thành phố của màn đang mở, phần có chữ thì làm mờ và tối sẵn một lần, nên ô kính chỉ là một lớp màu trong. Tốn 2 MB, thêm 2 MB ở màn có mặt nước (Hẹn giờ, Loa đang nối); rời màn thì trả lại. Màn chờ và lúc báo giữ thêm một ảnh 2 MB khi đang hiện.
+- Cảnh được giữ yên trong lúc một màn đang mở (`scene_screen()`); trời đổi thì màn dựng lại ở lần màn chờ kế tiếp.
+- Báo thức và bản tin sáng luôn là buổi sáng (`scene_morning()`: ngày, hoặc mưa nếu trời xấu). Báo thức sáng dần trong một phút, đi từ cảnh đêm qua cảnh chiều tới cảnh sáng; ở Thành phố là hai ảnh chồng lên nhau nên giữ 4 MB lúc đang sáng dần, sau đó 2 MB.
+- `form.c`: nền, màu ô, nút, bàn phím cho các màn nhập chữ, chọn trong danh sách và báo một điều ngắn (thiết lập, Wi-Fi, server, slogan, tìm nhạc, chọn nơi, trang web). Cảnh đang kết nối nằm ở `stage_sail()` trong `stage.c`.
+- Báo lỗi giữ màu đỏ ở mọi cảnh: Ruộng bậc thang là hai bờ ruộng đỏ, Thành phố là tấm đỏ tô đặc để lúc trượt lên không phải trộn với nền. Khung ảnh: ảnh vẫn choán cả màn, chỉ phần dưới đổi thành bậc ruộng hoặc ô kính tối, và đứng yên khi ảnh trượt.
+- Từ 22 giờ đến 6 giờ, màn chờ và lúc báo vẫn nền đen ở mọi cảnh.
+- Nhà sàn, cò và xe bay là ảnh nhỏ xuất từ `man-theo-canh.html`: `docs/giao-dien/chup.sh nen/rbt-nha`, `nen/rbt-co`, `nen/tp-xe`.
 
 **Ứng dụng:** mỗi ứng dụng một nhà, tường ghi thông tin đang có.
 
@@ -740,6 +772,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Màn ghim, chọn ghim | `pins.c`, `pin_pick.c`, vị trí các ô `pin_grid.c`; cột mức `gauge.c` dùng chung với Cài đặt | xong |
 | Cảnh nền, mưa, chọn cảnh | `scene.c`; ảnh nhúng thẳng từ `assets/nen/` | xong |
 | Ô kính của Thành phố | `glass.c`; giữ thêm khoảng 5,5 MB RAM | xong, chưa đo trên bo |
+| Các màn khác theo cảnh | `land.c`, `city.c`, `form.c` | xong, chưa đo trên bo |
 | Khu ô, đĩa nhạc | `tiles.c`, `disc.c`; dữ liệu ở `music_data.h`, `reminder.h`, `countdown.h` | xong |
 | Lớp thoại, phụ đề | `talk.c`, `orb.c` | xong |
 | Báo lỗi | `fault.c`; loại lỗi lấy từ `voice_fault()` | xong |

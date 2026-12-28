@@ -1,6 +1,8 @@
 #include "news_parts.h"
+#include "city.h"
 #include "home_data.h"
 #include "lang.h"
+#include "land.h"
 #include "screens.h"
 #include "storage.h"
 #include <time.h>
@@ -25,9 +27,43 @@ bool news_night(void)
     return tm.tm_hour >= 22 || tm.tm_hour < 6;
 }
 
-uint32_t news_dark(int color) { return LOOK[color % LOOKS].dark; }
-uint32_t news_paper(int color) { return news_night() ? news_dark(color) : LOOK[color % LOOKS].bg; }
-lv_color_t news_ink(int color) { return lv_color_hex(news_night() ? LIGHT : LOOK[color % LOOKS].ink); }
+/* Ruộng bậc thang: mỗi chủ đề một thửa ruộng */
+static uint32_t field(int color)
+{
+    static const uint32_t NIGHT[LOOKS] = { 0, 0, 0x5a2a26, 0x5a4a22, 0x3a4a3c, 0x6b3a22 };
+    const land_t *c = land();
+    int i = color % LOOKS;
+    if (i < 2) return i ? c->tier[1] : c->water;
+    return !c->light ? NIGHT[i] : i == 2 ? 0x9a4035 : i == 3 ? c->ripe : i == 4 ? c->tier[3] : 0xd98a4a;
+}
+
+static uint32_t field_ink(int color)
+{
+    int i = color % LOOKS;
+    return !land()->light ? land()->ink : i == 0 ? land_wet(land()) : i == 2 ? LIGHT : LAND_DARK;
+}
+
+uint32_t news_glow(int color) { return LOOK[color % LOOKS].bg; }
+
+static void draw_edge(lv_event_t *e)
+{
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+    land_edge(lv_event_get_layer(e), a.x1, a.y1 + LAND_EDGE / 2, a.y1 / 16, (uint32_t)(uintptr_t)lv_event_get_user_data(e), land()->bank);
+}
+
+void news_edge(lv_obj_t *p, int y, uint32_t fill)
+{
+    lv_obj_t *o = box(p, 720, LAND_EDGE, lv_color_black());
+    lv_obj_set_y(o, y - LAND_EDGE / 2);
+    lv_obj_set_style_bg_opa(o, 0, 0);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(o, draw_edge, LV_EVENT_DRAW_MAIN, (void *)(uintptr_t)fill);
+}
+
+uint32_t news_dark(int color) { return land_on() ? scene_mix(field(color), 0, land()->light ? 64 : 30) : LOOK[color % LOOKS].dark; }
+uint32_t news_paper(int color) { return land_on() ? field(color) : news_night() ? news_dark(color) : LOOK[color % LOOKS].bg; }
+lv_color_t news_ink(int color) { return lv_color_hex(city_on() ? 0xffffff : land_on() ? field_ink(color) : news_night() ? LIGHT : LOOK[color % LOOKS].ink); }
 
 uint32_t news_shown(void) { return shown; }
 

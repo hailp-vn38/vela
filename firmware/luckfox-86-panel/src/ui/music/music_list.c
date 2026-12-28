@@ -1,5 +1,7 @@
 /* Danh sách nhạc: phần đầu có bìa và nút phát, bên dưới là các bài. Cuộn thì phần đầu thu lại còn tên. Thiết kế: docs/giao-dien.md */
+#include "city.h"
 #include "lang.h"
+#include "land.h"
 #include "music_data.h"
 #include "music_parts.h"
 #include "screens.h"
@@ -18,11 +20,49 @@ static int lit;                               /* dòng đang tô sáng; -1: khô
 
 static lv_obj_t *row_of(int i) { return lv_obj_get_child(view, i + 1); }      /* con đầu tiên là phần đầu */
 
+static lv_color_t lit_ink(void) { return land_on() ? lv_color_hex(land_ink(land(), 1)) : city_on() ? MUSIC_INK : MUSIC_DARK; }
+
+/* Ruộng bậc thang: mỗi dòng một thửa, tự vẽ mép trên của mình; Thành phố: ô kính cho bài đang phát, còn lại chỉ có vạch chia */
+static uint32_t field(int i) { return land()->tier[i >= 0 && i == lit ? 1 : 4]; }
+
+static void draw_row(lv_event_t *e)
+{
+    int i = (int)(intptr_t)lv_event_get_user_data(e);
+    lv_layer_t *l = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+    if (city_on()) {
+        if (i == lit) city_pane(l, 24, a.y1, 672, ROW, 22, 0xb9a7ff, false);
+        else if (i + 1 != lit) city_shade(l, 40, a.y2 - 1, 640, 2, 0xffffff, 19);
+        return;
+    }
+    if (i) land_rect(l, 0, a.y1, 720, LAND_EDGE, 0, field(i - 1));
+    land_rect(l, 0, a.y1 + LAND_EDGE, 720, ROW - LAND_EDGE, 0, field(i));
+    land_edge(l, 0, a.y1 + LAND_EDGE / 2, i, field(i), land()->bank);
+}
+
+static void draw_sky(lv_event_t *e)
+{
+    lv_layer_t *l = lv_event_get_layer(e);
+    if (city_on()) { city_draw(l); return; }
+    land_rect(l, 0, 0, 720, 720, 0, land()->sky[0]);
+    land_sun(l, land(), 585, 215, 95);
+}
+
+static void draw_page(lv_event_t *e)
+{
+    draw_sky(e);
+    int y = HEAD - lv_obj_get_scroll_y(view) + LAND_EDGE / 2;
+    if (land_on()) land_tier(lv_event_get_layer(e), land(), y, 0, land()->tier[4]);
+}
+
 static void light(int i, bool on)
 {
     lv_obj_t *r = row_of(i);
-    lv_obj_set_style_bg_opa(r, on ? LV_OPA_COVER : 0, 0);
-    lv_obj_set_style_text_color(r, on ? MUSIC_DARK : MUSIC_INK, 0);
+    bool bay = theme_get() == THEME_BAY;
+    lv_obj_set_style_bg_opa(r, on && bay ? LV_OPA_COVER : 0, 0);
+    lv_obj_set_style_text_color(r, on ? lit_ink() : MUSIC_INK, 0);
+    if (!bay) lv_obj_invalidate(view);        /* mép dòng kế cũng đổi màu */
     show(lv_obj_get_child(r, 0), !on);        /* số thứ tự nhường chỗ cho cột nhạc */
 }
 
@@ -32,17 +72,17 @@ static void refresh(void)
     int now = library_current(album);
     bool playing = now >= 0 && !music_now()->paused, mix = now >= 0 && music_now()->shuffle;
     if (now != lit) {
-        if (lit >= 0) light(lit, false);
-        if (now >= 0) light(now, true);
+        int old = lit;
         lit = now;
+        if (old >= 0) light(old, false);
+        if (now >= 0) light(now, true);
         show(bars, now >= 0);
         lv_obj_set_y(bars, HEAD + now * ROW + 29);
     }
     for (int i = 0; i < 4; i++) lv_obj_set_height(bar[i], playing ? H[lv_tick_get() / 200 % 4][i] : 8);
     set_text(play_icon, icon_utf8(playing ? "pause" : "play"));
     set_text(play_text, playing ? tr("Dừng") : tr("Phát"));
-    lv_obj_set_style_bg_color(shuffle, mix ? MUSIC_INK : MUSIC_DARK, 0);
-    lv_obj_set_style_text_color(shuffle, mix ? MUSIC_DARK : MUSIC_INK, 0);
+    music_pill(shuffle, mix, 0x1a1530, 6);
     show(name, lv_obj_get_scroll_y(view) > HEAD - BAR - 40);
     lv_obj_set_height(view, minibar_update() ? 720 - MINI_H : 720);
 }
@@ -90,7 +130,7 @@ static void press_shuffle(lv_event_t *e)
 
 static lv_obj_t *pill(lv_obj_t *p, int x, int w, lv_event_cb_t cb)
 {
-    lv_obj_t *b = box(p, w, 68, MUSIC_INK);
+    lv_obj_t *b = box(p, w, 68, MUSIC_KEY);
     lv_obj_set_pos(b, x, 246);
     lv_obj_set_style_radius(b, 34, 0);
     lv_obj_set_style_opa(b, LV_OPA_50, LV_STATE_PRESSED);
@@ -102,6 +142,7 @@ static void create_head(void)
 {
     lv_obj_t *h = box(view, 720, HEAD, lv_color_hex(album->color));
     lv_obj_set_style_radius(h, 0, 0);
+    if (theme_get() != THEME_BAY) lv_obj_set_style_bg_opa(h, 0, 0);
     if (album->kind == ALBUM_ARTIST) artist_picture(h, 464, 92, 224, album);
     else {
         disc_picture(h, 416, 98, 204, 0, 70, album->color, album->accent);
@@ -144,6 +185,7 @@ static void create_row(int i)
     lv_obj_set_style_radius(r, 0, 0);
     lv_obj_set_style_opa(r, LV_OPA_50, LV_STATE_PRESSED);
     lv_obj_add_event_cb(r, press_row, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+    if (theme_get() != THEME_BAY) lv_obj_add_event_cb(r, draw_row, LV_EVENT_DRAW_MAIN, (void *)(intptr_t)i);
     lv_snprintf(text, sizeof(text), "%d", i + 1);
     l = cell(r, fonts_make(28), 28, (ROW - fonts_make(28)->line_height) / 2, 52, text);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
@@ -160,11 +202,18 @@ static void create_row(int i)
 static void build(void)
 {
     count = library_count(album);
+    lit = -1;
     page = box(root, 720, 720, MUSIC_DARK);
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_text_color(page, MUSIC_INK, 0);
     view = box(page, 720, 720, MUSIC_DARK);
     lv_obj_set_style_radius(view, 0, 0);
+    if (theme_get() != THEME_BAY) {
+        if (city_on()) city_back(root, (city_t){ .tint = 0x4a37a0, .opa = 40 });
+        else lv_obj_add_event_cb(page, draw_page, LV_EVENT_DRAW_MAIN, NULL);
+        lv_obj_set_style_bg_opa(page, 0, 0);
+        lv_obj_set_style_bg_opa(view, 0, 0);
+    }
     lv_obj_add_flag(view, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(view, LV_DIR_VER);
     lv_obj_remove_flag(view, LV_OBJ_FLAG_SCROLL_ELASTIC);
@@ -178,13 +227,14 @@ static void build(void)
     lv_obj_remove_flag(bars, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(bars, LV_OBJ_FLAG_HIDDEN);
     for (int i = 0; i < 4; i++) {
-        bar[i] = box(bars, 6, 8, MUSIC_DARK);
+        bar[i] = box(bars, 6, 8, lit_ink());
         lv_obj_set_style_radius(bar[i], 0, 0);
         lv_obj_align(bar[i], LV_ALIGN_BOTTOM_LEFT, i * 9, 0);
     }
 
     lv_obj_t *top = box(page, 720, BAR, lv_color_hex(album->color));      /* che phần đang cuộn phía sau */
     lv_obj_set_style_radius(top, 0, 0);
+    if (theme_get() != THEME_BAY) lv_obj_add_event_cb(top, draw_sky, LV_EVENT_DRAW_MAIN_END, NULL);
     name = cell(top, fonts_make(34), 92, 63 - (fonts_make(34)->line_height - fonts_make(34)->base_line), 520, album->name);
     header_btn(top, 8, 8, "chevron-left", back);
     mic_btn = wake_mic(top, 624);

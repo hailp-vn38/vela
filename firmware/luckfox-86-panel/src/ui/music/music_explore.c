@@ -1,5 +1,7 @@
 /* Khám phá nhạc: kệ đĩa kéo ngang, đĩa than trượt ra khỏi bìa đang chọn, nền theo màu bìa. Thiết kế: docs/giao-dien.md */
+#include "city.h"
 #include "lang.h"
+#include "land.h"
 #include "music_data.h"
 #include "music_parts.h"
 #include "screens.h"
@@ -67,7 +69,7 @@ static void place(void *var, int32_t v)
     if (now == picked) return;
     picked = now;
     lv_obj_set_style_bg_color(page, lv_color_hex(a->color), 0);
-    lv_obj_set_style_text_color(play_icon, lv_color_hex(a->color), 0);
+    if (theme_get() == THEME_BAY) lv_obj_set_style_text_color(play_icon, lv_color_hex(a->color), 0);
     lv_label_set_text(title, a->name);
     lv_label_set_text(sub, a->sub);
     waiting = NULL;
@@ -180,9 +182,22 @@ static void show_renew(void)
     if (state == LIBRARY_READY) lv_label_set_text(sub, tr("Chưa làm mới được, kiểm tra Wi-Fi"));
 }
 
+static void draw_land(lv_event_t *e)
+{
+    lv_layer_t *l = lv_event_get_layer(e);
+    const land_t *c = land();
+    int down = low ? 45 : 0;
+    land_rect(l, 0, 0, 720, 600, 0, c->sky[0]);
+    land_sun(l, c, 560, 250, 100);
+    land_rain(l, c);
+    land_tier(l, c, 470 + down, 0, c->tier[3]);
+    land_tier(l, c, 508 + down, 1, c->tier[5]);
+}
+
 static void layout(void)
 {
     low = !music_now()->on;
+    if (land_on()) lv_obj_invalidate(page);
     lv_obj_set_y(tabs, low ? 111 : 100);
     lv_obj_set_y(title, low ? 557 : 512);
     lv_obj_set_y(sub, low ? 621 : 576);
@@ -208,6 +223,7 @@ static void show_state(void)
         if (ready && empty[i]) { lv_obj_delete(empty[i]); empty[i] = NULL; }
         if (ready || empty[i]) continue;
         empty[i] = box(page, SIZE, SIZE, lv_color_hex(0x30294f));
+        music_pill(empty[i], false, 0x30294f, 6);
         lv_obj_set_pos(empty[i], X0 + i * STEP, low ? 210 : 176);
         lv_obj_set_style_radius(empty[i], 20, 0);
         lv_obj_remove_flag(empty[i], LV_OBJ_FLAG_CLICKABLE);
@@ -258,6 +274,9 @@ static void create(lv_obj_t *root)
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_text_color(page, MUSIC_INK, 0);
     lv_obj_add_event_cb(page, touch, LV_EVENT_ALL, NULL);
+    if (theme_get() != THEME_BAY) lv_obj_set_style_bg_opa(page, 0, 0);
+    if (land_on()) lv_obj_add_event_cb(page, draw_land, LV_EVENT_DRAW_MAIN, NULL);
+    if (city_on()) city_back(root, (city_t){ .tint = 0x2468a6, .opa = 34 });       /* màu cố định: nhuốm lại theo từng bìa thì kệ bị khựng */
     header_btn(page, 8, 8, "chevron-left", back);
     ink(text_at(page, fonts_make(34), MUSIC_INK, 92, 63, tr("Khám phá")));
     header_btn(page, 624, 8, "magnify", find);
@@ -273,7 +292,7 @@ static void create(lv_obj_t *root)
     for (int i = 0; i < SHELVES; i++) {
         const char *name = tr(library_shelf[i].name);
         int w = lv_text_get_width(name, lv_strlen(name), fonts_make(26), 0) + 48;
-        pill[i] = box(tabs, w, 56, MUSIC_INK);
+        pill[i] = box(tabs, w, 56, MUSIC_KEY);
         lv_obj_set_x(pill[i], x);
         lv_obj_set_style_radius(pill[i], 28, 0);
         lv_obj_add_event_cb(pill[i], press_tab, LV_EVENT_PRESSED, (void *)(intptr_t)i);
@@ -284,7 +303,7 @@ static void create(lv_obj_t *root)
     lv_obj_set_style_text_letter_space(title, -1, 0);
     sub = line(24, X0 + 2, 510);
     lv_obj_set_style_text_opa(sub, 204, 0);
-    play = box(page, 96, 96, MUSIC_INK);
+    play = box(page, 96, 96, MUSIC_KEY);
     lv_obj_set_x(play, 584);
     lv_obj_set_style_radius(play, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_opa(play, LV_OPA_50, LV_STATE_PRESSED);

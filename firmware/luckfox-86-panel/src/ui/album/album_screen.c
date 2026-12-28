@@ -1,5 +1,8 @@
 /* Album: ảnh phủ kín màn, vuốt ngang để đổi, chạm để ẩn hoặc hiện nút. Nút trên: bật tắt ảnh ở màn chờ; nút dưới: chọn ảnh này cho màn chờ. Ảnh do trang web tải lên (album.h) */
 #include "album.h"
+#include "city.h"
+#include "form.h"
+#include "land.h"
 #include "lang.h"
 #include "photo_frame.h"
 #include "screens.h"
@@ -51,14 +54,31 @@ static void fill(sheet_t *s, int i, int x)
     } else if (state == ALBUM_GONE) lv_obj_center(text_at(s->o, FONT_TITLE, lv_color_hex(CREAM), 0, 0, tr("Không đọc được ảnh này")));
 }
 
+/* Màu nút theo cảnh nền; ở Vịnh biển thì mỗi nút một màu tắt */
+static void paint_btn(lv_obj_t *b, bool on, uint32_t bay_on, uint32_t bay_off, const char *text)
+{
+    const land_t *c = land();
+    uint32_t bg = on ? bay_on : bay_off, ink = on ? 0x1a1530 : CREAM;
+    if (land_on()) { bg = on ? c->ripe : c->tier[5]; ink = on ? 0x1a1530 : c->ink; }
+    if (city_on()) {
+        bg = on ? 0xffd9a0 : 0x0f1626;
+        lv_obj_set_style_bg_opa(b, on ? LV_OPA_COVER : 180, 0);
+        lv_obj_set_style_outline_width(b, 2, 0);
+        lv_obj_set_style_outline_pad(b, -2, 0);
+        lv_obj_set_style_outline_color(b, lv_color_white(), 0);
+        lv_obj_set_style_outline_opa(b, on ? 0 : 85, 0);
+    }
+    lv_obj_clean(b);
+    lv_obj_set_style_bg_color(b, lv_color_hex(bg), 0);
+    lv_obj_center(text_at(b, fonts_make(26), lv_color_hex(ink), 0, 0, text));
+}
+
 /* ---- đổi ảnh ---- */
 
 static void draw_pick(void)
 {
     bool on = album_chosen(ids[at]);
-    lv_obj_clean(pick_btn);
-    lv_obj_set_style_bg_color(pick_btn, lv_color_hex(on ? 0xffc15a : 0x1a1530), 0);
-    lv_obj_center(text_at(pick_btn, fonts_make(26), lv_color_hex(on ? 0x1a1530 : CREAM), 0, 0, on ? tr("Đã chọn cho màn chờ") : tr("Chọn cho màn chờ")));
+    paint_btn(pick_btn, on, 0xffc15a, 0x1a1530, on ? tr("Đã chọn cho màn chờ") : tr("Chọn cho màn chờ"));
 }
 
 static void settle(void)                      /* cur vừa đổi: ghi số thứ tự, nạp sẵn hai ảnh bên cạnh */
@@ -131,9 +151,7 @@ static void open_web(lv_event_t *e) { (void)e; screen_open(&screen_web); }
 static void draw_saver(void)
 {
     saver_on = photo_frame_source() == PHOTOS_ALBUM;
-    lv_obj_clean(saver_btn);
-    lv_obj_set_style_bg_color(saver_btn, lv_color_hex(saver_on ? CREAM : 0x43286a), 0);
-    lv_obj_center(text_at(saver_btn, fonts_make(26), lv_color_hex(saver_on ? 0x1a1530 : CREAM), 0, 0, saver_on ? tr("Hiện ở màn chờ: Bật") : tr("Hiện ở màn chờ: Tắt")));
+    paint_btn(saver_btn, saver_on, CREAM, 0x43286a, saver_on ? tr("Hiện ở màn chờ: Bật") : tr("Hiện ở màn chờ: Tắt"));
 }
 
 static void toggle_saver(lv_event_t *e) { (void)e; photo_frame_set(saver_on ? PHOTOS_OFF : PHOTOS_ALBUM); draw_saver(); }
@@ -146,18 +164,59 @@ static void pick(lv_event_t *e)                /* tick() thấy album đổi th�
     if (on && !saver_on) photo_frame_set(true);
 }
 
+/* Thành phố: chồng khung ảnh */
+static void draw_frames(lv_event_t *e)
+{
+    lv_layer_t *l = lv_event_get_layer(e);
+    for (int i = 2; i >= 0; i--) city_pane(l, 410 + i * 16, 338 - i * 16, 220, 190, 22, 0xffffff, false);
+    lv_draw_triangle_dsc_t d;
+    lv_draw_triangle_dsc_init(&d);
+    d.bg_color = lv_color_hex(0xffa3bd);
+    static const lv_point_precise_t HILL[2][3] = { { { 436, 500 }, { 494, 422 }, { 552, 500 } }, { { 518, 500 }, { 562, 442 }, { 606, 500 } } };
+    for (int i = 0; i < 2; i++) {
+        for (int k = 0; k < 3; k++) d.p[k] = HILL[i][k];
+        lv_draw_triangle(l, &d);
+    }
+    land_disc(l, 466, 384, 17, 0xffa3bd);
+}
+
 static void build_empty(void)
 {
+    bool bay = form_bay();
     lv_color_t ink = lv_color_hex(CREAM);
     lv_obj_t *l;
+    form_back(root_obj, FORM_PLAIN, (city_t){ 0 });
+    if (city_on()) {
+        l = box(root_obj, 720, 720, lv_color_black());
+        lv_obj_set_style_bg_opa(l, 0, 0);
+        lv_obj_remove_flag(l, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(l, draw_frames, LV_EVENT_DRAW_MAIN_END, NULL);
+    }
     stage_header_btn(root_obj, 8, 8, "chevron-left", back);
     text_at(root_obj, fonts_make(34), ink, 92, 63, "Album");
-    text_at(root_obj, fonts_make(56), ink, 28, 270, tr("Chưa có ảnh"));
-    l = text_at(root_obj, FONT_TITLE, ink, 28, 330, tr("Tải ảnh lên từ điện thoại hoặc máy tính, trong trang web của panel."));
+    text_at(root_obj, fonts_make(56), ink, 28, bay ? 270 : 196, tr("Chưa có ảnh"));
+    l = text_at(root_obj, FONT_TITLE, ink, 28, bay ? 330 : 248, tr("Tải ảnh lên từ điện thoại hoặc máy tính, trong trang web của panel."));
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(l, 664);
     lv_obj_t *b = stage_button(root_obj, 24, 584, 672, 112, lv_color_hex(0xffc15a), open_web);
     lv_obj_center(text_at(b, FONT_TITLE, lv_color_hex(0x1a1530), 0, 0, tr("Mở trang web của panel")));
+    form_skin(b, PART_MAIN);
+}
+
+/* Thanh trên là một bậc ruộng úp ngược: phần đất của mép lật lại, rồi đường bờ (như quick.c) */
+static void land_bar(void)
+{
+    lv_obj_set_style_bg_color(bar, lv_color_hex(land()->tier[7]), 0);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    lv_obj_add_flag(bar, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    for (int k = 0; k < 2; k++) {
+        lv_obj_t *o = lv_image_create(bar);
+        lv_image_set_src(o, land_strip(0, k));
+        lv_obj_set_y(o, 99);
+        if (!k) lv_image_set_rotation(o, 1800);
+        lv_obj_set_style_image_recolor(o, lv_color_hex(k ? land()->bank : land()->tier[7]), 0);
+        lv_obj_set_style_image_recolor_opa(o, LV_OPA_COVER, 0);
+    }
 }
 
 /* keep: số của ảnh đang xem; không còn thì hiện ảnh ở chỗ đó */
@@ -172,6 +231,7 @@ static void build(int keep)
     version = album_version();
     count = album_list(ids, ALBUM_MAX);
     if (!count) { album_want(NULL, 0); build_empty(); return; }
+    city_free();                              /* lúc trống có ảnh nền; object mang nó vừa xóa ở trên */
     at = LV_CLAMP(0, at, count - 1);
     for (int i = 0; i < count; i++) if (ids[i] == keep) at = i;
 
@@ -184,6 +244,14 @@ static void build(int keep)
     lv_obj_set_style_radius(bar, 0, 0);
     lv_obj_set_style_bg_opa(bar, 115, 0);
     lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+    if (land_on()) land_bar();
+    if (city_on()) {
+        lv_obj_set_style_bg_color(bar, lv_color_hex(0x0f1626), 0);
+        lv_obj_set_style_bg_opa(bar, 166, 0);
+        lv_obj_t *edge = box(bar, 720, 2, lv_color_white());
+        lv_obj_set_y(edge, 98);
+        lv_obj_set_style_bg_opa(edge, 85, 0);
+    }
     stage_header_btn(bar, 8, 8, "chevron-left", back);
     saver_btn = stage_button(bar, 200, 16, 320, 68, lv_color_hex(CREAM), toggle_saver);
     draw_saver();

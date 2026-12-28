@@ -1,5 +1,7 @@
 #include "music_parts.h"
+#include "city.h"
 #include "disc.h"
+#include "land.h"
 #include "music_catalog.h"
 #include "music_data.h"
 #include "screens.h"
@@ -11,8 +13,18 @@
 #define COVER(n) extern const unsigned char cover_##n##_data[], cover_small_##n##_data[]; extern const size_t cover_##n##_size, cover_small_##n##_size;
 COVER(1) COVER(2) COVER(3) COVER(4) COVER(5) COVER(6) COVER(7)
 
-static lv_obj_t *bar, *line, *disc, *title, *artist, *play;
+static lv_obj_t *bar, *edge, *line, *disc, *title, *artist, *play;
 static uint32_t color;
+
+lv_color_t music_ink(void) { return lv_color_hex(city_on() ? 0xffffff : land_on() ? land()->ink : 0xfff3e2); }
+lv_color_t music_key(void) { return lv_color_hex(city_on() ? 0xffd9a0 : land_on() ? land()->ripe : 0xfff3e2); }
+
+void music_pill(lv_obj_t *o, bool on, uint32_t off, int tier)
+{
+    if (city_on()) city_glass(o, on ? 0xffd9a0 : 0xffffff, on);
+    else lv_obj_set_style_bg_color(o, on ? MUSIC_KEY : lv_color_hex(land_on() ? land()->tier[tier] : off), 0);
+    lv_obj_set_style_text_color(o, on ? MUSIC_DARK : MUSIC_INK, 0);
+}
 
 static void free_disc(lv_event_t *e)
 {
@@ -134,6 +146,8 @@ void draw_boat(lv_layer_t *l, int x, int sea, lv_color_t sail)
 
 void draw_sea(lv_layer_t *l, int sea)
 {
+    if (land_on()) { land_tier(l, land(), sea + 5, 0, land()->tier[7]); return; }
+    if (city_on()) { land_rect(l, 0, sea, 720, 720 - sea, 0, 0x141b2c); return; }
     lv_draw_image_dsc_t d;
     lv_draw_image_dsc_init(&d);
     d.src = wave_strip();
@@ -178,14 +192,24 @@ static lv_obj_t *label(const lv_font_t *f, int baseline)
     return l;
 }
 
+static void draw_edge(lv_event_t *e) { land_edge(lv_event_get_layer(e), 0, 720 - MINI_H, 0, land()->tier[7], land()->bank); }
+
 void minibar_create(lv_obj_t *p)
 {
-    bar = box(p, 720, MINI_H, lv_color_hex(0x30294f));
+    edge = box(p, 720, LAND_EDGE, lv_color_black());
+    lv_obj_set_y(edge, 720 - MINI_H - LAND_EDGE / 2);
+    lv_obj_set_style_bg_opa(edge, 0, 0);
+    lv_obj_remove_flag(edge, LV_OBJ_FLAG_CLICKABLE);
+    if (land_on()) lv_obj_add_event_cb(edge, draw_edge, LV_EVENT_DRAW_MAIN, NULL);
+    bar = box(p, 720, MINI_H, lv_color_hex(city_on() ? 0x0f1626 : land_on() ? land()->tier[7] : 0x30294f));
+    if (city_on()) lv_obj_set_style_bg_opa(bar, LV_OPA_60, 0);
     lv_obj_set_pos(bar, 0, 720 - MINI_H);
     lv_obj_set_style_radius(bar, 0, 0);
     lv_obj_add_event_cb(bar, open_player, LV_EVENT_CLICKED, NULL);
-    line = box(bar, 0, 4, MUSIC_INK);
+    line = box(bar, 0, 4, MUSIC_KEY);
     lv_obj_set_style_radius(line, 0, 0);
+    if (land_on()) lv_obj_set_y(line, LAND_EDGE / 2);          /* dưới mép ruộng */
+    if (land_on()) lv_obj_move_foreground(edge);
     title = label(fonts_make(28), 40);
     artist = label(fonts_make(22), 69);
     lv_obj_set_style_text_opa(artist, 179, 0);
@@ -198,6 +222,7 @@ void minibar_create(lv_obj_t *p)
 bool minibar_update(void)
 {
     show(bar, music_now()->on);
+    show(edge, music_now()->on);
     if (!music_now()->on) return false;
     if (!disc || color != (music_now()->color ^ music_now()->accent << 1)) {
         color = music_now()->color ^ music_now()->accent << 1;

@@ -1,7 +1,9 @@
 /* Màn lịch. Tờ ngày: nửa trên ban ngày ghi dương lịch, nửa dưới ban đêm ghi âm lịch với mặt trăng đúng tuần trăng.
  * Cả tháng: hôm nay là mặt trời, rằm là trăng tròn, mùng một là vòng trăng non. Vuốt ngang để đổi ngày, đổi tháng.
  * Thiết kế: docs/giao-dien.md, docs/giao-dien/lich.html */
+#include "city.h"
 #include "lang.h"
+#include "land.h"
 #include "lunar.h"
 #include "scene.h"
 #include "screens.h"
@@ -29,6 +31,11 @@
 typedef struct { uint32_t bg, sun, ink, pill; } look_t;
 static const look_t PAPER = { CREAM, 0xffdf9f, DARK, DARK }, HOLIDAY = { 0xc23a3f, 0xd1504c, CREAM, 0x8f2730 },
                     PAPER_NIGHT = { 0x2e2552, 0x3a2f64, CREAM, 0x483b78 }, HOLIDAY_NIGHT = { 0x4a1a2b, 0x5e2233, CORAL, 0x6d2a3b };
+
+/* Ruộng bậc thang: nửa trên là ruộng buổi sáng, ban đêm là ruộng buổi chiều; ngày nghỉ chữ đỏ. [đêm][nghỉ] */
+static const look_t FIELD[2][2] = { { { 0xe6f2c4, 0xf6e9a0, LAND_DARK, 0x2f7a3c }, { 0xe6f2c4, 0xf6e9a0, 0xa8262d, 0xa8262d } },
+                                    { { 0x5a2230, 0x7a2f33, CREAM, 0xb04e36 }, { 0x5a2230, 0x7a2f33, CORAL, 0xb04e36 } } };
+static const look_t STREET[2] = { { 0, 0, 0xffffff, 0x33415c }, { 0, 0, CORAL, 0x6d2a3b } };            /* Thành phố */
 
 static lv_obj_t *root_obj, *page, *mic_btn, *pill, *sub_lbl;
 static lv_timer_t *timer;
@@ -75,8 +82,35 @@ static void make_moon(int d)
     }
 }
 
+static void draw_moon(lv_layer_t *l, uint32_t dark, uint32_t light)
+{
+    disc(l, MOON_X, MOON_Y, MOON_R, dark);
+    lv_draw_image_dsc_t m;
+    lv_draw_image_dsc_init(&m);
+    m.src = &moon_dsc;
+    m.recolor = lv_color_hex(light);
+    m.recolor_opa = LV_OPA_COVER;
+    lv_area_t a = { MOON_X - MOON / 2, MOON_Y - MOON / 2, MOON_X + MOON / 2 - 1, MOON_Y + MOON / 2 - 1 };
+    lv_draw_image(l, &m, &a);
+}
+
+static void draw_field(lv_layer_t *l)
+{
+    const land_t *up = land_of(night ? SCENE_DUSK : SCENE_DAY), *down = land_of(SCENE_NIGHT);
+    disc(l, 600, 300, 250, look->sun);
+    disc(l, 600, 300, 120, night ? 0xb04e36 : 0xffe07a);
+    land_tier(l, up, 408, 0, up->tier[1]);
+    land_tier(l, up, 422, 1, up->tier[3]);
+    land_tier(l, down, HORIZON, 0, down->sky[1]);
+    for (int i = 0; i < 18; i++) disc(l, 440 + i * 97 % 270, 456 + i * 83 % 220, i % 5 ? 2 : 3, 0x9fc4b4);
+    draw_moon(l, down->sky[3], down->sun);
+    land_tier(l, down, 698, 1, down->tier[2]);
+}
+
 static void draw_day(lv_layer_t *l)
 {
+    if (land_on()) { draw_field(l); return; }
+    if (city_on()) { draw_moon(l, 0x2b3350, 0xe8ecff); return; }
     static const uint16_t STAR[][3] = { { 330, 468, 3 }, { 402, 490, 2 }, { 452, 458, 2 }, { 488, 520, 3 }, { 470, 690, 2 }, { 676, 462, 2 }, { 702, 540, 3 }, { 690, 668, 2 } };
     lv_area_t old = l->_clip_area;
     l->_clip_area.y2 = LV_MIN(old.y2, HORIZON - 1);
@@ -92,14 +126,7 @@ static void draw_day(lv_layer_t *l)
         disc(l, MOON_X, MOON_Y, 300, 0x111a3e);
         disc(l, MOON_X, MOON_Y, 196, 0x1a2755);
         for (size_t i = 0; i < sizeof(STAR) / sizeof(STAR[0]); i++) disc(l, STAR[i][0], STAR[i][1], STAR[i][2], 0xaeb9ec);
-        disc(l, MOON_X, MOON_Y, MOON_R, 0x2b3868);
-        lv_draw_image_dsc_t m;
-        lv_draw_image_dsc_init(&m);
-        m.src = &moon_dsc;
-        m.recolor = lv_color_hex(FULL);
-        m.recolor_opa = LV_OPA_COVER;
-        lv_area_t a = { MOON_X - MOON / 2, MOON_Y - MOON / 2, MOON_X + MOON / 2 - 1, MOON_Y + MOON / 2 - 1 };
-        lv_draw_image(l, &m, &a);
+        draw_moon(l, 0x2b3868, FULL);
     }
     l->_clip_area = old;
 }
@@ -108,8 +135,10 @@ static void draw(lv_event_t *e)
 {
     lv_layer_t *l = lv_event_get_layer(e);
     if (!grid) { draw_day(l); return; }
-    disc(l, 720, 0, 620, 0x111a3e);
-    disc(l, 720, 0, 400, 0x1a2755);
+    if (city_on()) return;
+    const land_t *c = land_of(SCENE_NIGHT);
+    disc(l, 720, 0, 620, land_on() ? c->sky[1] : 0x111a3e);
+    disc(l, 720, 0, 400, land_on() ? c->sky[2] : 0x1a2755);
 }
 
 /* ---- thao tác ---- */
@@ -283,9 +312,13 @@ static void build(void)
     char t[48];
     bool red = day % 7 == 6 || day_event(day, t, sizeof(t)) == DAY_OFF;
     look = night ? (red ? &HOLIDAY_NIGHT : &PAPER_NIGHT) : red ? &HOLIDAY : &PAPER;
+    if (land_on()) look = &FIELD[night][red];
+    if (city_on()) look = &STREET[red];
     stale = false;
     lv_obj_clean(root_obj);
-    page = box(root_obj, 720, 720, lv_color_hex(grid ? 0x0b112b : look->bg));
+    if (city_on()) city_back(root_obj, grid ? (city_t){ .side = true, .tint = 0x0b1020, .opa = 25 } : (city_t){ .clear = HORIZON, .from = 60, .dim = 32, .night = HORIZON });
+    page = box(root_obj, 720, 720, lv_color_hex(!grid ? look->bg : land_on() ? land_of(SCENE_NIGHT)->sky[0] : 0x0b112b));
+    if (city_on()) lv_obj_set_style_bg_opa(page, 0, 0);
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_text_color(page, lv_color_hex(grid ? CREAM : look->ink), 0);
     lv_obj_add_event_cb(page, draw, LV_EVENT_DRAW_MAIN, NULL);

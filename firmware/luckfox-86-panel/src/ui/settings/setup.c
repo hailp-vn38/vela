@@ -1,5 +1,6 @@
 #include "setup.h"
 #include "device.h"
+#include "form.h"
 #include "lang.h"
 #include "lang_switch.h"
 #include "screens.h"
@@ -31,6 +32,7 @@ static void wide_button(lv_obj_t *root, const char *text, lv_event_cb_t cb)
     lv_obj_t *b = stage_button(root, 24, 592, 672, 104, lv_color_hex(0xffc15a), cb);
     lv_obj_set_style_radius(b, 36, 0);
     lv_obj_center(lbl(b, fonts_make(36), lv_color_hex(0x1a1530), 0, 0, text));
+    form_skin(b, PART_MAIN);
 }
 
 /* ---- Xin chào ---- */
@@ -40,7 +42,8 @@ static void start(lv_event_t *e) { (void)e; screen_open(&screen_wifi); }
 static void create_hello(lv_obj_t *root)
 {
     running = true;
-    stage_backdrop(root, setup_hello_data, setup_hello_size);
+    if (form_bay()) stage_backdrop(root, setup_hello_data, setup_hello_size);
+    form_back(root, FORM_HELLO, (city_t){ .clear = 720, .dim = 30 });
     stage_title(root, 144, 36, 210, tr("Xin chào"));
     stage_text(root, 42, 291, tr("Mình cần Wi-Fi và địa chỉ server\nđể bắt đầu."));
     lang_switch(root, 544, 24);
@@ -77,7 +80,8 @@ static void code_tick(lv_timer_t *t)
 
 static void create_code(lv_obj_t *root)
 {
-    stage_backdrop(root, setup_code_data, setup_code_size);
+    if (form_bay()) stage_backdrop(root, setup_code_data, setup_code_size);
+    form_back(root, FORM_CODE, (city_t){ .clear = 720, .dim = 46 });
     for (int i = 0; i < 2; i++) {
         code_lbl[i] = text_at(root, fonts_make(318), STAGE_INK, 30, 254 + 240 * i, "");
         lv_obj_set_style_text_letter_space(code_lbl[i], -10, 0);
@@ -112,7 +116,8 @@ static void done_tick(lv_timer_t *t)
 static void create_done(lv_obj_t *root)
 {
     running = false;
-    stage_backdrop(root, scene_day_data, scene_day_size);
+    if (form_bay()) stage_backdrop(root, scene_day_data, scene_day_size);
+    form_back(root, FORM_DONE, (city_t){ .clear = 720, .dim = 22 });
     stage_title(root, 144, 36, 210, tr("Xong rồi"));
     stage_text(root, 42, 291, voice_wake_enabled() ? tr("Gọi thử nhé:\n\"Alexa, mấy giờ rồi?\"") : tr("Muốn gọi mình, bạn bấm\nmicro ở góc trên nhé."));
     wide_button(root, tr("Về màn chính"), go_home);

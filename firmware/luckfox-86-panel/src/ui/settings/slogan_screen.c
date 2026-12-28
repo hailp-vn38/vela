@@ -1,5 +1,5 @@
 /* Nhập slogan của màn chờ. Bàn phím của panel không gõ được dấu tiếng Việt, trang web thì được */
-#include "keyboard.h"
+#include "form.h"
 #include "lang.h"
 #include "screens.h"
 #include "slogan.h"
@@ -28,6 +28,7 @@ static void create(lv_obj_t *root)
     lv_obj_t *page = box(root, 720, 720, DARK);
     lv_obj_set_style_text_color(page, STAGE_INK, 0);
     lv_obj_set_style_radius(page, 0, 0);
+    form_back(page, FORM_SLOGAN, (city_t){ 0 });
     header_btn(page, 8, 8, "chevron-left", leave);
     header_btn(page, 628, 8, "delete-outline", clear);
     stage_title(page, 30, 92, 44, "Slogan");
@@ -35,12 +36,15 @@ static void create(lv_obj_t *root)
     ta = stage_input(page, 104, 552, 112, 36, false);
     lv_textarea_set_max_length(ta, SLOGAN_CHARS);
     lv_textarea_set_text(ta, slogan_get());
-    lv_obj_t *b = stage_button(page, 588, 104, 108, 112, lv_color_hex(0xffc15a), save);
-    lv_obj_center(lbl(b, icon_font(50), DARK, 0, 0, icon_utf8("check-circle")));
-    b = stage_button(page, 24, 230, 672, 70, TILE, space);           /* bàn phím chung không có phím cách */
+    lv_obj_t *go = stage_button(page, 588, 104, 108, 112, lv_color_hex(0xffc15a), save);
+    lv_obj_center(lbl(go, icon_font(50), DARK, 0, 0, icon_utf8("check-circle")));
+    lv_obj_t *b = stage_button(page, 24, 230, 672, 70, TILE, space);           /* bàn phím chung không có phím cách */
     lv_obj_set_style_radius(b, 20, 0);
     lv_obj_center(lbl(b, FONT_BODY, STAGE_INK, 0, 0, tr("dấu cách")));
-    keyboard_create(page, ta, lv_color_hex(0x443a78), lv_color_hex(0x372f68), TILE);
+    form_skin(ta, PART_INPUT);
+    form_skin(go, PART_MAIN);
+    form_skin(b, PART_SPACE);
+    form_keyboard(page, ta, 0x443a78, 0x372f68, 0x30294f);
 }
 
 const screen_t screen_slogan = { .create = create, .ring = { 0x2b70ab, 0x8fd3ff } };

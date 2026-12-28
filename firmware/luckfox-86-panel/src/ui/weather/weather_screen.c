@@ -1,7 +1,9 @@
 /* Màn thời tiết: đồi là đường nhiệt độ 24 giờ tới, mưa rơi đúng giờ có mưa, mặt nước là bảy ngày.
  * Kéo ngang trên đồi để xem từng giờ. Thiết kế: docs/giao-dien.md, docs/giao-dien/thoi-tiet.html */
+#include "city.h"
 #include "forecast.h"
 #include "lang.h"
+#include "land.h"
 #include "screens.h"
 #include "stage.h"
 #include "widgets.h"
@@ -63,13 +65,15 @@ static void add_hill(void)                    /* theo top[] */
     lv_image_set_src(hill, &dsc);
     lv_obj_set_y(hill, HILL_Y);
     lv_obj_set_style_image_recolor_opa(hill, LV_OPA_COVER, 0);
+    if (theme_get() != THEME_BAY) lv_obj_add_flag(hill, LV_OBJ_FLAG_HIDDEN);       /* hai cảnh kia tự vẽ đồi, dùng chung mask */
 }
 
 static void set_top(void)
 {
     int low = 1000, high = -1000;
     for (int i = 0; i < 24; i++) { low = LV_MIN(low, w->hour[now + i].temp); high = LV_MAX(high, w->hour[now + i].temp); }
-    for (int i = 0; i < 24; i++) top[i] = 408 - (float)(w->hour[now + i].temp - low) * 66 / (float)LV_MAX(high - low, 6);
+    float base = land_on() ? 396 : 408, tall = land_on() ? 54 : 66;                     /* ruộng còn hai bờ nữa ở dưới */
+    for (int i = 0; i < 24; i++) top[i] = base - (float)(w->hour[now + i].temp - low) * tall / (float)LV_MAX(high - low, 6);
 }
 
 /* ---- vẽ cảnh ---- */
@@ -104,11 +108,59 @@ static void rain(lv_layer_t *l)
     }
 }
 
+static void slope(lv_layer_t *l, int y, uint32_t color, int opa)       /* dãy đồi rồi đất liền khối tới đáy màn; opa % */
+{
+    lv_draw_image_dsc_t d;
+    lv_draw_image_dsc_init(&d);
+    d.src = &dsc;
+    d.recolor = lv_color_hex(color);
+    d.recolor_opa = LV_OPA_COVER;
+    d.opa = (lv_opa_t)(opa * 255 / 100);
+    lv_area_t a = { 0, y, 719, y + HILL_H - 1 };
+    lv_draw_image(l, &d, &a);
+    city_shade(l, 0, y + HILL_H, 720, 720 - y - HILL_H, color, opa);
+}
+
+/* Đồi là ba bờ ruộng, mặt trời ở (x, y) */
+static void draw_land(lv_layer_t *l, const land_t *c, int x, int y)
+{
+    static const int R[4] = { 430, 300, 185, 46 }, TIER[3] = { 1, 2, 4 };
+    for (int i = 0; i < 4; i++) land_disc(l, x, y, R[i], i < 3 ? c->sky[i + 1] : c->sun);
+    if (w) rain(l);
+    land_house(l, 520, (int)hill_at(545) - 44, 45);
+    for (int i = 0; i < 3; i++) {
+        slope(l, HILL_Y + i * 13, c->bank, 100);
+        slope(l, HILL_Y + i * 13 + 4, c->tier[TIER[i]], 100);
+    }
+    land_tier(l, c, SEA_Y, 1, c->tier[7]);
+}
+
+static void draw_city(lv_layer_t *l, int x, int y)
+{
+    if (w) rain(l);
+    slope(l, HILL_Y, 0x121826, 55);
+    lv_draw_line_dsc_t d;
+    lv_draw_line_dsc_init(&d);
+    d.color = lv_color_white();
+    d.width = 4;
+    d.round_start = d.round_end = 1;
+    for (int i = 0; i < 720; i += 12) {
+        d.p1 = (lv_point_precise_t){ i, hill_at((float)i) };
+        d.p2 = (lv_point_precise_t){ i + 12, hill_at((float)i + 12) };
+        lv_draw_line(l, &d);
+    }
+    land_disc(l, x, y, 15, 0xffffff);
+    land_disc(l, x, y, 11, 0xffc15a);
+    if (w) city_pane(l, 16, SEA_Y + 6, 688, 200, 28, 0xffffff, false);
+}
+
 static void draw(lv_event_t *e)
 {
     static const int R[4] = { 430, 300, 185, 46 };
     lv_layer_t *l = lv_event_get_layer(e);
     int x = hour_x(pick), y = (int)top[pick] - 6;
+    if (land_on()) { draw_land(l, land_of(look), x, y); return; }
+    if (city_on()) { draw_city(l, x, y + 6); return; }
     for (int i = 0; i < 3; i++) rect(l, x - R[i], y - R[i], 2 * R[i], 2 * R[i], LV_RADIUS_CIRCLE, LOOK[look].sky[i + 1]);
     if (LOOK[look].stars) for (int i = 0; i < 16; i++) rect(l, (i * 197 + 40) % 700, (i * 83 + 14) % 250, i % 4 ? 4 : 6, i % 4 ? 4 : 6, LV_RADIUS_CIRCLE, 0xaeb9ec);
     rect(l, x - R[3], y - R[3], 2 * R[3], 2 * R[3], LV_RADIUS_CIRCLE, LOOK[look].sun);
@@ -132,7 +184,8 @@ static void show_hour(void)
     else weather_summary(w, now, forecast_night(w, now), text, sizeof(text));
     lv_label_set_text(say_lbl, text);
     look = look_of(i);
-    lv_obj_set_style_bg_color(page, lv_color_hex(LOOK[look].sky[0]), 0);
+    lv_obj_set_style_bg_color(page, lv_color_hex(land_on() ? land_of(look)->sky[0] : LOOK[look].sky[0]), 0);
+    if (land_on()) lv_obj_set_style_text_color(page, lv_color_hex(land_of(look)->ink), 0);
     lv_obj_set_style_image_recolor(hill, lv_color_hex(LOOK[look].hill), 0);
     lv_obj_invalidate(page);
 }
@@ -185,7 +238,7 @@ static lv_obj_t *stat(int baseline, const char *name, const char *unit)
 
 static void build_header(const char *place)
 {
-    lv_obj_set_style_text_color(page, STAGE_INK, 0);
+    lv_obj_set_style_text_color(page, city_on() ? lv_color_white() : land_on() ? lv_color_hex(land()->ink) : STAGE_INK, 0);
     header_btn(page, 8, 8, "chevron-left", back);
     lv_obj_t *hit = box(page, 440, 84, lv_color_black());
     lv_obj_set_style_bg_opa(hit, 0, 0);
@@ -254,6 +307,8 @@ static void draw_empty(lv_event_t *e)
 {
     static const int R[4] = { 430, 300, 185, 46 };
     lv_layer_t *l = lv_event_get_layer(e);
+    if (land_on()) { draw_land(l, land(), 560, 396); return; }
+    if (city_on()) { draw_city(l, 560, (int)hill_at(560)); return; }
     for (int i = 0; i < 4; i++) rect(l, 560 - R[i], 396 - R[i], 2 * R[i], 2 * R[i], LV_RADIUS_CIRCLE, i < 3 ? LOOK[SCENE_DAY].sky[i + 1] : LOOK[SCENE_DAY].sun);
     rect(l, 0, HILL_Y + HILL_H, 720, SEA_Y - HILL_Y - HILL_H, 0, LOOK[SCENE_DAY].hill);
     rect(l, 0, SEA_Y, 720, 720 - SEA_Y, 0, LOOK[SCENE_DAY].sea);
@@ -264,7 +319,7 @@ static void build_empty(const char *place)
     int age;
     static wx_t unused;
     bool failed = weather_get(&unused, &age) != WX_LOADING;
-    lv_obj_set_style_bg_color(page, lv_color_hex(LOOK[SCENE_DAY].sky[0]), 0);
+    lv_obj_set_style_bg_color(page, lv_color_hex(land_on() ? land()->sky[0] : LOOK[SCENE_DAY].sky[0]), 0);
     lv_obj_add_event_cb(page, draw_empty, LV_EVENT_DRAW_MAIN_END, NULL);
     for (int i = 0; i < 24; i++) top[i] = 382 - 20 * sinf((float)i / 3.6f);
     add_hill();
@@ -284,8 +339,10 @@ static void build(void)
     w = forecast_get(&now);
     pick = 0;
     lv_obj_clean(root_obj);
+    if (city_on()) city_back(root_obj, (city_t){ .clear = 720, .dim = 30 });
     page = box(root_obj, 720, 720, lv_color_black());
     lv_obj_set_style_radius(page, 0, 0);
+    if (city_on()) lv_obj_set_style_bg_opa(page, 0, 0);
     if (w) build_weather(place);
     else build_empty(place);
 }

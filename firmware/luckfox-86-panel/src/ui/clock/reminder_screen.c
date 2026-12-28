@@ -1,6 +1,8 @@
 /* Màn lời nhắc: mỗi việc một dải màu tràn viền, màu theo buổi, việc gần nhất cao nhất; chuông mọc dần trong giờ cuối.
  * Chạm một dải để mở các nút, kéo dọc khi có nhiều. Thiết kế: docs/giao-dien.md, docs/giao-dien/loi-nhac.html */
+#include "city.h"
 #include "lang.h"
+#include "land.h"
 #include "reminder.h"
 #include "scene.h"
 #include "screens.h"
@@ -17,6 +19,8 @@
 #define MOVE_MS 220
 #define CREAM 0xfff3e2
 #define DARK 0x1a1530
+#define PAD (city_on() ? 14 : 0)              /* ở Thành phố mỗi dải là một ô kính, chữ lùi vào trong */
+#define GAP (city_on() ? 14 : 0)
 
 typedef struct { uint32_t bg, deep, ink, sub, bell; } look_t;       /* deep: vòng âm trong cùng; sub: chữ nhỏ */
 typedef struct {
@@ -48,6 +52,35 @@ static uint32_t mix(uint32_t a, uint32_t b, int pct)
     return out;
 }
 
+/* Màu của hai cảnh kia, theo buổi như Vịnh biển. Trả về false ở Vịnh biển */
+static bool set_look(int i, int hour, uint32_t *last)
+{
+    if (theme_get() == THEME_BAY) return false;
+    int part = hour < 5 || hour >= 22 ? 0 : hour < 10 ? 1 : hour < 15 ? 2 : hour < 19 ? 3 : 4;
+    look_t *l = &band[i].look;
+    if (city_on()) {
+        static const uint32_t GLOW[] = { 0xa78bff, 0xffe9a8, 0x8fd3ff, 0xffc15a, 0xff6b8b };
+        *l = (look_t){ GLOW[part], GLOW[part], 0xffffff, 0xd5dae4, 0xffffff };
+        if (reminder[i].gone) l->bg = 0x8a8f9c;
+        return true;
+    }
+    const land_t *c = land();
+    bool dem = !c->light;                     /* cảnh đêm: mọi bậc đều tối */
+    const look_t PART[] = {
+        { 0x204935, 0x112b21, 0xdcefe6, 0, 0 }, dem ? (look_t){ 0x2a4a35, 0x3c6243, c->ink, 0, 0 } : (look_t){ 0xe3efb0, c->ripe, LAND_DARK, 0, 0 },
+        { c->water, scene_mix(c->water, c->sky[1], 30), land_wet(c), 0, 0 }, { c->tier[1], c->tier[dem ? 5 : 3], land_ink(c, 1), 0, 0 },
+        dem ? (look_t){ 0x5a4a22, 0x3b3016, c->ink, 0, 0 } : (look_t){ 0x9a4035, 0x743629, CREAM, 0, 0 },
+    };
+    *l = PART[part];
+    bool same = l->bg == *last;
+    *last = same ? 0 : l->bg;
+    if (same) l->bg = scene_mix(l->bg, l->deep, 28);
+    if (reminder[i].gone) *l = (look_t){ 0x4a524c, 0, CREAM, 0, 0 };
+    l->sub = scene_mix(l->ink, l->bg, 22);
+    l->bell = l->ink;
+    return true;
+}
+
 static void set_looks(void)
 {
     static const struct { int until; uint32_t bg, deep, ink; } PART[] = {
@@ -59,6 +92,7 @@ static void set_looks(void)
         struct tm tm;
         int p = 0;
         localtime_r(&reminder[i].at, &tm);
+        if (set_look(i, tm.tm_hour, &last)) continue;
         while (tm.tm_hour >= PART[p].until) p++;
         uint32_t bg = PART[p].bg, deep = PART[p].deep, text = PART[p].ink;
         bool same = bg == last;               /* hai dải liền nhau cùng buổi: dải sau đậm hơn một nấc */
@@ -158,7 +192,7 @@ static void layout(void)
         reminder_day(reminder[i].at, now, b->day, sizeof(b->day));
         if (reminder[i].days && i != big_band()) reminder_repeat(reminder[i].days, b->day, sizeof(b->day));      /* dải nhỏ chỉ đủ chỗ cho một thứ */
         strcpy(b->text, reminder[i].text);
-        shorten(b->text, fits_row, reminder[i].gone ? 310 : 502 - (b->day[0] ? width(b->day, 26) + 20 : 0));
+        shorten(b->text, fits_row, reminder[i].gone ? 310 - 2 * PAD : 502 - 2 * PAD - (b->day[0] ? width(b->day, 26) + 20 : 0));
         b->to = target(i);
     }
     if (reminder_count) set_big(now);
@@ -195,7 +229,8 @@ static void word(lv_layer_t *l, const char *t, int x, int baseline, int px, uint
 
 static void button(lv_layer_t *l, int x, int y, int w, int h, uint32_t bg, uint32_t color, const char *t)
 {
-    rect(l, x, y, w, h, 28, bg);
+    if (city_on()) city_pane(l, x, y, w, h, 28, bg, color == DARK);
+    else rect(l, x, y, w, h, 28, bg);
     word(l, t, x + (w - width(t, 30)) / 2, y + h / 2 + 11, 30, color);
 }
 
@@ -215,24 +250,46 @@ static void draw_bell(lv_layer_t *l, int x, int y, int size, int angle, uint32_t
     lv_draw_image(l, &d, &a);
 }
 
+static void ring(lv_layer_t *l, int x, int y, int r, uint32_t color, int opa)
+{
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_opa = 0;
+    d.border_color = lv_color_hex(color);
+    d.border_opa = (lv_opa_t)(opa * 255 / 100);
+    d.border_width = 3;
+    d.radius = LV_RADIUS_CIRCLE;
+    lv_area_t a = { x - r, y - r, x + r - 1, y + r - 1 };
+    lv_draw_rect(l, &d, &a);
+}
+
+/* Ô kính của dải i; chỗ nằm sau phần đầu màn và hàng nút thì để trống */
+static void draw_card(lv_layer_t *l, int i, int y)
+{
+    int top = i ? y : y + HEAD, end = y + band[i].h - (i == open_i ? ACTS : GAP);
+    city_pane(l, 24, top, 672, end - top, 28, band[i].look.bg, false);
+}
+
 static void draw_big(lv_layer_t *l, int i, int y)
 {
     const band_t *b = &band[i];
     const look_t *c = &b->look;
-    int ground = y + b->h - (i == open_i ? ACTS : 0), size = i ? 190 : BELL, x = i ? 600 : 560;
+    int ground = y + b->h - (i == open_i ? ACTS : GAP), size = i ? 190 : BELL, x = i ? 600 : 560;
     int bell_y = ground + size * (18 - big.up * 60 / 100) / 100, from = i ? 1 : 0;
     static const int R[3] = { 330, 235, 150 };
     lv_area_t old = l->_clip_area;
-    l->_clip_area.y2 = LV_MIN(old.y2, ground - 1);
+    l->_clip_area.y2 = LV_MIN(old.y2, ground - 1 - PAD / 7);
+    if (city_on()) { l->_clip_area.x1 = LV_MAX(old.x1, 26); l->_clip_area.x2 = LV_MIN(old.x2, 693); l->_clip_area.y1 = LV_MAX(old.y1, y + (i ? 2 : HEAD + 2)); }
     if (l->_clip_area.y1 <= l->_clip_area.y2) {
         for (int k = from; k < 3; k++)
-            disc(l, x, bell_y, R[k] + (reminder_count == 1 ? 70 : 0), mix(c->bg, c->deep, 85 * (k - from + 1) / (3 - from)));
+            if (city_on()) ring(l, x, bell_y, R[k] * 60 / 100, c->bg, 30 + k * 25);
+            else disc(l, x, bell_y, R[k] + (reminder_count == 1 ? 70 : 0), mix(c->bg, c->deep, 85 * (k - from + 1) / (3 - from)));
         draw_bell(l, x, bell_y, size, -14 * big.up / 100, c->bell);
         char at[32];
         int top = y + (i ? 14 : HEAD);
         snprintf(at, sizeof(at), b->day[0] ? "%s, %s" : "%s%s", b->day, b->clock);
-        word(l, at, 36, top + 44, 42, c->ink);
-        word(l, big.left, 36 + width(at, 42) + 18, top + 44, 28, c->sub);
+        word(l, at, 36 + PAD, top + 44, 42, c->ink);
+        word(l, big.left, 36 + PAD + width(at, 42) + 18, top + 44, 28, c->sub);
         lv_font_t *f = fonts_make(big.px);
         lv_draw_label_dsc_t d;
         lv_draw_label_dsc_init(&d);
@@ -242,13 +299,14 @@ static void draw_big(lv_layer_t *l, int i, int y)
         d.letter_space = -big.px * 3 / 100;
         d.line_space = big.px * 102 / 100 - f->line_height;
         int line = top + 64 + big.px * 90 / 100 - (f->line_height - f->base_line);
-        lv_area_t a = { big.px > 80 ? 32 : 35, line, (big.px > 80 ? 32 : 35) + big.w - 1, line + 719 };
+        int left = (big.px > 80 ? 32 : 35) + PAD;
+        lv_area_t a = { left, line, left + big.w - 1, line + 719 };
         lv_draw_label(l, &d, &a);
     }
     l->_clip_area = old;
     if (i != open_i) return;
-    rect(l, 0, ground, 720, ACTS, 0, mix(c->bg, c->deep, 55));
-    uint32_t face = night ? 0x000000 : c->ink == DARK ? c->bg : DARK;
+    if (!city_on()) rect(l, 0, ground, 720, ACTS, 0, mix(c->bg, c->deep, 55));
+    uint32_t face = city_on() ? DARK : land_on() ? c->bg : night ? 0x000000 : c->ink == DARK ? c->bg : DARK;
     if (reminder[i].days) {
         button(l, 24, ground + 12, 214, 88, c->ink, face, tr("Lùi 15 phút"));
         button(l, 253, ground + 12, 214, 88, c->bg, c->ink, tr("Bỏ lần này"));
@@ -263,27 +321,36 @@ static void draw_row(lv_layer_t *l, int i, int y)
 {
     const band_t *b = &band[i];
     int mid = i ? y + b->h / 2 : y + HEAD + (b->h - HEAD) / 2 - (reminder[i].gone ? 0 : 8);
+    mid -= GAP / 2;
     if (reminder[i].gone) {
-        word(l, tr("Đã bỏ"), 34, mid + 10, 28, b->look.sub);
-        word(l, b->text, 150, mid + 12, 34, b->look.ink);
-        button(l, 486, mid - 36, 210, 72, CREAM, DARK, tr("Hoàn tác"));
+        word(l, tr("Đã bỏ"), 34 + PAD, mid + 10, 28, b->look.sub);
+        word(l, b->text, 150 + PAD, mid + 12, 34, b->look.ink);
+        button(l, 486 - PAD, mid - 36, 210, 72, CREAM, DARK, tr("Hoàn tác"));
         return;
     }
-    word(l, b->clock, 34, mid + 15, 42, b->look.ink);
-    word(l, b->text, 184, mid + 13, 34, b->look.ink);
-    word(l, b->day, 686 - width(b->day, 26), mid + 12, 26, b->look.sub);
+    word(l, b->clock, 34 + PAD, mid + 15, 42, b->look.ink);
+    word(l, b->text, 184 + PAD, mid + 13, 34, b->look.ink);
+    word(l, b->day, 686 - PAD - width(b->day, 26), mid + 12, 26, b->look.sub);
 }
+
+static uint32_t empty_ink(void) { return city_on() ? 0xffffff : land_on() ? land_ink(land(), 1) : night ? 0xffc15a : DARK; }
 
 static void draw_empty(lv_layer_t *l)
 {
     static const uint32_t DAY[3] = { 0xfab24e, 0xf5a043, 0xee8c3c }, NIGHT[3] = { 0x0d0805, 0x180f08, 0x26170b };
-    uint32_t text = night ? 0xffc15a : DARK;
-    rect(l, 0, 0, 720, 720, 0, night ? 0x000000 : 0xffc15a);
-    for (int k = 0; k < 3; k++) disc(l, 540, 700, (int[]){ 430, 310, 200 }[k], (night ? NIGHT : DAY)[k]);
-    draw_bell(l, 540, 700, BELL, 0, night ? 0xa8682c : DARK);
+    const land_t *c = land();
+    uint32_t text = empty_ink(), sub = theme_get() != THEME_BAY ? text : night ? 0xa8682c : 0x4a3530;
+    if (theme_get() == THEME_BAY) rect(l, 0, 0, 720, 720, 0, night ? 0x000000 : 0xffc15a);
+    if (land_on()) rect(l, 0, 0, 720, 720, 0, c->tier[1]);
+    for (int k = 0; k < 3; k++) {
+        int r = (int[]){ 430, 310, 200 }[k];
+        if (city_on()) ring(l, 540, 700, r, 0xffc15a, 30 + k * 25);
+        else disc(l, 540, 700, r, land_on() ? c->tier[k + 2] : (night ? NIGHT : DAY)[k]);
+    }
+    draw_bell(l, 540, 700, BELL, 0, city_on() ? 0xffc15a : land_on() ? text : night ? 0xa8682c : DARK);
     word(l, tr("Chưa có"), 34, 196, 96, text);
     word(l, tr("gì phải nhớ"), 34, 292, 96, text);
-    word(l, voice_wake_enabled() ? tr("Nói “Alexa” rồi bảo") : tr("Chạm micro rồi nói"), 38, 360, 30, night ? 0xa8682c : 0x4a3530);
+    word(l, voice_wake_enabled() ? tr("Nói “Alexa” rồi bảo") : tr("Chạm micro rồi nói"), 38, 360, 30, sub);
     word(l, tr("“7 giờ sáng mai"), 38, 408, 36, text);
     word(l, tr("nhắc mình mang ô”"), 38, 452, 36, text);
 }
@@ -308,15 +375,27 @@ static void draw(lv_event_t *e)
         l->_clip_area.y1 = LV_MAX(old.y1, y);
         l->_clip_area.y2 = LV_MIN(old.y2, y + h - 1);
         if (l->_clip_area.y1 <= l->_clip_area.y2) {
-            rect(l, 0, y, 720, h, 0, band[i].look.bg);
+            if (city_on()) draw_card(l, i, y);
+            else rect(l, 0, y, 720, h, 0, band[i].look.bg);
             if (i == big_band() && !reminder[i].gone) draw_big(l, i, y);
             else draw_row(l, i, y);
         }
         y += h;
     }
     l->_clip_area = old;
-    if (reminder_count && y < 720) rect(l, 0, y, 720, 720 - y, 0, night ? 0x000000 : DARK);
-    if (scroll > 0) rect(l, 0, 0, 720, HEAD, 0, band[head_band()].look.bg);
+    if (land_on() && reminder_count) {
+        if (y < 720) rect(l, 0, y, 720, 720 - y, 0, land()->tier[7]);
+        y = -scroll;
+        for (int i = 1; i < reminder_count; i++) {
+            y += band[i - 1].h;
+            if (y > -LAND_EDGE && y < 720 + LAND_EDGE) land_edge(l, 0, y, i, band[i].look.bg, land()->bank);
+        }
+    } else if (reminder_count && y < 720 && !city_on()) rect(l, 0, y, 720, 720 - y, 0, night ? 0x000000 : DARK);
+    if (scroll > 0 && city_on()) {            /* che các ô vừa cuộn lên */
+        l->_clip_area.y2 = LV_MIN(old.y2, HEAD - 5);
+        if (l->_clip_area.y1 <= l->_clip_area.y2) city_draw(l);
+        l->_clip_area = old;
+    } else if (scroll > 0) rect(l, 0, 0, 720, HEAD, 0, band[head_band()].look.bg);
     word(l, tr("Lời nhắc"), 92, 61, 30, head_ink);
     if (live > 1) {
         char n[16];
@@ -328,7 +407,7 @@ static void draw(lv_event_t *e)
 /* Vẽ lại; hai nút ở đầu màn lấy màu chữ của dải nằm sau chúng */
 static void redraw(void)
 {
-    uint32_t c = reminder_count ? band[head_band()].look.ink : night ? 0xffc15a : DARK;
+    uint32_t c = reminder_count ? band[head_band()].look.ink : empty_ink();
     if (c != head_ink) { head_ink = c; lv_obj_set_style_text_color(page, lv_color_hex(c), 0); }
     lv_obj_invalidate(page);
 }
@@ -457,6 +536,7 @@ static void create(lv_obj_t *root)
     open_i = -1;
     scroll = 0;
     head_ink = 0;
+    if (city_on()) city_back(root, (city_t){ .side = true });
     page = box(root, 720, 720, lv_color_black());
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_bg_opa(page, 0, 0);

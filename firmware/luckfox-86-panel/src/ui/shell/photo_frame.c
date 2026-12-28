@@ -1,6 +1,9 @@
 #include "photo_frame.h"
 #include "album.h"
+#include "city.h"
+#include "land.h"
 #include "scenery.h"
+#include "slogan.h"
 #include "storage.h"
 #include "widgets.h"
 
@@ -8,7 +11,7 @@
 
 typedef struct { lv_obj_t *o; uint32_t *px; lv_image_dsc_t dsc; } sheet_t;
 
-static lv_obj_t *frame, *stage, *clock_at, *bell, *bell_at;
+static lv_obj_t *frame, *stage, *shade, *bank, *pane, *clock_at, *bell, *bell_at;
 static sheet_t sheets[2];
 static int cur, id, skipped;                  /* id: ảnh hiện gần nhất, giữ qua các lần nghỉ; skipped: ảnh đọc hỏng vừa bỏ qua */
 static uint32_t since;
@@ -77,10 +80,48 @@ static void advance(void)
     lv_anim_set_completed_cb(a, slid);
 }
 
+/* Ruộng bậc thang: giờ nằm trên một bậc ruộng, cò đứng trên bờ; có slogan thì nhường chỗ cho chữ */
+static void draw_bank(lv_event_t *e)
+{
+    lv_layer_t *l = lv_event_get_layer(e);
+    const land_t *c = land_of(scene_now());
+    if (!slogan_get()[0]) land_stork(l, 530, 566, 91);
+    land_tier(l, c, 556, 0, c->tier[4]);
+    land_tier(l, c, 572, 1, c->tier[7]);
+}
+
+/* Phần dưới của khung theo cảnh nền: Vịnh biển là nền tối dần, Ruộng bậc thang là bậc ruộng, Thành phố là ô kính.
+ * Hai cảnh sau chỉ cần nền tối dần khi có slogan, vì chữ đó nằm trên ảnh */
+static void dress(void)
+{
+    static int dressed = -1;
+    bool said = slogan_get()[0], terrace = land_on(), city = city_on();
+    int now = theme_get() * 100 + (int)scene_now() * 10 + said;
+    if (now == dressed) return;
+    dressed = now;
+    const land_t *c = land_of(scene_now());
+    show(shade, said || (!terrace && !city));
+    lv_obj_set_y(shade, terrace ? 360 : city ? 340 : 400);
+    lv_obj_set_height(shade, terrace ? 220 : city ? 380 : 320);
+    lv_obj_set_style_bg_grad_opa(shade, terrace ? 184 : city ? 242 : 230, 0);
+    show(bank, terrace);
+    show(pane, city);
+    lv_obj_invalidate(bank);
+    int in = city ? 12 : 0;
+    lv_obj_set_x(clock_at, 32 + in);
+    lv_obj_set_style_text_color(clock_at, terrace ? lv_color_hex(c->ink) : lv_color_white(), 0);
+    lv_color_t warm = lv_color_hex(terrace ? c->ripe : city ? 0xffd48a : 0xffc15a);
+    lv_obj_set_style_text_color(bell, warm, 0);
+    lv_obj_set_style_text_color(bell_at, warm, 0);
+    lv_obj_set_x(bell, -32 - in);
+    lv_obj_set_x(bell_at, -32 - in);
+}
+
 bool photo_frame_run(const char *now, const char *next_reminder)
 {
     if (!any() || (!running && !start())) { photo_frame_stop(); return false; }
     running = true;
+    dress();
     show(frame, true);
     set_text(clock_at, now);
     set_text(bell_at, next_reminder);
@@ -135,11 +176,22 @@ void photo_frame_create(lv_obj_t *cover)
 {
     frame = layer(cover, 0, 720);
     stage = layer(frame, 0, 720);
-    lv_obj_t *shade = layer(frame, 400, 320);            /* để giờ đọc được trên ảnh sáng */
+    shade = layer(frame, 400, 320);            /* để giờ đọc được trên ảnh sáng */
     lv_obj_set_style_bg_grad_color(shade, lv_color_black(), 0);
     lv_obj_set_style_bg_grad_dir(shade, LV_GRAD_DIR_VER, 0);
     lv_obj_set_style_bg_main_opa(shade, 0, 0);
     lv_obj_set_style_bg_grad_opa(shade, 230, 0);
+    bank = layer(frame, 0, 720);
+    lv_obj_set_style_bg_opa(bank, 0, 0);
+    lv_obj_add_event_cb(bank, draw_bank, LV_EVENT_DRAW_MAIN_END, NULL);
+    pane = box(frame, 688, 152, lv_color_hex(0x0f1626));
+    lv_obj_set_pos(pane, 16, 552);
+    lv_obj_set_style_radius(pane, 28, 0);
+    lv_obj_set_style_bg_opa(pane, 184, 0);
+    lv_obj_set_style_border_width(pane, 2, 0);
+    lv_obj_set_style_border_color(pane, lv_color_white(), 0);
+    lv_obj_set_style_border_opa(pane, 77, 0);
+    lv_obj_remove_flag(pane, LV_OBJ_FLAG_CLICKABLE);
     clock_at = text_at(frame, fonts_make(150), lv_color_white(), 32, 684, "");
     lv_obj_set_style_text_letter_space(clock_at, -6, 0);
     lv_color_t amber = lv_color_hex(0xffc15a);

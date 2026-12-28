@@ -1,5 +1,6 @@
 /* Chọn nơi xem thời tiết: tám thành phố có sẵn, hoặc gõ tên rồi chọn trong các nơi tìm được */
-#include "keyboard.h"
+#include "form.h"
+#include "land.h"
 #include "lang.h"
 #include "screens.h"
 #include "stage.h"
@@ -70,6 +71,7 @@ static lv_obj_t *tile(int i, const char *icon, const char *name, bool on, lv_eve
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_set_size(t, 180, fonts_make(28)->line_height);
     squeeze(t, 180);
+    form_tile(o, i, on);
     return o;
 }
 
@@ -83,7 +85,7 @@ static void build_tiles(void)
         tile(i, "map-marker", CITY[i].name, on, choose, &CITY[i]);
     }
     tile(CITIES, "magnify", any ? now : tr("Nơi khác"), any, other, NULL);
-    lv_obj_t *t = text_at(page, FONT_SMALL, STAGE_INK, 40, 696, tr("Dữ liệu thời tiết của Open-Meteo.com"));
+    lv_obj_t *t = text_at(page, FONT_SMALL, STAGE_INK, 40, land_on() ? 704 : 696, tr("Dữ liệu thời tiết của Open-Meteo.com"));
     lv_obj_set_style_text_opa(t, 179, 0);
 }
 
@@ -93,12 +95,15 @@ static void build_typing(void)
     lv_textarea_set_max_length(ta, 40);
     lv_textarea_set_placeholder_text(ta, tr("Tên nơi ở"));
     lv_textarea_set_text(ta, typed);
-    lv_obj_t *b = stage_button(page, 588, 104, 108, 112, lv_color_hex(0xffc15a), search);
-    lv_obj_center(lbl(b, icon_font(50), DARK, 0, 0, icon_utf8("arrow-right")));
-    b = stage_button(page, 24, 230, 672, 70, TILE, space);           /* bàn phím chung không có phím cách */
+    lv_obj_t *go = stage_button(page, 588, 104, 108, 112, lv_color_hex(0xffc15a), search);
+    lv_obj_center(lbl(go, icon_font(50), DARK, 0, 0, icon_utf8("arrow-right")));
+    lv_obj_t *b = stage_button(page, 24, 230, 672, 70, TILE, space);           /* bàn phím chung không có phím cách */
     lv_obj_set_style_radius(b, 20, 0);
     lv_obj_center(lbl(b, FONT_BODY, STAGE_INK, 0, 0, tr("dấu cách")));
-    keyboard_create(page, ta, lv_color_hex(0x443a78), lv_color_hex(0x372f68), TILE);
+    form_skin(ta, PART_INPUT);
+    form_skin(go, PART_MAIN);
+    form_skin(b, PART_SPACE);
+    form_keyboard(page, ta, 0x443a78, 0x372f68, 0x30294f);
 }
 
 static void build_results(int n)
@@ -116,6 +121,7 @@ static void build_results(int n)
         lv_obj_set_size(t, 616, fonts_make(22)->line_height);
         squeeze(t, 616);
         lv_obj_set_style_text_opa(t, 179, 0);
+        form_row(o, i, 0x8fd3ff);
     }
 }
 
@@ -125,6 +131,7 @@ static void build(void *unused)
     if (!page) return;                        /* đã rời màn này */
     lv_obj_clean(page);
     int n = step == RESULTS ? weather_found(asked, found) : 0;
+    form_back(page, step == TILES ? FORM_TILES : step == TYPING ? FORM_TYPING : FORM_ROWS, (city_t){ .side = true });
     header_btn(page, 8, 8, "chevron-left", back);
     stage_title(page, step == TYPING ? 30 : 60, 92, step == TYPING ? 62 : 77, step == TILES ? tr("Bạn ở đâu?") : step == TYPING ? title : step == WAITING ? tr("Đang tìm") : tr("Chọn nơi"));
     if (step == TILES) build_tiles();

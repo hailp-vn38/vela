@@ -2,12 +2,14 @@
 #include "alert.h"
 #include "answer.h"
 #include "glass.h"
+#include "home_data.h"
 #include "screens.h"
 #include "storage.h"
 #include "src/core/lv_obj_private.h"
 #include "src/libs/lodepng/lodepng.h"
 #include "src/libs/tjpgd/tjpgd.h"
 #include <string.h>
+#include <time.h>
 
 #define DROPS 54
 #define RAIN_MS 40                            /* 25 hình/giây: mỗi vạch chỉ làm mới vùng nhỏ quanh nó */
@@ -62,6 +64,30 @@ scene_t scene_for(int hour, sky_t sky)
     if (hour >= 17 && hour < 19) return SCENE_DUSK;
     if (hour < 6 || hour >= 19) return SCENE_NIGHT;
     return sky == SKY_CLEAR ? SCENE_DAY : SCENE_WET;
+}
+
+static sky_t sky_now(void) { return home_data.weather.on ? home_data.weather.sky : SKY_CLEAR; }
+
+scene_t scene_morning(void) { return scene_for(12, sky_now()); }
+
+scene_t scene_now(void)
+{
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    return scene_for(tm.tm_year + 1900 >= 2024 ? tm.tm_hour : 12, sky_now());
+}
+
+static scene_t held = SCENE_DAY;
+
+void scene_enter(void) { held = scene_now(); }
+scene_t scene_screen(void) { return held; }
+
+uint32_t scene_mix(uint32_t a, uint32_t b, int pct)
+{
+    uint32_t out = 0;
+    for (int s = 0; s <= 16; s += 8) out |= ((a >> s & 255) * (uint32_t)(100 - pct) + (b >> s & 255) * (uint32_t)pct + 50) / 100 << s;
+    return out;
 }
 
 lv_color_t scene_ink(scene_t s)

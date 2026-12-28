@@ -1,4 +1,6 @@
 #include "lang_switch.h"
+#include "city.h"
+#include "land.h"
 #include "lang.h"
 #include "screens.h"
 #include "widgets.h"
@@ -17,7 +19,7 @@ static void change(lv_event_t *e)
 void lang_switch(lv_obj_t *p, int x, int y)
 {
     static const char *const NAME[] = { [LANG_VI] = "VI", [LANG_EN] = "EN" };
-    lv_obj_t *b = box(p, LANG_SWITCH_W, H, lv_color_hex(DARK));
+    lv_obj_t *b = box(p, LANG_SWITCH_W, H, lv_color_hex(land_on() ? land()->tier[7] : city_on() ? 0x0f1626 : DARK));
     lv_obj_set_pos(b, x, y);
     lv_obj_set_style_radius(b, H / 2, 0);
     lv_obj_set_style_border_width(b, 2, 0);
@@ -28,7 +30,7 @@ void lang_switch(lv_obj_t *p, int x, int y)
     lv_obj_add_event_cb(b, change, LV_EVENT_CLICKED, NULL);
     for (int i = 0; i < 2; i++) {
         bool on = (int)lang_get() == i;
-        lv_obj_t *half = box(b, LANG_SWITCH_W / 2 - 6, H - 12, lv_color_hex(CREAM));
+        lv_obj_t *half = box(b, LANG_SWITCH_W / 2 - 6, H - 12, lv_color_hex(land_on() ? land()->ripe : CREAM));
         lv_obj_align(half, i ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, i ? -4 : 4, 0);
         lv_obj_set_style_radius(half, H / 2 - 6, 0);
         lv_obj_set_style_bg_opa(half, on ? LV_OPA_COVER : 0, 0);

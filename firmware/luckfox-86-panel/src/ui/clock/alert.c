@@ -2,8 +2,10 @@
 #include "alarm.h"
 #include "briefing.h"
 #include "chime.h"
+#include "city.h"
 #include "countdown.h"
 #include "lang.h"
+#include "land.h"
 #include "player.h"
 #include "quiet.h"
 #include "reminder.h"
@@ -55,19 +57,83 @@ static lv_obj_t *cover, *icon, *at_lbl, *mic;
 static bool waking(void) { return count && item[count - 1].wake; }
 static bool ringing(void) { return lv_tick_elaps(rang_at) < (waking() ? ALARM_MS : RING_MS); }
 
+/* Màu của hai cảnh kia; how: 0 đang reo, 1 đã yên, 2 ban đêm. Mỗi theme, mỗi cảnh một ô nhớ, vì tick() so con trỏ để biết phải dựng lại */
+static const look_t *themed(bool timer, int how)
+{
+    static look_t out[2][2][3][SCENES];
+    scene_t s = scene_now();
+    const land_t *c = land_of(s);
+    look_t *l = &out[city_on()][timer][how][s];
+    if (city_on()) {
+        uint32_t glow = timer ? 0x7fe0b8 : 0xffc15a, ink = how == 2 ? glow : 0xffffff;
+        *l = (look_t){ how == 2 ? 0 : timer ? 0x0a3a2e : 0x5a3408, { glow, glow, glow }, ink, ink, ink };
+        return l;
+    }
+    uint32_t bg = timer ? c->water : c->ripe, ink = timer ? land_wet(c) : LAND_DARK, far = timer ? c->sky[1] : c->tier[c->light ? 2 : 0];
+    if (how == 2) *l = (look_t){ 0, { 0x0a1310, 0x101f19, 0x16302a }, timer ? 0x8fd6cf : c->ripe, scene_mix(timer ? 0x8fd6cf : c->ripe, 0, 25), timer ? 0x8fd6cf : c->ripe };
+    else *l = (look_t){ bg, { scene_mix(bg, far, how ? 8 : 20), scene_mix(bg, far, how ? 16 : 40), scene_mix(bg, far, how ? 24 : 62) }, ink, ink, ink };
+    return l;
+}
+
 static const look_t *pick_look(void)
 {
     time_t t = time(NULL);
     struct tm tm;
     localtime_r(&t, &tm);
     bool night = tm.tm_year + 1900 >= 2024 && reminder_night(tm.tm_hour);
-    return &(item[count - 1].count ? COUNT : REMIND)[night ? 2 : ringing() ? 0 : 1];
+    int how = night ? 2 : ringing() ? 0 : 1;
+    if (theme_get() != THEME_BAY) return themed(item[count - 1].count, how);
+    return &(item[count - 1].count ? COUNT : REMIND)[how];
 }
+
+/* Ảnh thành phố nhuốm màu, chỉ giữ lúc đang báo */
+static lv_draw_buf_t *photo;
+static uint32_t photo_tint;
+static scene_t photo_scene;
+
+static void take_photo(bool on)
+{
+    uint32_t tint = count && item[count - 1].count ? 0x0a5a45 : 0x8a4e08;
+    on = on && city_on() && look && look->bg;
+    if (on && photo && tint == photo_tint && photo_scene == scene_now()) return;
+    if (photo) lv_draw_buf_destroy(photo);
+    photo = NULL;
+    if (!on) return;
+    photo_tint = tint;
+    photo_scene = scene_now();
+    photo = city_paint(photo_scene, &(city_t){ .tint = tint, .opa = 60 });
+}
+
+static void draw_city(lv_layer_t *l)
+{
+    static const int R[3] = { 470, 330, 205 };
+    if (photo) {
+        lv_draw_image_dsc_t d;
+        lv_draw_image_dsc_init(&d);
+        d.src = photo;
+        lv_draw_image(l, &d, &(lv_area_t){ 0, 0, 719, 719 });
+    }
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.radius = LV_RADIUS_CIRCLE;
+    d.border_width = 3;
+    for (int i = 3 - rings; look && i < 3; i++) {
+        d.bg_color = d.border_color = lv_color_hex(look->ring[i]);
+        d.bg_opa = photo ? 30 : 13;
+        d.border_opa = (lv_opa_t)((65 + 55 * i) * (photo ? 100 : 60) / 100);
+        lv_area_t a = { BELL_X - R[i], BELL_Y - R[i], BELL_X + R[i] - 1, BELL_Y + R[i] - 1 };
+        lv_draw_rect(l, &d, &a);
+    }
+}
+
+/* Bậc ruộng dưới chân chuông */
+static void draw_ground(lv_event_t *e) { land_tier(lv_event_get_layer(e), land_of(scene_now()), 616, 1, look && look->bg ? land_of(scene_now())->tier[4] : 0x07110d); }
 
 static void draw_rings(lv_event_t *e)
 {
     static const int R[3] = { 560, 400, 250 };
     if (waking()) { alarm_draw(lv_event_get_layer(e), dawn); return; }
+    if (city_on()) { draw_city(lv_event_get_layer(e)); return; }
     lv_draw_rect_dsc_t d;
     lv_draw_rect_dsc_init(&d);
     d.radius = LV_RADIUS_CIRCLE;
@@ -98,11 +164,14 @@ static void build(void)
     lv_obj_clean(cover);
     if (it->wake) {
         look = NULL;
+        take_photo(false);
         dawn = alarm_step();
         alarm_build(cover, dawn, it->text, snooze);
         return;
     }
+    alarm_clear();
     look = pick_look();
+    take_photo(true);
     lv_obj_set_style_bg_color(cover, lv_color_hex(look->bg), 0);
     lv_obj_set_style_text_color(cover, lv_color_hex(look->soft), 0);
     icon = it->count ? stage_picture(cover, hourglass_data, hourglass_size, true) : stage_picture(cover, bell_data, bell_size, true);
@@ -113,7 +182,15 @@ static void build(void)
     lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
     at_lbl = ink(text_at(cover, fonts_make(42), lv_color_black(), 40, 74, ""));
     fit_text(cover, 150, lv_color_hex(look->ink), 36, 96, 650, 326, it->text);
-    ink(text_at(cover, FONT_TITLE, lv_color_black(), 40, 677, tr("Chạm để tắt")));
+    if (land_on()) {
+        lv_obj_t *ground = box(cover, 720, 112, lv_color_black());
+        lv_obj_set_y(ground, 608);
+        lv_obj_set_style_bg_opa(ground, 0, 0);
+        lv_obj_remove_flag(ground, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(ground, draw_ground, LV_EVENT_DRAW_MAIN, NULL);
+    }
+    lv_obj_t *hint = ink(text_at(cover, FONT_TITLE, lv_color_black(), 40, 677, tr("Chạm để tắt")));
+    if (land_on() && look->bg) lv_obj_set_style_text_color(hint, lv_color_hex(land_of(scene_now())->ink), 0);
     mic = ink(wake_mic(cover, 624));
     update_at();
 }
@@ -199,6 +276,9 @@ static void drop(void)
     if (--count) { build(); return; }
     lv_obj_add_flag(cover, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clean(cover);
+    look = NULL;
+    take_photo(false);
+    alarm_clear();
 }
 
 void alert_close(void)

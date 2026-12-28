@@ -4,9 +4,15 @@
 #include "library.h"
 #include "lvgl.h"
 
-#define MUSIC_INK lv_color_hex(0xfff3e2)
+#define MUSIC_INK music_ink()                 /* chữ, theo theme */
+#define MUSIC_KEY music_key()                 /* nút chính và phần đã phát; chữ trên đó là MUSIC_DARK */
 #define MUSIC_DARK lv_color_hex(0x1a1530)
 #define MINI_H 84                             /* thanh đang phát ở đáy */
+
+lv_color_t music_ink(void);
+lv_color_t music_key(void);
+/* Nền và màu chữ của một nút. on: như nút chính; off: nền lúc tắt ở Vịnh biển, tier: bậc ruộng dùng lúc tắt; Thành phố là ô kính */
+void music_pill(lv_obj_t *o, bool on, uint32_t off, int tier);
 
 /* Phần rộng w tính từ cột `from` của đĩa đường kính d, ngoài đĩa trong suốt */
 lv_obj_t *disc_picture(lv_obj_t *p, int x, int y, int d, int from, int w, uint32_t color, uint32_t accent);

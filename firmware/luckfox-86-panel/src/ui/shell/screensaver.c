@@ -4,9 +4,11 @@
 #include "alert.h"
 #include "backlight.h"
 #include "bloom.h"
+#include "city.h"
 #include "countdown.h"
 #include "disc.h"
 #include "home.h"
+#include "land.h"
 #include "music_data.h"
 #include "photo_frame.h"
 #include "quiet.h"
@@ -23,21 +25,22 @@
 #define REST_MS 1100                          /* vào màn chờ: màn đang mở thu về mặt trời của màn chờ */
 #define WAKE_MS 650                           /* chạm để thoát: màn chính nở từ chỗ chạm */
 
-typedef struct { uint32_t sky, ring[2], sun; int x, y, r; uint32_t sea, ink, deep; } look_t;
+typedef struct { uint32_t sky, ring[2], sun; int x, y, r; uint32_t sea, ink, deep; bool night; } look_t;
 static const look_t DUSK  = { 0x2a1f52, { 0x43286a, 0x6b3275 }, 0xd9654f, 500, 470, 140, 0x1a1438, 0xffe3c4, 0x7d5a8e };
 static const look_t DAY   = { 0x0f5288, { 0x1a659c, 0x2f7fb2 }, 0xf2c24e, 530, 210, 140, 0x0c3f5e, 0xffffff, 0x6fb2cf };
-static const look_t NIGHT = { 0x000000, { 0 }, 0x2b2a3d, 560, 180, 96, 0x05060f, 0x8a4a2c, 0x4a2a22 };
+static const look_t NIGHT = { 0x000000, { 0 }, 0x2b2a3d, 560, 180, 96, 0x05060f, 0x8a4a2c, 0x4a2a22, true };
 static const look_t COUNT = { 0x123a30, { 0 }, 0, 0, 0, 0, 0x57b893, 0x7fe0b8, 0x0e3329 };
 
 static int idle_s;                            /* 0: không tự nghỉ */
 static int light_pct[2];                      /* đèn nền lúc nghỉ: thường, ban đêm */
 static int lit, level_pct;                    /* độ sáng của màn chờ, và độ sáng đang đặt lúc chuyển dần, % */
 static const look_t *look;
-static lv_obj_t *cover, *digits, *half[2], *num[2][2], *bell, *bell_at, *sand, *clock_small;
+static lv_obj_t *cover, *digits, *photo, *shore, *half[2], *num[2][2], *bell, *bell_at, *sand, *clock_small;
 static lv_obj_t *music, *disc, *music_clock, *music_title;
 static lv_obj_t *due, *due_clock, *moon;
 static lv_obj_t *motto[2];                    /* slogan: bóng đen để đọc được trên ảnh sáng, rồi chữ */
 static const char *due_text;                  /* cái đang hiện trên due; NULL: chưa dựng */
+static lv_draw_buf_t *photo_buf;              /* ảnh thành phố, chỉ giữ lúc màn chờ đang hiện */
 static uint32_t *disc_px, disc_color;
 static lv_image_dsc_t dsc;
 
@@ -56,9 +59,62 @@ static void circle(lv_layer_t *layer, int r, uint32_t color)
 static void draw_sky(lv_event_t *e)
 {
     lv_layer_t *layer = lv_event_get_layer(e);
-    if (!look) return;
+    if (!look || (city_on() && !look->night)) return;
+    if (land_on() && !look->night) { land_sun(layer, land_of(scene_now()), look->x, look->y, 110); return; }
     if (look->ring[0]) { circle(layer, 330, look->ring[0]); circle(layer, 230, look->ring[1]); }
     if (look->r) circle(layer, look->r, look->sun);
+}
+
+/* ---- hai cảnh kia ---- */
+
+enum { BLACK = SCENES, TIMING, LOOKS = TIMING + SCENES };      /* sau các cảnh: ban đêm nền đen, rồi hẹn giờ theo cảnh */
+
+static const look_t *themed(int i)
+{
+    static look_t out[2][LOOKS];              /* mỗi theme một ô nhớ, vì set_look() so con trỏ */
+    const land_t *c = land_of(i == BLACK ? SCENE_NIGHT : i >= TIMING ? i - TIMING : i);
+    look_t *l = &out[city_on()][i];
+    if (city_on()) {
+        *l = (look_t){ 0x0f1626, { 0x2468a6, 0x8fd3ff }, 0xffc15a, 500, 470, 140, 0x0f1626, 0xffffff, 0x8fb6e8 };
+        if (i == BLACK) *l = (look_t){ 0, { 0 }, 0x2f3652, 560, 180, 0, 0, 0x4f5a86, 0x2f3652, true };
+        if (i >= TIMING) { l->sea = 0x3fa587; l->deep = 0xffffff; }
+    } else {
+        *l = (look_t){ c->sky[0], { c->sky[1], c->sky[2] }, c->sun, 500, 330, 73, c->tier[4], c->ink, c->tier[1] };
+        if (i == BLACK) *l = (look_t){ 0, { 0 }, 0x1c2a24, 560, 180, 96, 0x030806, 0x5b7a3a, 0x2c3d20, true };
+        if (i >= TIMING) { l->sea = c->water; l->deep = land_wet(c); }
+    }
+    return l;
+}
+
+static bool timing(void) { return look && look->sea != 0x0f1626 && !look->night; }          /* ở Thành phố */
+
+/* Mặt nước hay bờ ruộng, đè lên chỗ hai nửa gặp nhau */
+static void draw_shore(lv_event_t *e)
+{
+    lv_layer_t *l = lv_event_get_layer(e);
+    lv_area_t a;
+    lv_obj_get_coords(lv_event_get_target_obj(e), &a);
+    int y = a.y1 + LAND_EDGE / 2;
+    if (!look) return;
+    if (land_on()) land_edge(l, 0, y, 0, look->sea, look->night ? 0x0c211a : land_of(scene_now())->bank);
+    else if (look->night || timing()) land_rect(l, 0, y - 1, 720, 2, 0, look->night ? 0x39406a : 0xc9ffe9);
+}
+
+static void drop_photo(void)
+{
+    lv_image_set_src(photo, NULL);
+    if (photo_buf) lv_draw_buf_destroy(photo_buf);
+    photo_buf = NULL;
+}
+
+/* Đồng hồ: dưới mặt nước là ảnh đã làm mờ. Hẹn giờ: mực nước chạy nên cả ảnh để nét, nước là một lớp màu trong */
+static void take_photo(void)
+{
+    city_t c = { .clear = timing() ? 720 : SEA, .dim = timing() ? 42 : 25, .tint = 0x0f1626, .opa = 50 };
+    drop_photo();
+    if (!city_on() || look->night) return;
+    photo_buf = city_paint(scene_now(), &c);
+    if (photo_buf) lv_image_set_src(photo, photo_buf);
 }
 
 /* ---- đồng hồ và hẹn giờ ---- */
@@ -71,8 +127,17 @@ static void set_look(const look_t *l)
     lv_obj_set_style_bg_color(half[1], lv_color_hex(l->sea), 0);
     for (int i = 0; i < 2; i++)
         for (int k = 0; k < 2; k++) lv_obj_set_style_text_color(num[i][k], lv_color_hex(i ? l->deep : l->ink), 0);
+    bool bay = theme_get() == THEME_BAY;
+    take_photo();
+    lv_obj_set_style_bg_opa(half[1], !photo_buf ? LV_OPA_COVER : timing() ? 140 : 0, 0);
+    lv_obj_set_style_text_color(sand, lv_color_hex(l->ink), 0);
+    lv_obj_set_style_text_color(clock_small, lv_color_hex(l->deep), 0);
+    lv_color_t amber = lv_color_hex(bay ? 0xffc15a : land_on() ? land_of(scene_now())->ripe : l->night ? 0x8a7440 : 0xffd48a);
+    lv_obj_set_style_text_color(bell, amber, 0);
+    lv_obj_set_style_text_color(bell_at, amber, 0);
+    show(shore, !bay);
     lv_obj_invalidate(digits);
-    int want = light_pct[l == &NIGHT];
+    int want = light_pct[l->night];
     lit = LV_MIN(backlight_get(), want);
     if (!screensaver_active()) return;        /* đang vào: screensaver_show() giảm dần tới lit */
     lv_anim_delete(cover, light);
@@ -84,6 +149,7 @@ static void set_level(int y)
     static int level = -1;
     if (y == level) return;
     level = y;
+    lv_obj_set_y(shore, y - LAND_EDGE / 2);
     const int base[2] = { 336, 690 };
     lv_font_t *f = fonts_make(440);
     lv_obj_set_height(half[0], y);
@@ -103,7 +169,7 @@ static void draw_countdown(int left, int total, const char *now)
     bool hours = left >= 6000;                /* từ 100 phút: giờ và phút */
     lv_snprintf(a, sizeof(a), "%02d", hours ? left / 3600 : left / 60);
     lv_snprintf(b, sizeof(b), "%02d", hours ? left / 60 % 60 : left % 60);
-    set_look(&COUNT);
+    set_look(theme_get() == THEME_BAY ? &COUNT : themed(TIMING + scene_now()));
     set_level(720 - 720 * LV_MIN(left, total) / total);
     set_digits(a, b);
     set_text(clock_small, now);
@@ -118,7 +184,8 @@ static void draw_clock(const struct tm *tm, bool known)
         lv_snprintf(a, sizeof(a), "%02d", tm->tm_hour);
         lv_snprintf(b, sizeof(b), "%02d", tm->tm_min);
     }
-    set_look(!known ? &DAY : night(tm) ? &NIGHT : tm->tm_hour >= 17 ? &DUSK : &DAY);
+    if (theme_get() != THEME_BAY) set_look(themed(known && night(tm) ? BLACK : (int)scene_now()));
+    else set_look(!known ? &DAY : night(tm) ? &NIGHT : tm->tm_hour >= 17 ? &DUSK : &DAY);
     set_level(SEA);
     set_digits(a, b);
 }
@@ -185,11 +252,14 @@ static void draw_motto(bool photo)
     static char text[SLOGAN_MAX];
     static uint32_t color;
     static bool on_photo;
+    static theme_t on_theme;
     uint32_t want = photo ? 0xffffff : look->ink;
-    if (!strcmp(text, slogan_get()) && color == want && on_photo == photo) return;
+    if (!strcmp(text, slogan_get()) && color == want && on_photo == photo && on_theme == theme_get()) return;
     lv_strlcpy(text, slogan_get(), sizeof(text));
     color = want;
     on_photo = photo;
+    on_theme = theme_get();
+    int x = photo && city_on() ? 44 : 36, bottom = city_on() ? 540 : land_on() ? 544 : 554;       /* đáy chữ ở khung ảnh, trên ô kính hay bờ ruộng */
     int px = photo ? 40 : 26, w = 652;
     lv_font_t *f;
     lv_point_t need;
@@ -203,7 +273,7 @@ static void draw_motto(bool photo)
         int off = i ? 0 : 2;
         lv_obj_set_style_text_font(motto[i], f, 0);
         lv_obj_set_size(motto[i], w, h);
-        lv_obj_set_pos(motto[i], 36 + off, (photo ? 554 - h : 359 - h / 2) + off);
+        lv_obj_set_pos(motto[i], x + off, (photo ? bottom - h : 359 - h / 2) + off);
         lv_label_set_text(motto[i], text);
     }
     lv_obj_set_style_text_color(motto[1], lv_color_hex(want), 0);
@@ -241,7 +311,7 @@ static void refresh(void)
     else if (left) draw_countdown(left, LV_MAX(countdown[next].total, 1), now);
     else if (disc_on) draw_music(now);
     else if (photo_on) {
-        if (look == &NIGHT) { look = NULL; screensaver_relight(); }      /* vừa hết đêm */
+        if (look && look->night) { look = NULL; screensaver_relight(); }      /* vừa hết đêm */
     }
     else draw_clock(&tm, known);
     bool said = slogan_get()[0] && !due_on && !left && !disc_on;
@@ -280,6 +350,7 @@ static void put_away(void)
     disc_px = NULL;
     dsc.data = NULL;
     look = NULL;
+    drop_photo();
     due_text = NULL;
     photo_frame_stop();
 }
@@ -342,6 +413,7 @@ static void create_digits(void)
 {
     digits = layer(cover, 720);
     lv_obj_add_event_cb(digits, draw_sky, LV_EVENT_DRAW_MAIN_END, NULL);
+    photo = lv_image_create(digits);
     for (int i = 0; i < 2; i++) {
         half[i] = layer(digits, 720);
         for (int k = 0; k < 2; k++) {
@@ -350,6 +422,9 @@ static void create_digits(void)
         }
     }
     lv_obj_set_style_bg_opa(half[0], 0, 0);
+    shore = layer(digits, LAND_EDGE);
+    lv_obj_set_style_bg_opa(shore, 0, 0);
+    lv_obj_add_event_cb(shore, draw_shore, LV_EVENT_DRAW_MAIN, NULL);
     lv_color_t amber = lv_color_hex(0xffc15a), deep = lv_color_hex(COUNT.deep);
     bell = lbl(digits, icon_font(40), amber, 0, 0, icon_utf8("bell"));
     lv_obj_align(bell, LV_ALIGN_TOP_RIGHT, -51, 614);
@@ -389,7 +464,7 @@ void screensaver_set_light(bool night, int pct, bool save)
 void screensaver_relight(void)
 {
     if (!screensaver_active()) return;
-    lit = LV_MIN(backlight_get(), light_pct[look == &NIGHT]);
+    lit = LV_MIN(backlight_get(), light_pct[look && look->night]);
     lv_anim_delete(cover, light);
     light(cover, lit);
 }

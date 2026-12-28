@@ -1,5 +1,6 @@
 #include "slider.h"
 #include "backlight.h"
+#include "city.h"
 #include "lang.h"
 #include "speaker.h"
 #include "widgets.h"
@@ -21,6 +22,7 @@ static void draw_fill(lv_event_t *e)
     lv_draw_rect_dsc_init(&d);
     d.bg_color = lv_color_hex(m->color);
     d.radius = 28;
+    if (city_on()) d.bg_opa = LV_OPA_80;
     lv_draw_rect(lv_event_get_layer(e), &d, &a);
 }
 

@@ -1,7 +1,10 @@
 #include "quick.h"
 #include "bloom.h"
+#include "city.h"
+#include "glass.h"
 #include "home.h"
 #include "lang.h"
+#include "land.h"
 #include "quiet.h"
 #include "reminder.h"
 #include "screens.h"
@@ -36,6 +39,7 @@ static bool opened, moving;                   /* đã mở hẳn; đang tự ch�
 
 static lv_obj_t *clock_lbl, *date_lbl, *wifi_tile, *wake_tile, *quiet_tile;
 static slider_t volume, bright;
+static struct { uint32_t bg, ink, off, on, warm, dark; } look;           /* màu theo theme; dark: chữ trên ô đang bật */
 static bool no_clock;                         /* vừa bật không làm phiền mà panel chưa có giờ */
 
 bool quick_covered(void)
@@ -50,7 +54,8 @@ bool quick_covered(void)
 
 static lv_obj_t *tile(int i, const char *icon, const char *name, lv_event_cb_t cb)
 {
-    lv_obj_t *o = box(panel, 330, 116, lv_color_hex(OFF));
+    lv_obj_t *o = box(panel, 330, 116, lv_color_hex(look.off));
+    if (city_on()) city_glass(o, 0xffffff, false);
     lv_obj_set_style_radius(o, 28, 0);
     lv_obj_set_pos(o, 24 + i % 2 * 342, 124 + i / 2 * 128);
     lv_obj_set_style_opa(o, LV_OPA_70, LV_STATE_PRESSED);
@@ -72,10 +77,11 @@ static void tile_update(lv_obj_t *o, uint32_t color, const char *value)
         use_font(v, fonts_make(30));
         squeeze(v, 210);
     }
-    lv_color_t bg = lv_color_hex(color ? color : OFF);
-    if (lv_color_eq(lv_obj_get_style_bg_color(o, 0), bg)) return;
-    lv_obj_set_style_bg_color(o, bg, 0);
-    lv_obj_set_style_text_color(o, lv_color_hex(color ? DARK : CREAM), 0);
+    lv_color_t bg = lv_color_hex(color ? color : look.off);
+    if (city_on()) city_glass(o, color ? color : 0xffffff, color);
+    else if (lv_color_eq(lv_obj_get_style_bg_color(o, 0), bg)) return;
+    else lv_obj_set_style_bg_color(o, bg, 0);
+    lv_obj_set_style_text_color(o, lv_color_hex(color ? look.dark : look.ink), 0);
 }
 
 static void update_clock(time_t now)
@@ -105,14 +111,14 @@ static void update(void)
     slider_update(&volume);
     slider_update(&bright);
     bool wifi = wifi_link(text, sizeof(text), NULL), wake = voice_wake_enabled(), quiet = quiet_at(now);
-    tile_update(wifi_tile, wifi ? BLUE : 0, wifi ? text : tr("Chưa kết nối"));
+    tile_update(wifi_tile, wifi ? look.on : 0, wifi ? text : tr("Chưa kết nối"));
     set_text(lv_obj_get_child(wake_tile, 0), icon_utf8(wake ? "microphone" : "microphone-off"));
-    tile_update(wake_tile, wake ? BLUE : 0, wake ? tr("Bật") : tr("Tắt"));
+    tile_update(wake_tile, wake ? look.on : 0, wake ? tr("Bật") : tr("Tắt"));
     if (quiet) {
         reminder_clock(quiet_end(now), clock, sizeof(clock));
         lv_snprintf(text, sizeof(text), tr("Đến %s"), clock);
     }
-    tile_update(quiet_tile, quiet ? 0xa78bff : 0, quiet ? text : no_clock ? tr("Chưa có giờ") : tr("Tắt"));
+    tile_update(quiet_tile, quiet ? land_on() ? look.on : 0xa78bff : 0, quiet ? text : no_clock ? tr("Chưa có giờ") : tr("Tắt"));
 }
 
 static void open_wifi(lv_event_t *e) { (void)e; screen_open(&screen_wifi); }
@@ -128,7 +134,8 @@ static void create_panel(void)
     lv_obj_set_style_text_letter_space(clock_lbl, -2, 0);
     date_lbl = ink(text_at(panel, fonts_make(24), C_TEXT, 0, 84, ""));
     lv_obj_set_style_text_opa(date_lbl, 215, 0);
-    lv_obj_t *all = box(panel, 80, 80, lv_color_hex(OFF));
+    lv_obj_t *all = box(panel, 80, 80, lv_color_hex(look.off));
+    if (city_on()) city_glass(all, 0xffffff, false);
     lv_obj_set_pos(all, 616, 24);
     lv_obj_set_style_radius(all, 40, 0);
     lv_obj_set_style_opa(all, LV_OPA_70, LV_STATE_PRESSED);
@@ -139,8 +146,10 @@ static void create_panel(void)
     wake_tile = tile(1, "microphone", wake, toggle_wake);
     quiet_tile = tile(2, "moon-waning-crescent", tr("Không làm phiền"), toggle_quiet);
     tile_update(tile(3, "weather-night", tr("Màn hình"), rest), 0, tr("Nghỉ ngay"));
-    slider_create(panel, &volume, &level_volume, 24, 384, 108, OFF, BLUE);
-    slider_create(panel, &bright, &level_bright, 24, 504, 108, OFF, 0xffc15a);
+    /* chữ trên phần đầy của thanh luôn tối, nên ruộng đêm phải sáng lên */
+    slider_create(panel, &volume, &level_volume, 24, 384, 108, look.off, look.dark == LAND_DARK || !land_on() ? look.on : scene_mix(look.on, 0xffffff, 40));
+    slider_create(panel, &bright, &level_bright, 24, 504, 108, look.off, look.warm);
+    if (city_on()) { city_glass(volume.meter.obj, look.on, false); city_glass(bright.meter.obj, look.warm, false); }
     no_clock = false;
     update();
 }
@@ -157,6 +166,41 @@ static const lv_image_dsc_t *ripple(void)
     }
     return &dsc;
 }
+
+/* Mép dưới của tấm: sóng ở Vịnh biển, bờ ruộng, hoặc vạch sáng ở Thành phố */
+static void create_edge(const land_t *land)
+{
+    if (city_on()) {
+        lv_obj_set_y(box(roll, 720, 2, lv_color_hex(0x8a94a8)), PANEL);
+        return;
+    }
+    if (land_on()) {
+        for (int k = 0; k < 2; k++) {         /* đất nằm phía trên mép nên lật ngược phần đất, rồi vẽ đường bờ */
+            lv_obj_t *o = lv_image_create(roll);
+            lv_image_set_src(o, land_strip(0, k));
+            lv_obj_set_y(o, PANEL - 1);
+            if (!k) lv_image_set_rotation(o, 1800);
+            lv_obj_set_style_image_recolor(o, lv_color_hex(k ? land->bank : look.bg), 0);
+            lv_obj_set_style_image_recolor_opa(o, LV_OPA_COVER, 0);
+        }
+        return;
+    }
+    lv_obj_t *edge = lv_image_create(roll);
+    lv_image_set_src(edge, ripple());
+    lv_obj_set_y(edge, PANEL);
+    lv_obj_set_style_image_recolor(edge, lv_color_hex(DARK), 0);
+    lv_obj_set_style_image_recolor_opa(edge, LV_OPA_COVER, 0);
+}
+
+/* Nền kính: chính màn đang mở, làm mờ. Gọi trước khi dựng tấm; NULL thì tấm dùng màu đặc */
+static lv_draw_buf_t *frosted(void)
+{
+    lv_draw_buf_t *b = city_on() ? bloom_shot(false) : NULL;
+    if (b) glass_blur(b, 0, 720, b, 55, 40);
+    return b;
+}
+
+static void free_back(lv_event_t *e) { lv_draw_buf_destroy(lv_event_get_user_data(e)); }
 
 /* ---- chạy lên xuống ---- */
 
@@ -251,6 +295,14 @@ static void tick(lv_timer_t *t)
 
 static void create(void)
 {
+    const land_t *land = land_of(scene_now());
+    lv_draw_buf_t *back = frosted();
+    look.bg = land_on() ? land->tier[7] : city_on() ? 0x0f1626 : DARK;
+    look.ink = land_on() ? land->ink : city_on() ? 0xffffff : CREAM;
+    look.off = land_on() ? land->tier[5] : OFF;
+    look.on = land_on() ? land->tier[1] : BLUE;
+    look.warm = land_on() ? land->ripe : 0xffc15a;
+    look.dark = land_on() ? land_ink(land, 1) : DARK;
     cover = box(lv_screen_active(), 720, 720, lv_color_black());
     lv_obj_set_style_radius(cover, 0, 0);
     lv_obj_set_style_bg_opa(cover, 0, 0);
@@ -258,14 +310,15 @@ static void create(void)
     roll = box(cover, 720, H, lv_color_black());
     lv_obj_set_style_radius(roll, 0, 0);
     lv_obj_set_style_bg_opa(roll, 0, 0);
-    panel = box(roll, 720, PANEL, lv_color_hex(DARK));
+    panel = box(roll, 720, PANEL, lv_color_hex(look.bg));
     lv_obj_set_style_radius(panel, 0, 0);
-    lv_obj_set_style_text_color(panel, lv_color_hex(CREAM), 0);
-    lv_obj_t *edge = lv_image_create(roll);
-    lv_image_set_src(edge, ripple());
-    lv_obj_set_y(edge, PANEL);
-    lv_obj_set_style_image_recolor(edge, lv_color_hex(DARK), 0);
-    lv_obj_set_style_image_recolor_opa(edge, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(panel, lv_color_hex(look.ink), 0);
+    if (back) {
+        lv_obj_t *img = lv_image_create(panel);
+        lv_image_set_src(img, back);
+        lv_obj_add_event_cb(img, free_back, LV_EVENT_DELETE, back);
+    }
+    create_edge(land);
     create_panel();
     place(roll, 0);
     timer = lv_timer_create(tick, 200, NULL);

@@ -54,29 +54,54 @@ static void smooth(uint16_t *px, int step, int line)
         }
 }
 
-static void make_frost(page_t *g)
+/* light: độ sáng còn lại, tint: phần phủ màu TINT */
+static void make_frost(uint16_t *frost, const lv_draw_buf_t *sharp, float light, float tint)
 {
     static const float DARK[3] = { TINT & 255, TINT >> 8 & 255, TINT >> 16 };
-    if (!g->frost) g->frost = lv_malloc(SMALL * SMALL * 3 * sizeof(uint16_t));
     for (int y = 0; y < SMALL; y++)
         for (int x = 0; x < SMALL; x++)
             for (int c = 0; c < 3; c++) {
                 uint32_t sum = 0;
                 for (int k = 0; k < 4; k++) {
-                    const uint8_t *s = (const uint8_t *)lv_draw_buf_goto_xy(g->sharp, (uint32_t)x * 4, (uint32_t)(y * 4 + k)) + c;
+                    const uint8_t *s = (const uint8_t *)lv_draw_buf_goto_xy(sharp, (uint32_t)x * 4, (uint32_t)(y * 4 + k)) + c;
                     sum += s[0] + s[4] + s[8] + s[12];
                 }
-                g->frost[(y * SMALL + x) * 3 + c] = (uint16_t)(sum * 4);
+                frost[(y * SMALL + x) * 3 + c] = (uint16_t)(sum * 4);
             }
-    for (int i = 0; i < 2; i++) { smooth(g->frost, 3, SMALL * 3); smooth(g->frost, SMALL * 3, 3); }
-    for (int i = 0; i < SMALL * SMALL; i++) {  /* tối đi, đậm màu hơn rồi phủ một lớp TINT 35% */
-        uint16_t *p = g->frost + i * 3;
+    for (int i = 0; i < 2; i++) { smooth(frost, 3, SMALL * 3); smooth(frost, SMALL * 3, 3); }
+    for (int i = 0; i < SMALL * SMALL; i++) {  /* tối đi, đậm màu hơn rồi phủ một lớp TINT */
+        uint16_t *p = frost + i * 3;
         float grey = 0.114f * p[0] + 0.587f * p[1] + 0.299f * p[2];
         for (int c = 0; c < 3; c++) {
-            float v = 0.72f * (grey + 1.35f * ((float)p[c] - grey));
-            p[c] = (uint16_t)(LV_CLAMP(0.0f, v, 255.0f * 64) * 0.65f + DARK[c] * 64 * 0.35f);
+            float v = light * (grey + 1.35f * ((float)p[c] - grey));
+            p[c] = (uint16_t)(LV_CLAMP(0.0f, v, 255.0f * 64) * (1 - tint) + DARK[c] * 64 * tint);
         }
     }
+}
+
+/* Một kênh màu của ảnh mờ, nhân 64. up, down: hai dòng liền nhau; at: ô bên trái; fx, fy: 0..255 */
+static inline int soft(const uint16_t *up, const uint16_t *down, int at, int fx, int fy)
+{
+    int a = up[at] * (256 - fx) + up[at + 3] * fx, b = down[at] * (256 - fx) + down[at + 3] * fx;
+    return ((a >> 8) * (256 - fy) + (b >> 8) * fy) >> 8;
+}
+
+void glass_blur(lv_draw_buf_t *to, int y1, int y2, const lv_draw_buf_t *from, int light, int tint)
+{
+    uint16_t *frost = lv_malloc(SMALL * SMALL * 3 * sizeof(uint16_t));
+    if (!frost) return;
+    make_frost(frost, from, (float)light / 100, (float)tint / 100);
+    for (int y = y1; y < y2; y++) {
+        uint8_t *px = lv_draw_buf_goto_xy(to, 0, (uint32_t)y);
+        int v = LV_CLAMP(0, y * 64 + 32 - 128, (SMALL - 1) * 256 - 1);
+        const uint16_t *up = frost + (v >> 8) * SMALL * 3, *down = up + SMALL * 3;
+        for (int x = 0; x < SIDE; x++, px += 4) {
+            int u = LV_CLAMP(0, x * 64 + 32 - 128, (SMALL - 1) * 256 - 1), at = (u >> 8) * 3;
+            for (int c = 0; c < 3; c++) px[c] = (uint8_t)((soft(up, down, at + c, u & 255, v & 255) + 32) >> 6);
+            px[3] = 255;
+        }
+    }
+    lv_free(frost);
 }
 
 void glass_reset(glass_page_t p)
@@ -101,7 +126,8 @@ void glass_scene(glass_page_t p, lv_obj_t *img, const lv_draw_buf_t *sharp)
         return;
     }
     if (!g->pane) g->pane = lv_draw_buf_create(SIDE, p == GLASS_HOME ? HOME_H : SIDE, LV_COLOR_FORMAT_XRGB8888, 0);
-    make_frost(g);
+    if (!g->frost) g->frost = lv_malloc(SMALL * SMALL * 3 * sizeof(uint16_t));
+    make_frost(g->frost, sharp, 0.72f, 0.35f);
     glass_reset(p);
 }
 
@@ -163,8 +189,7 @@ static void paint(const spec_t *s, page_t *g, int x0, int y0, int w, int h, int 
             uint8_t *px = out + (x0 + x) * 4;
             const uint8_t *was = base + (x0 + x) * 4;
             for (int c = 0; c < 3; c++) {
-                int a = up[at + c] * (256 - fx) + up[at + 3 + c] * fx, b = down[at + c] * (256 - fx) + down[at + 3 + c] * fx;
-                int color = ((a >> 8) * (256 - fy) + (b >> 8) * fy) >> 8;                    /* nhân 64 */
+                int color = soft(up, down, at + c, fx, fy);
                 color = (color * (256 - mix) + tone[c] * 64 * mix + (128 << 6)) >> 14;
                 if (edge > 0) color += (int)((float)(255 - color) * edge * rim);
                 px[c] = (uint8_t)(in >= 1 ? color : was[c] + (int)((float)(color - was[c]) * in));

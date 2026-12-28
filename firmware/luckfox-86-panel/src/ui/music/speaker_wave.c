@@ -32,7 +32,8 @@ static void on_panel(lv_event_t *e)
 
 static void button(int x, bool main, const char *text, lv_event_cb_t cb)
 {
-    lv_obj_t *b = stage_button(wave, x, 600 - FAULT_HIGH, 330, 96, main ? STAGE_INK : lv_color_hex(0x7d2430), cb);
+    lv_obj_t *b = stage_button(wave, x, 600 - FAULT_HIGH, 330, 96, STAGE_INK, cb);
+    fault_button(b, main);
     lv_obj_set_style_radius(b, 28, 0);
     lv_obj_center(lbl(b, fonts_make(28), main ? lv_color_hex(0x1a1530) : STAGE_INK, 0, 0, text));
 }

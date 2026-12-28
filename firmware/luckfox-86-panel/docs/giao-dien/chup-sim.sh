@@ -104,6 +104,38 @@ exit
 47-canh-pho-ghim|17:13|nang,nhac|pins|2500||@theme=2
 47-canh-pho|17:13|nang,nhac,viec,hengio|home|2500||@theme=2
 47-canh-pho-ung-dung|17:13|nang,nhac,viec,hengio,canlam42|apps|2500||@theme=2
+47-ruong-cai-dat|09:40|nang|settings|2000||@theme=1
+47-ruong-hen-gio|09:40|nang,hengio|timer|2000||@theme=1
+47-ruong-loi-nhac|09:40|nang,viec4|reminder|2000||@theme=1
+47-ruong-nhac|09:40|nang,nhac|music|3000|1200:270,570|@theme=1
+47-pho-cai-dat|17:13|nang|settings|2000||@theme=2
+47-pho-hen-gio|17:13|nang,hengio|timer|2000||@theme=2
+47-pho-loi-nhac|17:13|nang,viec4|reminder|2000||@theme=2
+47-pho-nhac|17:13|nang,nhac|music|3000|1200:270,570|@theme=2
+47-ruong-bao-thuc|06:30|nang,baothuc|home|36000||@theme=1
+47-ruong-ban-tin|06:45|mua,viec|briefing|2500||@theme=1
+47-ruong-tim-nhac|09:40|nang|music-search|2600|1000:100,460 1300:200,460 1600:300,460|@theme=1
+47-ruong-chon-noi|09:40|nang|place|2000||@theme=1
+47-pho-bao-thuc|06:30|nang,baothuc|home|36000||@theme=2
+47-pho-ban-tin|06:45|mua,viec|briefing|2500||@theme=2
+47-pho-tim-nhac|17:13|nang|music-search|2600|1000:100,460 1300:200,460 1600:300,460|@theme=2
+47-pho-chon-noi|17:13|nang|place|2000||@theme=2
+47-ruong-xin-chao|09:40|||4000||@theme=1
+47-ruong-dang-noi|09:40|||9200|800:360,657 4500:360,425 5800:42,357 6000:113,357 6200:183,357 6400:254,357 6600:324,357 6800:395,357 7000:466,357 7200:536,357 7400:639,162|@theme=1
+47-ruong-server|09:40|||8500|800:360,657 4500:360,320 5800:102,315 6000:468,534 6200:285,315 6400:102,645 6600:102,315 6800:468,426 7000:285,534 7200:102,645 7400:102,315 7600:102,645 7800:102,315 8000:285,645|@theme=1
+47-ruong-trang-web|09:40|nang|web|2500||@theme=1 @web_pin=261085
+47-pho-xin-chao|17:13|||4000||@theme=2
+47-pho-dang-noi|17:13|||9200|800:360,657 4500:360,425 5800:42,357 6000:113,357 6200:183,357 6400:254,357 6600:324,357 6800:395,357 7000:466,357 7200:536,357 7400:639,162|@theme=2
+47-pho-server|17:13|||8500|800:360,657 4500:360,320 5800:102,315 6000:468,534 6200:285,315 6400:102,645 6600:102,315 6800:468,426 7000:285,534 7200:102,645 7400:102,315 7600:102,645 7800:102,315 8000:285,645|@theme=2
+47-pho-trang-web|17:13|nang|web|2500||@theme=2 @web_pin=261085
+47-ruong-loi-wifi|09:40|nang,loi1|home|2500||@theme=1
+47-ruong-loi-loa|09:40|nang,nhac,loamat|music|5500||@theme=1
+47-ruong-khung-anh|09:40|nang,viec|home|7500|800:360,60>360,560 2200:530,320|@album @theme=1
+47-ruong-khung-anh-slogan|09:40|nang|home|7500|800:360,60>360,560 2200:530,320|@album @theme=1 @slogan=Sống_chậm_lại_một_chút
+47-pho-loi-wifi|17:13|nang,loi1|home|2500||@theme=2
+47-pho-loi-loa|17:13|nang,nhac,loamat|music|5500||@theme=2
+47-pho-khung-anh|17:13|nang,viec|home|7500|800:360,60>360,560 2200:530,320|@album @theme=2
+47-pho-khung-anh-slogan|17:13|nang|home|7500|800:360,60>360,560 2200:530,320|@album @theme=2 @slogan=Sống_chậm_lại_một_chút
 48-thoi-tiet-sap-mua|09:40||weather|4000||@place=21.03_105.85_Hà_Nội
 49-thoi-tiet-dem|20:10||weather|4000||@place=21.03_105.85_Hà_Nội
 50-thoi-tiet-keo-gio|09:40||weather|4500|3000:60,400>300,400+9000|@place=21.03_105.85_Hà_Nội

@@ -1,5 +1,7 @@
 /* Bảng "Phát nhạc ở": dâng từ đáy màn nhạc, chọn giữa loa panel và các loa đã từng nối. Tìm loa mới thì sang screen_speaker */
+#include "city.h"
 #include "lang.h"
+#include "land.h"
 #include "music_parts.h"
 #include "screens.h"
 #include "speakers.h"
@@ -38,6 +40,8 @@ static void add_row(lv_obj_t *list, int i)
     char t[32] = "";
     lv_obj_t *r = stage_button(list, 0, 0, 672, ROW - 12, lv_color_hex(used ? 0x8fd3ff : 0x30294f), NULL);
     lv_obj_set_style_radius(r, 28, 0);
+    if (city_on()) city_glass(r, used ? 0x8fd3ff : 0xffffff, used);
+    else if (land_on()) music_pill(r, used, 0, 5);
     lv_obj_add_event_cb(r, pick, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     lv_obj_align(lbl(r, icon_font(48), used || i < 0 ? c : lv_color_hex(0xffc15a), 0, 0, icon_utf8(i == PANEL ? "tablet" : i == ADD ? "plus" : "speaker")), LV_ALIGN_LEFT_MID, 24, 0);
     lv_font_t *f = fonts_make(32);

@@ -19,6 +19,9 @@
 enum { NET, SOUND, VOICE, QUIET, SCREEN, SAVER, PLACE, DEVICE, GROUPS, NONE = -1 };
 typedef struct { const char *name, *icon; uint32_t water, tile, ink; } group_t;
 extern const group_t GROUP[GROUPS];
+/* Màu trong một nhóm, theo theme: màu của nhóm ở Vịnh biển, màu ruộng ở Ruộng bậc thang; ở Thành phố thì tile là màu nhuốm của ô kính */
+uint32_t group_tile(void);
+uint32_t group_ink(void);
 
 enum { INNER_NONE, INNER_PHOTOS, INNER_SWIPES, INNER_THEME };
 /* Đang ở đâu trong màn Cài đặt */

@@ -1,7 +1,9 @@
 #include "fault.h"
 #include "alert.h"
+#include "city.h"
 #include "device.h"
 #include "home.h"
+#include "land.h"
 #include "lang.h"
 #include "screens.h"
 #include "stage.h"
@@ -96,13 +98,54 @@ static void water(lv_obj_t *wave, const unsigned char *png, size_t size, int y, 
     lv_obj_remove_flag(body, LV_OBJ_FLAG_CLICKABLE);
 }
 
-static void disc(lv_obj_t *wave, int size, int y, lv_opa_t opa)
+/* Ruộng bậc thang: một bờ ruộng đỏ, mép quanh y */
+static void bank(lv_obj_t *wave, int y, int i, uint32_t color, uint32_t line)
 {
-    lv_obj_t *o = box(wave, size, size, STAGE_INK);
+    lv_obj_t *body = box(wave, 720, 720, lv_color_hex(color));
+    lv_obj_set_style_radius(body, 0, 0);
+    lv_obj_set_y(body, y + LAND_EDGE / 2);
+    lv_obj_remove_flag(body, LV_OBJ_FLAG_CLICKABLE);
+    for (int k = 0; k < 2; k++) {
+        lv_obj_t *edge = lv_image_create(wave);
+        lv_image_set_src(edge, land_strip(i, k));
+        lv_obj_set_y(edge, y - LAND_EDGE / 2);
+        lv_obj_set_style_image_recolor(edge, lv_color_hex(k ? line : color), 0);
+        lv_obj_set_style_image_recolor_opa(edge, LV_OPA_COVER, 0);
+    }
+}
+
+/* Thành phố: tấm kính đỏ, mép trên là vệt sáng. Tô đặc để lúc trượt lên không phải trộn với nền */
+static void pane(lv_obj_t *wave)
+{
+    lv_obj_t *body = box(wave, 720, 720 - 62, lv_color_hex(0xa82f38));
+    lv_obj_set_style_radius(body, 0, 0);
+    lv_obj_set_style_bg_grad_color(body, lv_color_hex(0x7c222e), 0);
+    lv_obj_set_style_bg_grad_dir(body, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_border_width(body, 3, 0);
+    lv_obj_set_style_border_side(body, LV_BORDER_SIDE_TOP, 0);
+    lv_obj_set_style_border_color(body, lv_color_hex(0xffb3a8), 0);
+    lv_obj_set_y(body, 61);
+    lv_obj_remove_flag(body, LV_OBJ_FLAG_CLICKABLE);
+}
+
+void fault_button(lv_obj_t *b, bool main)
+{
+    bool city = city_on();
+    lv_obj_set_style_bg_color(b, main ? city ? lv_color_white() : STAGE_INK : city ? lv_color_hex(0xa65a62) : lv_color_hex(0x7d2430), 0);
+    if (main || !city) return;
+    lv_obj_set_style_outline_width(b, 2, 0);
+    lv_obj_set_style_outline_pad(b, -2, 0);
+    lv_obj_set_style_outline_color(b, lv_color_hex(0xc99ba0), 0);
+}
+
+static lv_obj_t *disc(lv_obj_t *wave, int size, int y, lv_color_t color, lv_opa_t opa)
+{
+    lv_obj_t *o = box(wave, size, size, color);
     lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(o, opa, 0);
     lv_obj_set_pos(o, 360 - size / 2, y);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    return o;
 }
 
 static lv_obj_t *centered(lv_obj_t *l, int w)
@@ -119,12 +162,19 @@ lv_obj_t *fault_wave(lv_obj_t *cover, int top, const char *sign, const char *nam
     lv_obj_remove_style_all(wave);
     lv_obj_set_size(wave, 720, 720 - top);
     lv_obj_remove_flag(wave, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_CLICKABLE);
-    water(wave, wave_back_data, wave_back_size, 35, 30, 0x7d2430);
-    disc(wave, 124, 0, 56);                         /* quầng 22 % */
-    disc(wave, 96, 14, LV_OPA_COVER);
-    water(wave, wave_front_data, wave_front_size, 85, 26, 0xc23a3f);
-    lv_obj_t *icon = lbl(wave, icon_font(46), lv_color_hex(0x1a1530), 0, 0, icon_utf8(sign));
-    lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 52 - icon_font(46)->line_height / 2);
+    bool city = city_on();
+    if (city) pane(wave);
+    else if (land_on()) bank(wave, 48, 0, 0x7d2430, 0x4a141d);
+    else water(wave, wave_back_data, wave_back_size, 35, 30, 0x7d2430);
+    disc(wave, 124, 0, city ? lv_color_hex(0xff5a55) : STAGE_INK, city ? 64 : 56);        /* quầng 22 % */
+    lv_obj_t *lamp = disc(wave, 96, 14, city ? lv_color_white() : STAGE_INK, LV_OPA_COVER);
+    if (city) {
+        lv_obj_set_style_border_width(lamp, 3, 0);
+        lv_obj_set_style_border_color(lamp, lv_color_hex(0xff8a80), 0);
+    } else if (land_on()) bank(wave, 100, 1, 0xb23a35, 0x7d2430);
+    else water(wave, wave_front_data, wave_front_size, 85, 26, 0xc23a3f);
+    lv_obj_t *icon = lbl(wave, icon_font(46), lv_color_hex(city ? 0x8c2530 : 0x1a1530), 0, 0, icon_utf8(sign));
+    lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, (city ? 62 : 52) - icon_font(46)->line_height / 2);
     lv_obj_t *title = centered(text_at(wave, fonts_make(48), STAGE_INK, 0, 167, name), 720);
     lv_obj_set_style_text_letter_space(title, -1, 0);
     squeeze(title, 680);
@@ -148,6 +198,7 @@ static void open_wave(voice_fault_t f)
     wave = fault_wave(cover, top, look->icon, tr(look->title), text);
     if (look->button) {
         lv_obj_t *b = stage_button(wave, 24, 592 - top, 672, 104, STAGE_INK, press);
+        fault_button(b, true);
         lv_obj_set_style_radius(b, 36, 0);
         lv_obj_center(lbl(b, fonts_make(36), lv_color_hex(0x1a1530), 0, 0, tr(look->button)));
     }

@@ -1,5 +1,5 @@
 /* Tìm bài: gõ tên, rồi chọn trong các bài tìm được. Tool self.music.search mở thẳng phần kết quả */
-#include "keyboard.h"
+#include "form.h"
 #include "lang.h"
 #include "music_data.h"
 #include "player.h"
@@ -55,12 +55,15 @@ static void build_typing(void)
     lv_textarea_set_max_length(ta, 40);
     lv_textarea_set_placeholder_text(ta, tr("Tên bài, ca sĩ"));
     lv_textarea_set_text(ta, typed);
-    lv_obj_t *b = stage_button(page, 588, 104, 108, 112, lv_color_hex(0xffc15a), search);
-    lv_obj_center(lbl(b, icon_font(50), DARK, 0, 0, icon_utf8("magnify")));
-    b = stage_button(page, 24, 230, 672, 70, TILE, space);           /* bàn phím chung không có phím cách */
+    lv_obj_t *go = stage_button(page, 588, 104, 108, 112, lv_color_hex(0xffc15a), search);
+    lv_obj_center(lbl(go, icon_font(50), DARK, 0, 0, icon_utf8("magnify")));
+    lv_obj_t *b = stage_button(page, 24, 230, 672, 70, TILE, space);           /* bàn phím chung không có phím cách */
     lv_obj_set_style_radius(b, 20, 0);
     lv_obj_center(lbl(b, FONT_BODY, STAGE_INK, 0, 0, tr("dấu cách")));
-    keyboard_create(page, ta, lv_color_hex(0x443a78), lv_color_hex(0x372f68), TILE);
+    form_skin(ta, PART_INPUT);
+    form_skin(go, PART_MAIN);
+    form_skin(b, PART_SPACE);
+    form_keyboard(page, ta, 0x443a78, 0x372f68, 0x30294f);
 }
 
 static void build_results(void)
@@ -86,6 +89,7 @@ static void build_results(void)
         lv_obj_set_width(t, 80);
         lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_RIGHT, 0);
         lv_obj_set_style_text_opa(t, 179, 0);
+        form_row(o, i, 0xffb0a0);
     }
 }
 
@@ -94,6 +98,7 @@ static void build(void *unused)
     (void)unused;
     if (!page) return;                        /* đã rời màn này */
     lv_obj_clean(page);
+    form_back(page, step == TYPING ? FORM_TYPING : FORM_ROWS, (city_t){ .tint = 0xc23a3f, .opa = 30 });
     header_btn(page, 8, 8, "chevron-left", back);
     stage_title(page, step == TYPING ? 30 : 60, 92, step == TYPING ? 62 : 77, step == TYPING ? title : step == WAITING ? tr("Đang tìm") : tr("Chọn bài"));
     if (step == TYPING) build_typing();

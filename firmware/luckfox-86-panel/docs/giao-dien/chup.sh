@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại ảnh nền nhúng vào firmware (assets/nen) từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, hen-gio.html, kham-pha.html và ruong-bac-thang.html (cần Chrome và mạng để tải font icon).
+# Xuất lại ảnh nền nhúng vào firmware (assets/nen) từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, hen-gio.html, kham-pha.html, ruong-bac-thang.html và man-theo-canh.html (cần Chrome và mạng để tải font icon).
 # Ảnh màn hình trong anh/ thì chụp từ bản sim: chup-sim.sh. Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh nen/rbt    chỉ các ảnh có tên bắt đầu như vậy
@@ -17,7 +17,8 @@ one() {
     case "$1" in nen/hg-*) page=hen-gio.html ;; esac
     case "$1" in nen/bia*) page=kham-pha.html ;; esac
     case "$1" in nen/rbt-*) page=ruong-bac-thang.html ;; esac
-    case "$1" in nen/thuyen) size=90,90 ;; nen/hg-thuyen) size=132,132 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; nen/bia-nho*) size=216,216 ;; nen/bia*) size=320,320 ;; esac
+    case "$2" in hinh=*) page=man-theo-canh.html ;; esac
+    case "$1" in nen/thuyen) size=90,90 ;; nen/hg-thuyen) size=132,132 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; nen/bia-nho*) size=216,216 ;; nen/bia*) size=320,320 ;; nen/rbt-nha) size=124,104 ;; nen/rbt-co) size=120,124 ;; nen/tp-xe) size=146,64 ;; esac
     out="$p.png"
     "$CHROME" --headless=new --user-data-dir="$p" --hide-scrollbars --force-device-scale-factor=1 --window-size=$size --default-background-color=00000000 \
         --virtual-time-budget=2500 --screenshot="$out" "file://$DIR/$page?s=1&$2" >"$p.log" 2>&1 &
@@ -56,6 +57,9 @@ nen/tl-noi m=noi&nen
 nen/tl-server m=server&nen
 nen/tl-noi-server m=noiserver&nen
 nen/tl-ma m=ma&nen
+nen/rbt-nha hinh=nha
+nen/rbt-co hinh=co
+nen/tp-xe hinh=xe
 nen/thuyen m=thuyen
 nen/hg-thuyen thuyen
 nen/nl-chuong m=chuong

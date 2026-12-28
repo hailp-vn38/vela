@@ -5,8 +5,10 @@
 #include "apps.h"
 #include "backlight.h"
 #include "chime.h"
+#include "city.h"
 #include "device.h"
 #include "lang.h"
+#include "land.h"
 #include "quiet.h"
 #include "scene.h"
 #include "screens.h"
@@ -44,9 +46,10 @@ static lv_obj_t *sign(lv_obj_t *p, int px, int x, int y, const char *icon) { ret
 /* on: đang bật hoặc đang được chọn. cb nhận arg qua lv_event_get_user_data() */
 static lv_obj_t *tile(int x, int y, int w, int h, bool on, lv_event_cb_t cb, int arg)
 {
-    lv_obj_t *o = stage_button(page, x, y, w, h, lv_color_hex(on ? CREAM : GROUP[nav.group].tile), NULL);
+    lv_obj_t *o = stage_button(page, x, y, w, h, lv_color_hex(on ? CREAM : group_tile()), NULL);
     lv_obj_set_style_radius(o, 28, 0);
-    lv_obj_set_style_text_color(o, lv_color_hex(on ? DARK : GROUP[nav.group].ink), 0);
+    lv_obj_set_style_text_color(o, lv_color_hex(on ? DARK : group_ink()), 0);
+    if (city_on()) city_glass(o, on ? CREAM : group_tile(), on);
     if (cb) lv_obj_add_event_cb(o, cb, LV_EVENT_CLICKED, (void *)(intptr_t)arg);
     else lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
     return o;
@@ -125,7 +128,9 @@ static void level_row(int i, int y, int h)
 {
     static const struct { const level_t *level; uint32_t color; } LEVEL[LEVELS] = {
         [VOLUME] = { &level_volume, CREAM }, [BRIGHT] = { &level_bright, 0xffc15a }, [DAY] = { &level_day, 0xffc15a }, [NIGHT] = { &level_night, 0xa78bff } };
-    slider_create(page, &slider[i], LEVEL[i].level, 24, y, h, GROUP[nav.group].tile, LEVEL[i].color);
+    uint32_t color = land_on() && i != NIGHT ? land()->ripe : LEVEL[i].color;
+    slider_create(page, &slider[i], LEVEL[i].level, 24, y, h, group_tile(), color);
+    if (city_on()) city_glass(slider[i].meter.obj, color, false);
 }
 
 /* ---- thao tác ---- */
@@ -404,7 +409,8 @@ static void build_device(void)
         lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(o, hold_btn, LV_EVENT_ALL, (void *)(intptr_t)i);
         lv_obj_set_style_opa(o, LV_OPA_COVER, LV_STATE_PRESSED);
-        if (i) lv_obj_set_style_bg_color(o, lv_color_hex(0x5a2440), 0);
+        if (i && city_on()) city_glass(o, 0xff5a7a, false);
+        else if (i) lv_obj_set_style_bg_color(o, lv_color_hex(0x5a2440), 0);
         meter_create(&hold[i], o, i ? 0xff7a7f : 0xffc15a, hold_content, (void *)(intptr_t)i);
         meter_set(&hold[i], 0, hold_hint(i, false));
     }

@@ -4,9 +4,11 @@
 #include "album.h"
 #include "backlight.h"
 #include "chime.h"
+#include "city.h"
 #include "device.h"
 #include "forecast.h"
 #include "lang.h"
+#include "land.h"
 #include "photo_frame.h"
 #include "quiet.h"
 #include "reminder.h"
@@ -46,6 +48,10 @@ const group_t GROUP[GROUPS] = {
 
 extern const unsigned char timer_boat_data[], setup_sail2_data[];
 extern const size_t timer_boat_size, setup_sail2_size;
+
+static const uint32_t GLOW[GROUPS] = { 0x8fd3ff, 0xffc15a, 0x7fe0b8, 0xa78bff, 0xffc15a, 0xff8d5c, 0xffa3bd, 0xdfe7f5 };          /* hình của từng nhóm trên kính */
+static const city_t CITY = { .clear = 104, .from = 330, .dim = 46 };
+#define GLASS_ROW 73                          /* tám dòng trên một tấm kính */
 
 nav_t nav = { NONE, INNER_NONE, SWIPE_NONE };
 view_t shown;
@@ -174,8 +180,33 @@ static void water(lv_layer_t *l, int y, int shift, uint32_t color)
     lv_draw_image(l, &d, &a);
 }
 
+uint32_t group_tile(void) { return city_on() ? 0xffffff : land_on() ? land()->tier[6] : GROUP[nav.group].tile; }
+uint32_t group_ink(void) { return city_on() ? 0xffffff : land_on() ? land()->ink : GROUP[nav.group].ink; }
+
+static void draw_land(lv_layer_t *l)
+{
+    const land_t *c = land();
+    if (l->_clip_area.y1 <= TOP) {
+        land_rect(l, 0, 0, 720, TOP + LAND_EDGE, 0, c->sky[0]);
+        land_sun(l, c, 560, TOP, 62);
+        land_rain(l, c);
+        land_house(l, 494, 28, 77);
+    }
+    if (shown.nav.group != NONE) { land_tier(l, c, TOP, 0, c->tier[4]); return; }
+    for (int i = 0; i < GROUPS; i++) if (l->_clip_area.y2 >= TOP + i * TIER - LAND_EDGE) land_tier(l, c, TOP + i * TIER, i, c->tier[i]);
+}
+
+static void draw_city(lv_layer_t *l)
+{
+    if (shown.nav.group != NONE) return;
+    city_pane(l, 24, 120, 672, 8 * GLASS_ROW, 28, 0xffffff, false);
+    for (int i = 1; i < GROUPS; i++) city_shade(l, 26, 120 + i * GLASS_ROW, 668, 2, 0xffffff, 15);
+}
+
 static void draw(lv_event_t *e)
 {
+    if (land_on()) { draw_land(lv_event_get_layer(e)); return; }
+    if (city_on()) { draw_city(lv_event_get_layer(e)); return; }
     static const struct { int r; uint32_t color; } SUN[] = { { 170, 0x5b3279 }, { 104, 0x8b3c7d }, { 50, 0xff8d5c } };
     lv_layer_t *l = lv_event_get_layer(e);
     if (l->_clip_area.y1 <= TOP) {
@@ -288,21 +319,24 @@ static void summary(int i, char *t, size_t cap)
 static void build_tier(lv_obj_t *page, int i)
 {
     char t[80];
-    lv_obj_t *o = box(page, 720, TIER, lv_color_black());
+    bool city = city_on();
+    int h = city ? GLASS_ROW : TIER, left = city ? 26 : 0, right = city ? 670 : 690;
+    lv_obj_t *o = box(page, 720, h, lv_color_black());
     lv_obj_set_style_bg_opa(o, 0, 0);
-    lv_obj_set_y(o, TOP + i * TIER);
-    lv_obj_set_style_text_color(o, lv_color_hex(GROUP[i].ink), 0);
+    lv_obj_set_y(o, (city ? 120 : TOP) + i * h);
+    lv_obj_set_style_text_color(o, lv_color_hex(city ? 0xffffff : land_on() ? land_ink(land(), i) : GROUP[i].ink), 0);
     lv_obj_set_style_opa(o, LV_OPA_60, LV_STATE_PRESSED);
     lv_obj_add_event_cb(o, pick_group, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-    ink(lbl(o, icon_font(40), C_TEXT, 30, TIER / 2 - 17, icon_utf8(GROUP[i].icon)));
-    lv_obj_t *name = ink(text_at(o, fonts_make(34), C_TEXT, 92, TIER / 2 + 14, tr(GROUP[i].name)));
+    lv_obj_t *icon = lbl(o, icon_font(40), city_glow(GLOW[i]), left + 30, h / 2 - 17, icon_utf8(GROUP[i].icon));
+    if (!city) ink(icon);
+    lv_obj_t *name = ink(text_at(o, fonts_make(34), C_TEXT, left + 92, h / 2 + 14, tr(GROUP[i].name)));
     lv_obj_update_layout(name);
-    int x = 92 + lv_obj_get_width(name) + 20;
+    int x = left + 92 + lv_obj_get_width(name) + 20;
     summary(i, t, sizeof(t));
-    lv_obj_t *l = ink(text_at(o, FONT_BODY, C_TEXT, x, TIER / 2 + 11, t));
+    lv_obj_t *l = ink(text_at(o, FONT_BODY, C_TEXT, x, h / 2 + 11, t));
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(l, 690 - x, FONT_BODY->line_height);
-    squeeze(l, 690 - x);
+    lv_obj_set_size(l, right - x, FONT_BODY->line_height);
+    squeeze(l, right - x);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
     lv_obj_set_style_text_opa(l, 217, 0);
 }
@@ -317,10 +351,11 @@ static void build(void)
                    system_erasing ? tr("Đang xóa cài đặt và khởi động lại") : tr("Đang khởi động lại"));
         return;
     }
+    if (city_on()) city_back(root_obj, CITY);
     lv_obj_t *page = box(root_obj, 720, 720, lv_color_black());
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_bg_opa(page, 0, 0);
-    lv_obj_set_style_text_color(page, lv_color_hex(CREAM), 0);
+    lv_obj_set_style_text_color(page, lv_color_hex(city_on() ? 0xffffff : land_on() ? land()->ink : CREAM), 0);
     lv_obj_add_event_cb(page, draw, LV_EVENT_DRAW_MAIN, NULL);
     header_btn(page, 8, 8, "chevron-left", back);
     static const char *const INNER[] = { [INNER_PHOTOS] = "Ảnh màn chờ", [INNER_SWIPES] = "Vuốt 2 ngón", [INNER_THEME] = "Cảnh nền" };
@@ -332,7 +367,7 @@ static void build(void)
     lv_obj_t *in = box(page, 720, 720, lv_color_black());            /* lớp trong suốt, để chữ lấy màu của nhóm */
     lv_obj_set_style_bg_opa(in, 0, 0);
     lv_obj_remove_flag(in, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_text_color(in, lv_color_hex(GROUP[nav.group].ink), 0);
+    lv_obj_set_style_text_color(in, lv_color_hex(group_ink()), 0);
     group_build(in);
 }
 

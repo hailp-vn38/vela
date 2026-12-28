@@ -1,6 +1,8 @@
 /* Một tin: ảnh, tiêu đề, tóm tắt. Vuốt ngang hoặc chạm góc giấy gấp để sang tin khác.
  * Lúc đọc thành tiếng thì nền tối, màn tự lật theo tin đang đọc; Orb do lớp thoại vẽ. Thiết kế: docs/giao-dien.md */
+#include "city.h"
 #include "lang.h"
+#include "land.h"
 #include "news_parts.h"
 #include "screens.h"
 #include "voice.h"
@@ -95,16 +97,24 @@ static lv_obj_t *disc(lv_obj_t *p, int x, const char *icon, int size, lv_event_c
     lv_obj_set_style_opa(hit, LV_OPA_70, LV_STATE_PRESSED);
     lv_obj_add_flag(hit, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_add_event_cb(hit, cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *d = box(hit, 68, 68, lv_color_hex(PEN));
+    lv_obj_t *d = box(hit, 68, 68, lv_color_hex(city_on() ? 0x0f1626 : land_on() ? land()->tier[7] : PEN));
     lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, 0);
     lv_obj_remove_flag(d, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_center(d);
-    lv_obj_center(lbl(d, icon_font(size), lv_color_hex(PAPER), 0, 0, icon_utf8(icon)));
+    lv_obj_center(lbl(d, icon_font(size), lv_color_hex(city_on() ? 0xffffff : land_on() ? land()->ink : PAPER), 0, 0, icon_utf8(icon)));
     return hit;
 }
 
 static void add_controls(sheet_t *s, lv_color_t c)
 {
+    if (land_on()) {                          /* dấu chấm nằm trên một bậc ruộng tối */
+        lv_obj_t *ground = box(s->o, 720, 56, lv_color_hex(land()->tier[4]));
+        lv_obj_set_pos(ground, 0, 664);
+        lv_obj_set_style_radius(ground, 0, 0);
+        lv_obj_remove_flag(ground, LV_OBJ_FLAG_CLICKABLE);
+        news_edge(s->o, 664, land()->tier[4]);
+        c = lv_color_hex(land()->ink);
+    }
     int topic, item, n = news.topic[s->topic].count;
     after(s, &topic, &item);
     for (int i = 0, x = 40; i < n; x += (i++ == s->item ? 44 : 16) + 8) {
@@ -114,7 +124,7 @@ static void add_controls(sheet_t *s, lv_color_t c)
         lv_obj_set_pos(b, x, 684);
         lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
     }
-    uint32_t next = topic == s->topic ? (news_night() ? 0x0d0b1f : PEN) : news_paper(news.topic[topic].color);
+    uint32_t next = topic == s->topic ? (news_night() ? 0x0d0b1f : PEN) : city_on() ? news_glow(news.topic[topic].color) : news_paper(news.topic[topic].color);
     lv_obj_t *fold = box(s->o, 120, 120, c);
     lv_obj_set_style_bg_opa(fold, 0, 0);
     lv_obj_set_pos(fold, 600, 600);
@@ -153,6 +163,10 @@ static void fill(sheet_t *s, int topic, int item, int x)
     s->waiting = photo == PHOTO_WAIT;
     s->o = box(stage, 720, 720, lv_color_hex(say ? news_dark(t->color) : news_paper(t->color)));
     lv_obj_set_style_radius(s->o, 0, 0);
+    if (city_on()) {
+        lv_obj_set_style_bg_color(s->o, lv_color_hex(0x121826), 0);
+        lv_obj_set_style_bg_opa(s->o, LV_OPA_60, 0);
+    }
     lv_obj_set_x(s->o, x);
     lv_obj_add_flag(s->o, LV_OBJ_FLAG_EVENT_BUBBLE);
 
@@ -163,6 +177,12 @@ static void fill(sheet_t *s, int topic, int item, int x)
         lv_obj_set_style_radius(blank, 0, 0);
         lv_obj_remove_flag(blank, LV_OBJ_FLAG_CLICKABLE);
     } else news_text(s->o, 28, 34, c, 108, 37, say ? 580 : 410, 1, t->name);
+    if (high && city_on()) {
+        lv_obj_t *line = box(s->o, 720, 3, lv_color_hex(news_glow(t->color)));
+        lv_obj_set_y(line, high);
+        lv_obj_remove_flag(line, LV_OBJ_FLAG_CLICKABLE);
+    }
+    if (high && land_on()) news_edge(s->o, high, say ? news_dark(t->color) : news_paper(t->color));
 
     int size = has ? 40 : 56, step = has ? 48 : 66;
     if (say) { size = 48; step = 56; if (news_lines(a->title, 48, 56, 640) > 3) { size = 40; step = 48; } }
@@ -285,6 +305,10 @@ static void create(lv_obj_t *root)
 {
     stage = box(root, 720, 720, lv_color_hex(PEN));
     lv_obj_set_style_radius(stage, 0, 0);
+    if (city_on()) {
+        city_back(root, (city_t){ .side = true });
+        lv_obj_set_style_bg_opa(stage, 0, 0);
+    }
     static const lv_event_code_t CODE[] = { LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST };
     for (int i = 0; i < 4; i++) lv_obj_add_event_cb(stage, drag, CODE[i], NULL);
     for (int i = 0; i < 2; i++) { sheets[i].o = NULL; sheets[i].px = lv_malloc(NEWS_PHOTO_SIZE); }

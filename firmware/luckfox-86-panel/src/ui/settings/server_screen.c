@@ -1,7 +1,7 @@
 /* Màn địa chỉ server, dùng cả lúc thiết lập ban đầu và trong Cài đặt: nhập số, rồi hỏi thử server ngay.
  * Không nối được thì trả lại địa chỉ cũ. Server đòi mã đăng ký thì lớp thoại (talk.c) tự mở màn mã. */
 #include "device.h"
-#include "keyboard.h"
+#include "form.h"
 #include "lang.h"
 #include "screens.h"
 #include "setup.h"
@@ -61,9 +61,10 @@ static void changed(lv_event_t *e)
     lv_obj_set_x(ghost, 24 + 32 + w + 3);
 }
 
-static lv_obj_t *key(int col, int row, int rows, lv_color_t bg, lv_event_cb_t cb, uint32_t ch)
+static lv_obj_t *key(int col, int row, int rows, lv_color_t bg, part_t part, lv_event_cb_t cb, uint32_t ch)
 {
     lv_obj_t *b = stage_button(root_obj, 24 + col * 171, 268 + row * 109, 159, rows * 109 - 11, bg, cb);
+    form_skin(b, part);
     lv_obj_set_style_radius(b, 20, 0);
     lv_obj_remove_event_cb(b, cb);
     lv_obj_add_event_cb(b, cb, ch || cb == erase ? LV_EVENT_PRESSED : LV_EVENT_CLICKED, (void *)(uintptr_t)ch);
@@ -76,16 +77,17 @@ static void keypad(void)
     static const char KEYS[] = "123456789.0:";
     for (int i = 0; i < 12; i++) {
         char t[2] = { KEYS[i], 0 };
-        lv_obj_center(lbl(key(i % 3, i / 3, 1, ROW, digit, (uint32_t)KEYS[i]), fonts_make(48), STAGE_INK, 0, 0, t));
+        lv_obj_center(lbl(key(i % 3, i / 3, 1, ROW, PART_KEY, digit, (uint32_t)KEYS[i]), fonts_make(48), STAGE_INK, 0, 0, t));
     }
-    lv_obj_center(lbl(key(3, 0, 1, KEY, erase, 0), &lv_font_montserrat_40, STAGE_INK, 0, 0, LV_SYMBOL_BACKSPACE));
-    lv_obj_center(lbl(key(3, 1, 1, KEY, to_letters, 0), fonts_make(32), STAGE_INK, 0, 0, "abc"));
-    lv_obj_center(lbl(key(3, 2, 2, lv_color_hex(0xffc15a), submit, 0), icon_font(64), DARK, 0, 0, icon_utf8("arrow-right")));
+    lv_obj_center(lbl(key(3, 0, 1, KEY, PART_FN, erase, 0), &lv_font_montserrat_40, STAGE_INK, 0, 0, LV_SYMBOL_BACKSPACE));
+    lv_obj_center(lbl(key(3, 1, 1, KEY, PART_FN, to_letters, 0), fonts_make(32), STAGE_INK, 0, 0, "abc"));
+    lv_obj_center(lbl(key(3, 2, 2, lv_color_hex(0xffc15a), PART_MAIN, submit, 0), icon_font(64), DARK, 0, 0, icon_utf8("arrow-right")));
 }
 
 static void build_edit(void)
 {
-    stage_backdrop(root_obj, setup_server_data, setup_server_size);
+    if (form_bay()) stage_backdrop(root_obj, setup_server_data, setup_server_size);
+    form_back(root_obj, letters ? FORM_PASS : error[0] ? FORM_PAD_BAD : FORM_PAD, (city_t){ 0 });
     stage_header_btn(root_obj, 8, 8, "chevron-left", leave);
     bool bad = error[0], small = strlen(error) > 60;
     lv_obj_t *t = stage_text(root_obj, 92, 55, bad ? error : tr("Địa chỉ server"));
@@ -97,10 +99,11 @@ static void build_edit(void)
         lv_obj_set_y(t, 20);
     }
     ta = stage_input(root_obj, 104, letters ? 552 : 672, 112, 54, bad);
+    form_skin(ta, bad ? PART_BAD : PART_INPUT);
     lv_obj_set_style_text_letter_space(ta, -1, 0);
     lv_textarea_set_max_length(ta, SERVER_MAX - 1);
     lv_textarea_set_text(ta, addr);
-    ghost = text_at(root_obj, fonts_make(54), bad ? STAGE_INK : DARK, 0, 179, ":8000");
+    ghost = text_at(root_obj, fonts_make(54), bad || !form_bay() ? STAGE_INK : DARK, 0, 179, ":8000");
     lv_obj_set_style_text_letter_space(ghost, -1, 0);
     lv_obj_set_style_text_opa(ghost, 115, 0);
     changed(NULL);
@@ -108,7 +111,8 @@ static void build_edit(void)
     if (letters) {
         lv_obj_t *go = stage_button(root_obj, 588, 104, 108, 112, lv_color_hex(0xffc15a), submit);
         lv_obj_center(lbl(go, icon_font(50), DARK, 0, 0, icon_utf8("arrow-right")));
-        keyboard_create(root_obj, ta, ROW, lv_color_hex(0x372f68), KEY);
+        form_skin(go, PART_MAIN);
+        form_keyboard(root_obj, ta, 0x443a78, 0x372f68, 0x1f1a45);
     } else keypad();
     if (bad || !setup_running()) {
         t = lbl(root_obj, FONT_SMALL, STAGE_INK, 28, letters ? 248 : 231, "");

@@ -135,6 +135,7 @@ foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.t
   "bell:assets/nen/nl-chuong.png" "hourglass:assets/nen/nl-dong-ho.png"
   "wave_back:assets/nen/nl-song1.png" "wave_front:assets/nen/nl-song2.png"
   "timer_boat:assets/nen/hg-thuyen.png"
+  "house:assets/nen/rbt-nha.png" "stork:assets/nen/rbt-co.png" "car:assets/nen/tp-xe.png"
   "hill_left:assets/nen/doi1.png" "hill_right:assets/nen/doi2.png" ${COVERS} ${TERRACE} ${CITY})
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 name)

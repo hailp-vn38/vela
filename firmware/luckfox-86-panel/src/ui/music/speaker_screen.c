@@ -1,6 +1,8 @@
 /* Tìm và nối loa Bluetooth. Đĩa ở đáy là panel, loa sóng mạnh nằm vòng trong; nối xong thì mặt nước là âm lượng của loa.
  * Có gì đổi thì dựng lại cả trang, trừ lúc ngón tay còn trên màn. Mẫu: docs/giao-dien/loa.html */
+#include "city.h"
 #include "lang.h"
+#include "land.h"
 #include "music_data.h"
 #include "music_parts.h"
 #include "screens.h"
@@ -8,9 +10,9 @@
 #include "stage.h"
 #include "widgets.h"
 
-#define TILE lv_color_hex(0x30294f)
-#define KNOWN lv_color_hex(0xffc15a)
-#define FRESH lv_color_hex(0x8fd3ff)
+#define TILE 0x30294f
+#define KNOWN lv_color_hex(land_on() ? land()->ripe : 0xffc15a)
+#define FRESH lv_color_hex(!land_on() ? 0x8fd3ff : scene_screen() == SCENE_NIGHT ? 0xbfe3d2 : land()->water)
 #define CY 740                                /* tâm các vòng, dưới đáy màn */
 #define ON_MAP 5
 #define DOTS 5
@@ -77,9 +79,10 @@ static lv_obj_t *circle(int x, int y, int r, lv_color_t c)
 
 static lv_obj_t *pill(int x, int y, int w, int h, int radius, bool main, const char *text, lv_event_cb_t cb)
 {
-    lv_obj_t *b = stage_button(page, x, y, w, h, main ? MUSIC_INK : TILE, cb);
+    lv_obj_t *b = stage_button(page, x, y, w, h, MUSIC_INK, cb);
     lv_obj_set_style_radius(b, radius, 0);
-    lv_obj_set_style_text_color(b, main ? MUSIC_DARK : MUSIC_INK, 0);
+    music_pill(b, main, TILE, 5);
+    if (city_on() && main) city_glass(b, 0x8fd3ff, true);
     lv_obj_center(squeeze(ink(lbl(b, fonts_make(28), MUSIC_INK, 0, 0, text)), w - 32));
     return b;
 }
@@ -134,24 +137,38 @@ static void add_device(int i)
     lv_obj_set_size(l, 216, 29 + FONT_BODY->line_height);
 }
 
-static void light_up(void)
+static lv_color_t ring_color(int i, bool lit)
 {
     static const uint32_t CALM[] = { 0x4a3377, 0x33265c, 0x251d47 }, LIT[] = { 0x6f4ea8, 0x5c4192, 0x413070 };
+    if (city_on()) return lv_color_hex(lit ? 0xd9ccff : 0xa78bff);
+    if (land_on()) return lv_color_hex(scene_mix(land()->tier[4 + i], land()->ripe, lit ? 30 : 0));
+    return lv_color_hex(lit ? LIT[i] : CALM[i]);
+}
+
+static void light_up(void)
+{
     for (int i = 0; i < 3 && view == MAP; i++) {
-        lv_color_t c = lv_color_hex(speakers()->finding && step % 4 == i ? LIT[i] : CALM[i]);
+        lv_color_t c = ring_color(i, speakers()->finding && step % 4 == i);
         if (!lv_color_eq(lv_obj_get_style_bg_color(ring[i], 0), c)) lv_obj_set_style_bg_color(ring[i], c, 0);
     }
     for (int i = 0; i < DOTS && view == LINK; i++)
-        lv_obj_set_style_bg_color(dot[i], i == step % DOTS || i == (step + DOTS - 1) % DOTS ? KNOWN : lv_color_hex(0x8a6fb0), 0);
+        lv_obj_set_style_bg_color(dot[i], i == step % DOTS || i == (step + DOTS - 1) % DOTS ? KNOWN : lv_color_hex(land_on() ? scene_mix(land()->tier[5], land()->ripe, 35) : 0x8a6fb0), 0);
 }
 
 static void build_map(void)
 {
     static const int R[] = { 270, 430, 590 };
-    static const uint32_t CALM[] = { 0x4a3377, 0x33265c, 0x251d47 };
     const speakers_t *s = speakers();
     char t[96];
-    for (int i = 2; i >= 0; i--) ring[i] = circle(360, CY, R[i], lv_color_hex(CALM[i]));
+    for (int i = 2; i >= 0; i--) {
+        ring[i] = circle(360, CY, R[i], ring_color(i, false));
+        if (theme_get() == THEME_BAY) continue;
+        lv_obj_set_style_border_width(ring[i], land_on() ? 5 : 3, 0);
+        lv_obj_set_style_border_color(ring[i], lv_color_hex(land_on() ? land()->bank : 0xc9baff), 0);
+        if (!city_on()) continue;
+        lv_obj_set_style_border_opa(ring[i], (lv_opa_t)(170 - 45 * i), 0);
+        lv_obj_set_style_bg_opa(ring[i], 28, 0);
+    }
     if (view == LINK) {
         for (int i = 0; i < DOTS; i++) dot[i] = circle(360, 584 - i * 38, 10, KNOWN);
         lv_obj_center(lbl(circle(360, 280, 90, MUSIC_INK), icon_font(104), MUSIC_DARK, 0, 0, icon_utf8("speaker")));
@@ -184,8 +201,10 @@ static void add_row(lv_obj_t *list, int i)
 {
     const speaker_t *s = speaker_at(i);
     bool used = i == speakers()->on;
-    lv_obj_t *r = stage_button(list, 0, 0, 672, 92, used ? FRESH : TILE, NULL);
+    lv_obj_t *r = stage_button(list, 0, 0, 672, 92, FRESH, NULL);
     lv_obj_set_style_radius(r, 28, 0);
+    if (city_on()) city_glass(r, used ? 0x8fd3ff : 0xffffff, used);
+    else if (!used) music_pill(r, false, TILE, 5);
     lv_obj_add_event_cb(r, pick, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     lv_color_t c = used ? MUSIC_DARK : MUSIC_INK;
     lv_obj_align(lbl(r, icon_font(48), used ? MUSIC_DARK : s->known ? KNOWN : FRESH, 0, 0, icon_utf8("speaker")), LV_ALIGN_LEFT_MID, 24, 0);
@@ -223,6 +242,26 @@ static int sea(void) { return SEA_0 - (SEA_0 - SEA_100) * speakers()->volume / 1
 static void draw(lv_event_t *e)
 {
     lv_layer_t *l = lv_event_get_layer(e);
+    int y = sea();
+    if (city_on()) {
+        city_water(l, 0, y, 720, 720, 0x2468a6);
+        city_car(l, 330, y - 28, 90, 0x8fd3ff);
+        return;
+    }
+    if (land_on()) {
+        const land_t *c = land();
+        land_rect(l, 0, 0, 720, y + LAND_EDGE, 0, c->sky[0]);
+        land_sun(l, c, 300, y - 6, 95);
+        land_rain(l, c);
+        land_tier(l, c, y, 1, c->water);
+        land_glint(l, c, 230, y + 38, 150);
+        land_glint(l, c, 60, y + 104, 110);
+        land_glint(l, c, 290, y + 136, 90);
+        land_stork(l, 330, y + 4, 80);
+        land_tier(l, c, 480, 0, c->tier[5]);
+        land_tier(l, c, 604, 1, c->tier[7]);
+        return;
+    }
     draw_boat(l, BOAT_X, sea(), lv_color_hex(song_accent()));
     draw_sea(l, sea());
 }
@@ -236,7 +275,8 @@ static void show_volume(int old)
     lv_obj_set_y(percent, y - 24 - (lv_obj_get_style_text_font(percent, 0)->line_height - lv_obj_get_style_text_font(percent, 0)->base_line));
     lv_obj_set_y(caption, y + 16);
     lv_area_t a = { 0, LV_MIN(old, y) - 52, 719, LV_MAX(old, y) + 8 };
-    lv_obj_invalidate_area(page, &a);
+    if (theme_get() == THEME_BAY) lv_obj_invalidate_area(page, &a);
+    else lv_obj_invalidate(page);             /* mặt trời đi theo mặt nước */
 }
 
 static void touch(lv_event_t *e)
@@ -278,7 +318,7 @@ static void build_done(void)
     record(468, 258, 188);
     percent = text_at(page, fonts_make(80), MUSIC_INK, 40, 0, "");
     lv_obj_set_style_text_letter_space(percent, -1, 0);
-    caption = lbl(page, FONT_BODY, MUSIC_INK, 42, 0, tr("Âm lượng"));
+    caption = lbl(page, FONT_BODY, land_on() ? lv_color_hex(land_wet(land())) : MUSIC_INK, 42, 0, tr("Âm lượng"));
     show_volume(sea());
     one_line(text_at(page, fonts_make(48), MUSIC_INK, 40, 555, speaker_at(on)->name), 640);
     playing = one_line(text_at(page, fonts_make(26), MUSIC_INK, 42, 594, ""), 640);
@@ -321,6 +361,11 @@ static void tick(lv_timer_t *t)
         page = box(root_obj, 720, 720, MUSIC_DARK);
         lv_obj_set_style_radius(page, 0, 0);
         lv_obj_set_style_text_color(page, MUSIC_INK, 0);
+        if (land_on()) lv_obj_set_style_bg_color(page, lv_color_hex(land()->sky[0]), 0);
+        if (city_on()) {
+            city_back(root_obj, view == DONE ? (city_t){ .clear = 720, .dim = 42 } : (city_t){ .tint = 0x0b1020, .opa = 25 });
+            lv_obj_set_style_bg_opa(page, 0, 0);
+        }
         if (view == DONE) build_done();
         else if (view == LIST) build_list();
         else { build_map(); light_up(); }

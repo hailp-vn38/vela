@@ -1,6 +1,8 @@
 /* Lời bài hát: câu đang hát đứng yên một chỗ, màu nhấn phủ dần theo lời; con thuyền trên mặt nước là vị trí trong bài.
  * Bài không có mốc thời gian thì lời tự cuộn chậm. Thiết kế: docs/giao-dien.md */
+#include "city.h"
 #include "lang.h"
+#include "land.h"
 #include "lyrics.h"
 #include "music_data.h"
 #include "music_parts.h"
@@ -123,9 +125,32 @@ static void words_at(lv_layer_t *l, const char *t, int y, lv_color_t c)
     lv_draw_label(l, &d, &a);
 }
 
+static void draw_sky(lv_layer_t *l)
+{
+    if (city_on()) { city_draw(l); return; }
+    land_rect(l, 0, 0, 720, SEA + LAND_EDGE, 0, land()->sky[0]);
+    land_sun(l, land(), 560, SEA - 16, 105);
+}
+
+/* Dải đáy của hai cảnh kia: con cò hay xe bay thay con thuyền */
+static void draw_ground(lv_layer_t *l)
+{
+    if (city_on()) {
+        city_shade(l, 0, SEA, 720, 720 - SEA, 0x0f1626, 55);
+        city_shade(l, 0, SEA, 720, 3, 0xffffff, 33);
+        land_rect(l, 0, SEA, boat, 3, 0, 0xffd9a0);
+        city_car(l, boat, SEA - 22, 72, 0xffd9a0);
+        return;
+    }
+    land_tier(l, land(), SEA, 1, land()->tier[4]);
+    land_stork(l, boat, SEA + 5, 50);
+    land_tier(l, land(), 620, 0, land()->tier[7]);
+}
+
 static void draw_line(lv_layer_t *l, int i, int y)
 {
-    lv_color_t accent = lv_color_hex(music_now()->accent), dim = lv_color_mix(MUSIC_INK, lv_color_hex(color), 115);
+    bool bay = theme_get() == THEME_BAY;
+    lv_color_t accent = bay ? lv_color_hex(music_now()->accent) : MUSIC_KEY, dim = lv_color_mix(MUSIC_INK, lv_color_hex(land_on() ? land()->sky[1] : color), city_on() ? 150 : land_on() ? 135 : 115);
     bool now = shown->timed && i == live;
     if (!line[i].rows) {
         for (int k = 0; k < 3; k++) rect(l, X0 + k * 44, y + 14, 24, 24, LV_RADIUS_CIRCLE, now && fill > k ? accent : dim);
@@ -139,7 +164,14 @@ static void draw_line(lv_layer_t *l, int i, int y)
         l->_clip_area.x2 = LV_MIN(old.x2, X0 + LV_MIN(sung, row[r].w) - 1);
         if (sung > 0 && l->_clip_area.x1 <= l->_clip_area.x2) {
             /* chữ dưới phải mất hẳn, nếu không viền chữ còn lẫn màu cũ */
-            rect(l, X0, y, LV_MIN(sung, row[r].w), ROW_H, 0, lv_color_hex(color));
+            if (bay) rect(l, X0, y, LV_MIN(sung, row[r].w), ROW_H, 0, lv_color_hex(color));
+            else {
+                lv_area_t part = l->_clip_area;
+                l->_clip_area.y1 = LV_MAX(part.y1, y);
+                l->_clip_area.y2 = LV_MIN(part.y2, y + ROW_H - 1);
+                if (l->_clip_area.y1 <= l->_clip_area.y2) draw_sky(l);
+                l->_clip_area = part;
+            }
             words_at(l, row[r].text, y, accent);
         }
         l->_clip_area = old;
@@ -151,6 +183,7 @@ static void draw(lv_event_t *e)
 {
     lv_layer_t *l = lv_event_get_layer(e);
     lv_area_t old = l->_clip_area;
+    if (land_on()) draw_sky(l);
     bool whole = shown && shown->timed && !browsing;      /* đang chạy theo bài: chỉ hiện câu nằm trọn trong vùng lời */
     l->_clip_area.y1 = LV_MAX(old.y1, TOP);
     l->_clip_area.y2 = LV_MIN(old.y2, END - 1);
@@ -160,7 +193,8 @@ static void draw(lv_event_t *e)
         draw_line(l, i, y);
     }
     l->_clip_area = old;
-    if (old.y2 < SEA - 54) return;
+    if (old.y2 < SEA - 64) return;
+    if (theme_get() != THEME_BAY) { draw_ground(l); return; }
     draw_boat(l, boat, SEA, lv_color_hex(music_now()->accent));
     draw_sea(l, SEA);
 }
@@ -231,6 +265,7 @@ static void sail(int ms)
     lv_snprintf(t, sizeof(t), "%d:%02d", length / 60, length % 60);
     set_text(length_lbl, t);
     if (x == boat) return;
+    if (theme_get() != THEME_BAY) { boat = x; redraw(0, SEA - 64, 720, 76); return; }
     redraw(boat - 28, SEA - 52, 56, 62);
     boat = x;
     redraw(boat - 28, SEA - 52, 56, 62);
@@ -241,6 +276,7 @@ static void refresh(bool first)
     if (first || color != music_now()->color) {
         color = music_now()->color;
         lv_obj_set_style_bg_color(page, lv_color_hex(color), 0);
+        if (city_on()) city_back(lv_obj_get_parent(page), (city_t){ .tint = color, .opa = 42 });
         if (disc) lv_obj_delete(disc);
         disc = disc_picture(page, 628, 12, 76, 0, 76, color, music_now()->accent);
         music_label(disc, 38, 38, 19, 100);
@@ -334,7 +370,7 @@ static void touch(lv_event_t *e)
 static lv_obj_t *button(int x, const char *icon, music_cmd_t cmd)
 {
     bool main = cmd == MUSIC_PAUSE;
-    lv_obj_t *b = box(page, 84, 84, MUSIC_INK);
+    lv_obj_t *b = box(page, 84, 84, MUSIC_KEY);
     lv_obj_set_pos(b, x, 622);
     lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
     if (!main) lv_obj_set_style_bg_opa(b, 0, 0);
@@ -358,6 +394,7 @@ static void create(lv_obj_t *root)
 {
     page = box(root, 720, 720, MUSIC_DARK);
     lv_obj_set_style_radius(page, 0, 0);
+    if (theme_get() != THEME_BAY) lv_obj_set_style_bg_opa(page, 0, 0);
     lv_obj_set_style_text_color(page, MUSIC_INK, 0);
     lv_obj_add_event_cb(page, draw, LV_EVENT_DRAW_MAIN_END, NULL);
     lv_obj_add_event_cb(page, touch, LV_EVENT_ALL, NULL);
@@ -381,7 +418,7 @@ static void create(lv_obj_t *root)
     lv_obj_add_event_cb(corner, to_player, LV_EVENT_CLICKED, NULL);
     mic_btn = wake_mic(page, 532);
     lv_obj_set_y(mic_btn, 8);
-    live_btn = box(page, 194, 64, MUSIC_INK);
+    live_btn = box(page, 194, 64, MUSIC_KEY);
     lv_obj_set_pos(live_btn, 420, 18);
     lv_obj_set_style_radius(live_btn, 32, 0);
     lv_obj_set_style_opa(live_btn, LV_OPA_50, LV_STATE_PRESSED);

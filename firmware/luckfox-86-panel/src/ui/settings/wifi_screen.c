@@ -3,8 +3,10 @@
  *   - Chạm mạng đang dùng: lúc thiết lập thì đi tiếp, trong Cài đặt thì hỏi quên mạng. Nhấn giữ mạng đã lưu cũng hỏi quên.
  * Mỗi trang (danh sách, mật khẩu, đang nối, quên mạng) dựng lại cả màn. Lệnh wpa_cli chạy ở luồng nền (platform/wifi.c);
  * timer 200 ms đọc kết quả khi wifi_version() đổi. */
-#include "keyboard.h"
+#include "city.h"
+#include "form.h"
 #include "lang.h"
+#include "land.h"
 #include "screens.h"
 #include "setup.h"
 #include "stage.h"
@@ -18,7 +20,6 @@ extern const unsigned char setup_wifi_data[], setup_pass_data[], setup_sail_data
 extern const size_t setup_wifi_size, setup_pass_size, setup_sail_size;
 
 #define ROW  lv_color_hex(0x332e63)
-#define KEY  lv_color_hex(0x17143a)
 #define SKY  lv_color_hex(0x8fd3ff)
 #define DARK lv_color_hex(0x1a1530)
 #define PASS_MIN 8                            /* WPA-PSK: 8-63 ký tự */
@@ -74,6 +75,7 @@ static void pass_changed(lv_event_t *e)
     bool ok = strlen(lv_textarea_get_text(ta)) >= PASS_MIN;
     lv_obj_set_style_bg_color(go_btn, ok ? lv_color_hex(0xffc15a) : ROW, 0);
     lv_obj_set_style_text_color(go_btn, ok ? DARK : lv_color_hex(0x8f88bd), 0);
+    form_skin(go_btn, ok ? PART_MAIN : PART_OFF);
 }
 
 static void pass_eye(lv_event_t *e)
@@ -88,22 +90,24 @@ static void build_pass(void)
 {
     char t[120];
     snprintf(t, sizeof(t), tr("Mật khẩu của %s"), sel_ssid);
-    stage_backdrop(root_obj, setup_pass_data, setup_pass_size);
+    if (form_bay()) stage_backdrop(root_obj, setup_pass_data, setup_pass_size);
+    form_back(root_obj, FORM_PASS, (city_t){ 0 });
     page_title(wrong_pass ? tr("Sai mật khẩu, nhập lại nhé") : t);
     ta = stage_input(root_obj, 112, 548, 104, 40, wrong_pass);
+    form_skin(ta, wrong_pass ? PART_BAD : PART_INPUT);
     lv_obj_set_style_pad_right(ta, 92, 0);
     lv_textarea_set_password_mode(ta, true);
     lv_textarea_set_password_show_time(ta, 800);
     lv_textarea_set_max_length(ta, 63);
     lv_textarea_set_placeholder_text(ta, tr("Từ 8 ký tự"));
     lv_obj_t *eye = header_btn(root_obj, 486, 122, "eye-off", pass_eye);
-    lv_obj_set_style_text_color(eye, wrong_pass ? STAGE_INK : DARK, 0);
+    lv_obj_set_style_text_color(eye, wrong_pass || !form_bay() ? STAGE_INK : DARK, 0);
     eye_lbl = lv_obj_get_child(eye, 0);
     go_btn = stage_button(root_obj, 588, 112, 108, 104, ROW, pass_go);
     lv_obj_center(ink(lbl(go_btn, icon_font(50), DARK, 0, 0, icon_utf8("arrow-right"))));
     pass_changed(NULL);
     lv_obj_add_event_cb(ta, pass_changed, LV_EVENT_VALUE_CHANGED, NULL);
-    keyboard_create(root_obj, ta, ROW, lv_color_hex(0x28245a), KEY);
+    form_keyboard(root_obj, ta, 0x332e63, 0x28245a, 0x17143a);
 }
 
 /* ---------- quên mạng ---------- */
@@ -117,14 +121,17 @@ static void forget(lv_event_t *e)
 
 static void build_forget(void)
 {
-    stage_backdrop(root_obj, setup_pass_data, setup_pass_size);
+    if (form_bay()) stage_backdrop(root_obj, setup_pass_data, setup_pass_size);
+    if (form_back(root_obj, FORM_FIELD, (city_t){ .clear = 720, .dim = 40 })) city_frost(24, 592, 329, 104, 30);
     page_title(tr("Quên mạng này?"));
     stage_title(root_obj, 54, 38, 180, sel_ssid);
-    stage_text(root_obj, 40, 350, tr("Mật khẩu đã lưu sẽ bị xóa."));
+    stage_text(root_obj, 40, form_bay() ? 350 : 236, tr("Mật khẩu đã lưu sẽ bị xóa."));
     lv_obj_t *no = stage_button(root_obj, 24, 592, 329, 104, ROW, to_list);
     lv_obj_center(lbl(no, fonts_make(36), STAGE_INK, 0, 0, tr("Giữ lại")));
+    form_skin(no, PART_BTN);
     lv_obj_t *yes = stage_button(root_obj, 367, 592, 329, 104, STAGE_RED, forget);
     lv_obj_center(lbl(yes, fonts_make(36), STAGE_INK, 0, 0, tr("Quên mạng")));
+    form_skin(yes, PART_WIPE);
 }
 
 /* ---------- danh sách ---------- */
@@ -155,14 +162,25 @@ static void add_row(int i, const char *ip)
     int dbm = n->signal;
     char icon[24];
     snprintf(icon, sizeof(icon), "wifi-strength-%d", dbm >= -55 ? 4 : dbm >= -65 ? 3 : dbm >= -75 ? 2 : 1);
-    lv_color_t text = n->current ? DARK : STAGE_INK;
-    lv_obj_t *r = box(list, 672, 92, n->current ? SKY : ROW);
+    const land_t *c = land();
+    lv_color_t text = n->current ? DARK : STAGE_INK, sign = n->current ? DARK : SKY, bg = n->current ? SKY : ROW;
+    if (land_on()) {
+        text = sign = lv_color_hex(n->current ? land_ink(c, 1) : c->ink);
+        bg = lv_color_hex(c->tier[n->current ? 1 : 7]);
+    }
+    lv_obj_t *r = box(list, 672, 92, bg);
+    if (city_on()) city_glass(r, n->current ? 0x8fd3ff : 0xffffff, n->current);
+    else if (land_on() && !n->current) {
+        lv_obj_set_style_outline_width(r, 2, 0);
+        lv_obj_set_style_outline_pad(r, -2, 0);
+        lv_obj_set_style_outline_color(r, lv_color_hex(c->tier[4]), 0);
+    }
     lv_obj_set_style_radius(r, 28, 0);
     lv_obj_set_style_opa(r, LV_OPA_70, LV_STATE_PRESSED);
     lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(r, row_click, LV_EVENT_SHORT_CLICKED, (void *)(intptr_t)i);
     lv_obj_add_event_cb(r, row_long, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)i);
-    lv_obj_align(lbl(r, icon_font(44), n->current ? DARK : SKY, 0, 0, icon_utf8(icon)), LV_ALIGN_LEFT_MID, 28, 0);
+    lv_obj_align(lbl(r, icon_font(44), sign, 0, 0, icon_utf8(icon)), LV_ALIGN_LEFT_MID, 28, 0);
     lv_font_t *f = fonts_make(32);
     lv_obj_t *s = lbl(r, f, text, 0, 0, n->ssid);
     lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
@@ -190,10 +208,25 @@ static void fill_list(const wifi_status_t *st, bool scanning)
 static void rescan(lv_event_t *e) { (void)e; wifi_scan(); }
 static void leave(lv_event_t *e) { (void)e; screen_back(); }
 
+static void draw_land(lv_event_t *e)
+{
+    lv_layer_t *l = lv_event_get_layer(e);
+    const land_t *c = land();
+    land_rect(l, 0, 0, 720, 200, 0, c->sky[0]);
+    land_sun(l, c, 560, 180, 90);
+    land_rain(l, c);
+    land_house(l, 508, 96, 100);
+    land_tier(l, c, 190, 0, c->tier[5]);
+    land_tier(l, c, 450, 1, c->tier[6]);
+    land_tier(l, c, 640, 0, c->tier[7]);
+}
+
 static void build_list(void)
 {
     bool back = !setup_running();
-    stage_backdrop(root_obj, setup_wifi_data, setup_wifi_size);
+    if (city_on()) city_back(root_obj, (city_t){ .clear = 200, .from = 250, .dim = 46 });
+    else if (land_on()) lv_obj_add_event_cb(box(root_obj, 720, 720, lv_color_black()), draw_land, LV_EVENT_DRAW_MAIN_END, NULL);
+    else stage_backdrop(root_obj, setup_wifi_data, setup_wifi_size);
     if (back) stage_header_btn(root_obj, 8, 40, "chevron-left", leave);
     lv_obj_set_width(stage_title(root_obj, 76, back ? 88 : 36, 117, tr("Chọn Wi-Fi")), 530);
     if (note[0]) stage_text(root_obj, back ? 92 : 42, 168, note);

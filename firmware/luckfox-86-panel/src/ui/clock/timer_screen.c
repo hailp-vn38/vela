@@ -1,7 +1,9 @@
 /* Màn hẹn giờ: mặt nước là thời gian còn lại, kéo lên xuống để đặt hoặc thêm bớt; con thuyền nổi trên đó.
  * Có từ hai hẹn giờ thì mỗi cái một cột nước. Thiết kế: docs/giao-dien.md, docs/giao-dien/hen-gio.html */
+#include "city.h"
 #include "countdown.h"
 #include "lang.h"
+#include "land.h"
 #include "scene.h"
 #include "screens.h"
 #include "stage.h"
@@ -20,13 +22,13 @@
 
 enum { SETTING = -2, ALL = -1 };              /* view; từ 0: đang xem hẹn giờ đó */
 
-typedef struct { uint32_t sky[3], water[3], bed, up, in; } look_t;       /* up, in: chữ trên trời, chữ dưới nước */
+typedef struct { uint32_t sky[3], water[3], bed, up, in, key; } look_t;       /* up, in: chữ trên trời, chữ dưới nước; key: chữ trên nút chính */
 static const look_t LOOK[COUNTDOWNS] = {
-    { { 0x12352e, 0x18443b, 0x205549 }, { 0x7fe0b8, 0x6bcba5, 0x59b592 }, 0x0b2620, 0x7fe0b8, 0x0f3029 },
-    { { 0x132f4a, 0x193c5d, 0x214b72 }, { 0x8fd3ff, 0x7abfeb, 0x66a9d5 }, 0x0c2135, 0x8fd3ff, 0x102b44 },
-    { { 0x29214d, 0x342a61, 0x413577 }, { 0xb7a0ff, 0xa28be9, 0x8d77d0 }, 0x1c1638, 0xb7a0ff, 0x221a45 },
+    { { 0x12352e, 0x18443b, 0x205549 }, { 0x7fe0b8, 0x6bcba5, 0x59b592 }, 0x0b2620, 0x7fe0b8, 0x0f3029, 0x0f3029 },
+    { { 0x132f4a, 0x193c5d, 0x214b72 }, { 0x8fd3ff, 0x7abfeb, 0x66a9d5 }, 0x0c2135, 0x8fd3ff, 0x102b44, 0x102b44 },
+    { { 0x29214d, 0x342a61, 0x413577 }, { 0xb7a0ff, 0xa28be9, 0x8d77d0 }, 0x1c1638, 0xb7a0ff, 0x221a45, 0x221a45 },
 };
-static const look_t HELD = { { 0x26302e, 0x2d3936, 0x36433f }, { 0xa3b5af, 0x93a59f, 0x84958f }, 0x1a2220, 0xc3d1cc, 0x202a28 };
+static const look_t HELD = { { 0x26302e, 0x2d3936, 0x36433f }, { 0xa3b5af, 0x93a59f, 0x84958f }, 0x1a2220, 0xc3d1cc, 0x202a28, 0x202a28 };
 
 static const int MARK[MARKS] = { 0, 5, 10, 15, 30, 60, 120, 180 };       /* phút; các vạch cách đều nhau */
 
@@ -142,6 +144,31 @@ static void draw_column(lv_layer_t *l, int i, int x, int n, uint32_t color)
     big(l, b, x - 4, n == 2 ? 500 : 418, px, color);
 }
 
+/* Trời, nước và đáy của hai cảnh kia, vẽ trong vùng cắt của một cột; chữ thì draw_tank() lo */
+static void draw_land(lv_layer_t *l, int x, int w, int y, const look_t *c, int n)
+{
+    const land_t *g = land();
+    rect(l, x, 0, x + w - 1, y + LAND_EDGE, 0, c->sky[0]);
+    if (n == 1) { land_sun(l, g, 560, y - 10, 90); land_rain(l, g); }
+    rect(l, x, y + LAND_EDGE / 2, x + w - 1, BED + LAND_EDGE, 0, c->water[0]);
+    land_edge(l, x, y, 1, c->water[0], g->bank);
+    if (n == 1) {
+        static const int GLINT[4][3] = { { 430, 46, 150 }, { 520, 96, 120 }, { 60, 152, 130 }, { 400, 172, 90 } };
+        for (int i = 0; i < 4; i++) if (y + GLINT[i][1] < BED - 30) land_glint(l, g, GLINT[i][0], y + GLINT[i][1], GLINT[i][2]);
+        if (y < BED - 60) land_reeds(l, 40, BED, 9, 82, g->tier[3]);
+        land_stork(l, 590, y + 4, 105);
+    }
+    land_tier(l, g, BED + 4, 0, c->bed);
+}
+
+static void draw_city(lv_layer_t *l, int x, int w, int y, const look_t *c, int n)
+{
+    city_water(l, x, y, w, BED, c->water[1]);
+    if (n == 1) city_car(l, 588, y - 34, 115, c->water[0]);
+    rect(l, x, BED, x + w - 1, 719, 0, c->bed);
+    if (x) city_shade(l, x, 0, 2, 720, 0xffffff, 25);
+}
+
 /* Một cột nước rộng w; chữ đổi màu đúng tại mặt nước */
 static void draw_tank(lv_layer_t *l, int i, int x, int w, int y, const look_t *c, int n)
 {
@@ -150,10 +177,12 @@ static void draw_tank(lv_layer_t *l, int i, int x, int w, int y, const look_t *c
     col.x2 = LV_MIN(old.x2, x + w - 1);
     if (col.x1 > col.x2) return;
     l->_clip_area = col;
-    rect(l, x, 0, x + w - 1, y + 2, 0, c->sky[0]);
+    bool bay = theme_get() == THEME_BAY;
+    if (bay) rect(l, x, 0, x + w - 1, y + 2, 0, c->sky[0]);
+    else (land_on() ? draw_land : draw_city)(l, x, w, y, c, n);
     l->_clip_area.y2 = LV_MIN(col.y2, y + 2);
     if (l->_clip_area.y1 <= l->_clip_area.y2) {
-        if (n == 1) for (int k = 1; k < 3; k++) {
+        if (n == 1 && bay) for (int k = 1; k < 3; k++) {
             int r = k == 1 ? 300 : 175;
             rect(l, BOAT_X - r, y - r, BOAT_X + r - 1, y + r - 1, LV_RADIUS_CIRCLE, c->sky[k]);
         }
@@ -161,21 +190,23 @@ static void draw_tank(lv_layer_t *l, int i, int x, int w, int y, const look_t *c
         else draw_column(l, i, x, n, c->up);
     }
     l->_clip_area = col;
-    lv_draw_image_dsc_t d;
-    lv_draw_image_dsc_init(&d);
-    if (n == 1 && boat) {
-        d.src = boat;
-        lv_area_t a = { BOAT_X - BOAT / 2, y - 116, BOAT_X + BOAT / 2 - 1, y - 116 + BOAT - 1 };
+    if (bay) {
+        lv_draw_image_dsc_t d;
+        lv_draw_image_dsc_init(&d);
+        if (n == 1 && boat) {
+            d.src = boat;
+            lv_area_t a = { BOAT_X - BOAT / 2, y - 116, BOAT_X + BOAT / 2 - 1, y - 116 + BOAT - 1 };
+            lv_draw_image(l, &d, &a);
+        }
+        d.src = wave_strip();
+        d.recolor = lv_color_hex(c->water[0]);
+        d.recolor_opa = LV_OPA_COVER;
+        lv_area_t a = { x, y - WAVE / 2, x + WAVE_W - 1, y + WAVE / 2 - 1 };
         lv_draw_image(l, &d, &a);
+        rect(l, x, y + WAVE / 2, x + w - 1, LV_MIN(y + 43, BED - 1), 0, c->water[0]);
+        rect(l, x, y + 44, x + w - 1, LV_MIN(y + 129, BED - 1), 0, c->water[1]);
+        rect(l, x, y + 130, x + w - 1, BED - 1, 0, c->water[2]);
     }
-    d.src = wave_strip();
-    d.recolor = lv_color_hex(c->water[0]);
-    d.recolor_opa = LV_OPA_COVER;
-    lv_area_t a = { x, y - WAVE / 2, x + WAVE_W - 1, y + WAVE / 2 - 1 };
-    lv_draw_image(l, &d, &a);
-    rect(l, x, y + WAVE / 2, x + w - 1, LV_MIN(y + 43, BED - 1), 0, c->water[0]);
-    rect(l, x, y + 44, x + w - 1, LV_MIN(y + 129, BED - 1), 0, c->water[1]);
-    rect(l, x, y + 130, x + w - 1, BED - 1, 0, c->water[2]);
     l->_clip_area.y1 = LV_MAX(col.y1, y);
     l->_clip_area.y2 = LV_MIN(col.y2, BED - 1);
     if (l->_clip_area.y1 <= l->_clip_area.y2) {
@@ -183,11 +214,28 @@ static void draw_tank(lv_layer_t *l, int i, int x, int w, int y, const look_t *c
         else draw_column(l, i, x, n, c->in);
     }
     l->_clip_area = col;
-    rect(l, x, BED, x + w - 1, 719, 0, c->bed);
+    if (bay) rect(l, x, BED, x + w - 1, 719, 0, c->bed);
     l->_clip_area = old;
 }
 
-static const look_t *look_of(int i) { return countdown[i].held ? &HELD : &LOOK[i]; }
+static const look_t *look_of(int i)
+{
+    static look_t out;
+    bool held = view != SETTING && countdown[i].held;
+    if (theme_get() == THEME_BAY) return held ? &HELD : &LOOK[i];
+    if (city_on()) {                          /* water: màu sáng của nút và xe, rồi màu nhuốm tấm kính */
+        static const uint32_t GLASS[COUNTDOWNS] = { 0x3fa587, 0x2468a6, 0x6a4fc0 };
+        out = (look_t){ { 0 }, { held ? 0xb9c4cf : LOOK[i].water[0], held ? 0x5f6b78 : GLASS[i] }, 0x0d1422, 0xffffff, 0xffffff, 0x1a1530 };
+        return &out;
+    }
+    const land_t *c = land();                 /* mặt nước, lúa chín, mạ non */
+    const uint32_t field[COUNTDOWNS] = { c->water, c->ripe, c->tier[1] }, text[COUNTDOWNS] = { land_wet(c), LAND_DARK, land_ink(c, 1) };
+    uint32_t water = held ? scene_mix(field[i], 0x808a86, 60) : field[i], in = held ? LAND_DARK : text[i];
+    out = (look_t){ { c->sky[view == ALL ? i : 0], 0, c->tier[5] }, { water }, c->tier[7], c->ink, in, in };
+    if (view != ALL && !held) { out.water[1] = c->ripe; out.key = LAND_DARK; }
+    else out.water[1] = water;
+    return &out;
+}
 
 static int free_slot(void)
 {
@@ -200,7 +248,7 @@ static void draw(lv_event_t *e)
 {
     lv_layer_t *l = lv_event_get_layer(e);
     int n = countdown_count(), x = 0;
-    if (view == SETTING) draw_tank(l, 0, 0, 720, level(want * 60), &LOOK[free_slot()], 1);
+    if (view == SETTING) draw_tank(l, 0, 0, 720, level(want * 60), look_of(free_slot()), 1);
     else if (view >= 0) draw_tank(l, view, 0, 720, shown_y[view], look_of(view), 1);
     else for (int i = 0; i < COUNTDOWNS; i++) {
         if (!countdown[i].on) continue;
@@ -276,6 +324,7 @@ static void touch(lv_event_t *e)
 static void button(int x, int w, uint32_t bg, uint32_t color, const char *icon, const char *text, lv_event_cb_t cb, int arg)
 {
     lv_obj_t *b = stage_button(page, x, 608, w, 92, lv_color_hex(bg), NULL);
+    if (city_on()) city_glass(b, icon ? bg : 0xffffff, icon);
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, (void *)(intptr_t)arg);
     lv_obj_set_flex_flow(b, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -298,7 +347,7 @@ static void build_header(void)
 {
     const char *name = view >= 0 ? countdown[view].text : tr("Hẹn giờ");
     bool room = view != SETTING && countdown_count() < COUNTDOWNS;
-    lv_obj_set_style_text_color(page, STAGE_INK, 0);
+    lv_obj_set_style_text_color(page, city_on() ? lv_color_white() : land_on() ? lv_color_hex(land()->ink) : STAGE_INK, 0);
     header_btn(page, 8, 8, "chevron-left", back);
     int width = LV_MIN(lv_text_get_width(name, lv_strlen(name), FONT_TITLE, 0) + 2, 260);
     lv_obj_t *l = ink(text_at(page, FONT_TITLE, C_TEXT, 92, 62, name));
@@ -316,6 +365,7 @@ static void build(void)
     lv_obj_clean(root_obj);
     built = state();
     stale = false;
+    if (city_on()) city_back(root_obj, (city_t){ .clear = 720, .dim = 42 });
     page = box(root_obj, 720, 720, lv_color_black());
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_bg_opa(page, 0, 0);
@@ -326,18 +376,19 @@ static void build(void)
     lv_obj_add_event_cb(hit, touch, LV_EVENT_ALL, NULL);
     build_header();
     if (view == SETTING) {
-        const look_t *c = &LOOK[free_slot()];
-        button(24, 672, c->water[0], c->in, "play", tr("Bắt đầu"), start, 0);
+        const look_t *c = look_of(free_slot());
+        button(24, 672, c->water[land_on()], c->key, "play", tr("Bắt đầu"), start, 0);
     } else if (view >= 0) {
         const look_t *c = look_of(view);
-        button(24, 214, c->sky[2], 0xfff3e2, NULL, tr("Hủy"), cancel, 0);
-        button(253, 214, c->sky[2], 0xfff3e2, NULL, tr("+1 phút"), more, 0);
-        button(482, 214, c->water[0], c->in, countdown[view].held ? "play" : "pause", NULL, hold, view);
+        uint32_t text = land_on() ? land()->ink : 0xfff3e2;
+        button(24, 214, c->sky[2], text, NULL, tr("Hủy"), cancel, 0);
+        button(253, 214, c->sky[2], text, NULL, tr("+1 phút"), more, 0);
+        button(482, 214, c->water[land_on()], c->key, countdown[view].held ? "play" : "pause", NULL, hold, view);
     } else {
         int w = 720 / countdown_count(), x = 0;
         for (int i = 0; i < COUNTDOWNS; i++) {
             if (!countdown[i].on) continue;
-            button(x + 16, w - 32, look_of(i)->water[0], look_of(i)->in, countdown[i].held ? "play" : "pause", NULL, hold, i);
+            button(x + 16, w - 32, look_of(i)->water[0], look_of(i)->key, countdown[i].held ? "play" : "pause", NULL, hold, i);
             x += w;
         }
     }

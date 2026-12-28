@@ -19,6 +19,9 @@ void glass_change(lv_obj_t *o, uint32_t accent, bool full);          /* o đã q
 typedef void (*glass_edge_t)(int arg, float w, float y, float *l, float *r);
 void glass_shape(lv_obj_t *o, glass_page_t p, uint32_t accent, int roof, glass_edge_t edge, int arg);
 
+/* Làm mờ from (720x720) rồi ghi các dòng y1..y2-1 vào to; hai ảnh có thể là một. light: độ sáng còn lại, tint: phần phủ màu tối, % */
+void glass_blur(lv_draw_buf_t *to, int y1, int y2, const lv_draw_buf_t *from, int light, int tint);
+
 lv_color_t glass_ink(uint32_t plain);         /* chữ: trắng trên kính, không thì plain */
 lv_color_t glass_glow(uint32_t accent, uint32_t plain);              /* chữ và hình nổi bật: màu riêng của ô, sáng lên một chút */
 #endif

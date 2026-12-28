@@ -1,6 +1,8 @@
 /* Màn việc cần làm: mỗi việc một dòng, chạm để đánh dấu xong; việc đã xong nằm thành chồng ở đáy, chạm chồng để xem lại.
  * Thiết kế: docs/giao-dien.md, docs/giao-dien/viec-can-lam.html */
+#include "city.h"
 #include "lang.h"
+#include "land.h"
 #include "reminder.h"
 #include "screens.h"
 #include "todo.h"
@@ -23,6 +25,9 @@
 #define ROSE 0xee6a93
 #define MINT 0x7ee0b8
 #define LEAF 0x3fb487
+#define PAD (city_on() ? 14 : 0)              /* ở Thành phố mỗi việc là một ô kính, chữ lùi vào trong */
+#define GAP (city_on() ? 14 : 0)
+#define RIGHT (690 - PAD)
 
 typedef struct {
     int id, px, text_h;                       /* text_h: chiều cao khối chữ đã xuống dòng */
@@ -51,10 +56,24 @@ static uint32_t mix(uint32_t a, uint32_t b, int pct)
     return out;
 }
 
-static uint32_t open_ink(void) { return night ? PINK : DARK; }
-static uint32_t done_ink(void) { return night ? MINT : DARK; }
-static uint32_t row_bg(int i) { i = LV_MIN(i, 5); return night ? mix(0, ROSE, 5 + i * 3) : mix(PINK, ROSE, i * 17); }
-static uint32_t done_bg(int i) { return night ? mix(0, LEAF, 20 + i % 2 * 9) : mix(MINT, LEAF, i % 2 * 40); }
+/* Ruộng bậc thang: việc là các bậc ruộng, việc đã xong là đống lúa */
+static uint32_t field(int i)
+{
+    static const uint32_t DUSK[4] = { 0xfbe3a4, 0xf7cb5e, 0xf0b944, 0xe5a63c };
+    i = i < 4 ? i : 2 + i % 2;
+    return scene_screen() == SCENE_DUSK ? DUSK[i] : land()->tier[land()->light ? i : i + 3];
+}
+
+static uint32_t harvest(int i)
+{
+    uint32_t c = scene_screen() == SCENE_NIGHT ? 0x6f5a22 : scene_screen() == SCENE_DUSK ? 0x9a4035 : land()->ripe;
+    return scene_mix(c, 0, i % 2 * 8);
+}
+
+static uint32_t open_ink(void) { return city_on() ? 0xffffff : land_on() ? land()->light ? LAND_DARK : land()->ink : night ? PINK : DARK; }
+static uint32_t done_ink(void) { return city_on() ? 0xffffff : land_on() ? scene_screen() == SCENE_NIGHT || scene_screen() == SCENE_DUSK ? land()->ink : LAND_DARK : night ? MINT : DARK; }
+static uint32_t row_bg(int i) { if (land_on()) return field(i); i = LV_MIN(i, 5); return night ? mix(0, ROSE, 5 + i * 3) : mix(PINK, ROSE, i * 17); }
+static uint32_t done_bg(int i) { return land_on() ? harvest(i) : night ? mix(0, LEAF, 20 + i % 2 * 9) : mix(MINT, LEAF, i % 2 * 40); }
 
 /* ---- bố cục ---- */
 
@@ -127,18 +146,18 @@ static void layout(void)
     seen_rev = todo_rev;
     rows = todo_open;
     ring = LOOK[kind].ring;
-    text_x = 34 + 2 * ring + 26;
+    text_x = 34 + PAD + 2 * ring + 26;
     for (int i = 0; i < rows; i++) {
         row_t *r = &row[i];
         const int *px = LOOK[kind].px;
-        int w = 690 - text_x;
+        int w = RIGHT - text_x;
         strcpy(r->text, todo[i].text);
-        while (px < &LOOK[kind].px[4] && px[1] && (!words_fit(r->text, *px, w) || text_height(r->text, *px, w) > even - 28)) px++;
+        while (px < &LOOK[kind].px[4] && px[1] && (!words_fit(r->text, *px, w) || text_height(r->text, *px, w) > even - GAP - 28)) px++;
         r->px = *px;
-        shorten(r->text, r->px, w, kind == 3 ? 3 * fonts_make(r->px)->line_height : even - 28);
+        shorten(r->text, r->px, w, kind == 3 ? 3 * fonts_make(r->px)->line_height : even - GAP - 28);
         r->text_h = text_height(r->text, r->px, w);
         wrap(r->text, r->px, w);
-        r->h1 = kind == 3 ? LV_MAX(ROW, r->text_h + 32) : even;
+        r->h1 = kind == 3 ? LV_MAX(ROW, r->text_h + 32 + GAP) : even;
         r->fill1 = todo[i].ticked ? 256 : 0;
         r->id = todo[i].id;
         sum += r->h1;
@@ -229,36 +248,42 @@ static void word_right(lv_layer_t *l, const char *t, int right, int baseline, in
 static void draw_row(lv_layer_t *l, int i, int y)
 {
     const row_t *r = &row[i];
-    int mid = y + r->h / 2, x = 34 + ring;
-    rect(l, 0, y, 720, r->h, 0, row_bg(i));
-    if (r->fill >= 250) rect(l, 0, y, 720, r->h, 0, done_bg(0));
-    else if (r->fill) disc(l, x, mid, (720 - x + r->h / 4) * r->fill / 256, done_bg(0));
+    int mid = y + (r->h - GAP) / 2, x = 34 + PAD + ring;
+    if (city_on()) city_pane(l, 24, y, 672, r->h - GAP, 28, r->fill > 128 ? MINT : PINK, false);
+    else {
+        rect(l, 0, y, 720, r->h, 0, row_bg(i));
+        if (r->fill >= 250) rect(l, 0, y, 720, r->h, 0, done_bg(0));
+        else if (r->fill) disc(l, x, mid, (720 - x + r->h / 4) * r->fill / 256, done_bg(0));
+    }
     if (!todo[i].ticked) {
         circle(l, x, mid, ring, 6, open_ink());
-        block(l, r->text, text_x, mid - r->text_h / 2, 690 - text_x, r->px, open_ink());
+        block(l, r->text, text_x, mid - r->text_h / 2, RIGHT - text_x, r->px, open_ink());
         return;
     }
     char t[TODO_TEXT + 4];
     int px = LV_MIN(r->px, 42), line = fonts_make(px)->line_height;
     strcpy(t, todo[i].text);
-    shorten(t, px, 456 - text_x, line);
-    disc(l, x, mid, ring, done_ink());
-    tick_mark(l, x, mid, ring, LV_MAX(ring / 6, 5), done_bg(0));
-    block(l, t, text_x, mid - line / 2, 456 - text_x, px, done_ink());
-    rect(l, 476, mid - 36, 210, 72, 26, done_ink());
+    shorten(t, px, 456 - PAD - text_x, line);
+    disc(l, x, mid, ring, city_on() ? MINT : done_ink());
+    tick_mark(l, x, mid, ring, LV_MAX(ring / 6, 5), city_on() ? DARK : done_bg(0));
+    block(l, t, text_x, mid - line / 2, 456 - PAD - text_x, px, done_ink());
+    rect(l, 476 - PAD, mid - 36, 210, 72, 26, done_ink());
     const char *undo = tr("Hoàn tác");
-    word(l, undo, 581 - width(undo, 30) / 2, mid + 11, 30, night ? 0 : MINT);
+    word(l, undo, 581 - PAD - width(undo, 30) / 2, mid + 11, 30, city_on() ? DARK : land_on() ? done_bg(0) : night ? 0 : MINT);
 }
 
 /* Chưa có việc nào, hoặc đã xong hết */
 static void draw_blank(lv_layer_t *l)
 {
     bool all = done_count();
-    uint32_t bg = night ? 0 : all ? MINT : PINK, deep = all ? LEAF : ROSE, text = all ? done_ink() : open_ink(), sub = mix(text, bg, 25);
+    bool black = night && !land_on();
+    uint32_t bg = land_on() ? all ? done_bg(0) : row_bg(0) : night ? 0 : all ? MINT : PINK, deep = land_on() ? row_bg(3) : all ? LEAF : ROSE, text = all ? done_ink() : open_ink(), sub = mix(text, bg, 25);
     int y = all ? 430 : 620;
     char n[40];
-    rect(l, 0, 0, 720, 720, 0, bg);
-    for (int k = 0; k < 3; k++) disc(l, 560, y, (int[]){ 390, 280, 175 }[k], mix(bg, deep, night ? 8 + k * 6 : (int[]){ 20, 42, 70 }[k]));
+    if (city_on()) sub = 0xd5dae4;
+    else rect(l, 0, 0, 720, 720, 0, bg);
+    if (city_on()) for (int k = 0; k < 3; k++) circle(l, 560, y, (int[]){ 390, 280, 175 }[k], 3, scene_mix(0x3a4050, all ? MINT : PINK, 20 + k * 30));
+    else for (int k = 0; k < 3; k++) disc(l, 560, y, (int[]){ 390, 280, 175 }[k], mix(bg, deep, black ? 8 + k * 6 : (int[]){ 20, 42, 70 }[k]));
     if (all) {
         tick_mark(l, 560, y, 170, 24, text);
         word(l, tr("Xong hết"), 34, 196, 88, text);
@@ -275,13 +300,26 @@ static void draw_blank(lv_layer_t *l)
     word(l, tr("việc cần làm”"), 38, 448, 36, text);
 }
 
+/* Thành phố: vẽ lại nền sau phần đầu màn để che các ô vừa cuộn lên */
+static void back_strip(lv_layer_t *l, int y)
+{
+    lv_area_t old = l->_clip_area;
+    l->_clip_area.y1 = LV_MAX(old.y1, y);
+    l->_clip_area.y2 = LV_MIN(old.y2, y + HEAD - 5);
+    if (l->_clip_area.y1 <= l->_clip_area.y2) city_draw(l);
+    l->_clip_area = old;
+}
+
 /* Chồng đã xong ở đáy; việc mới nhất nằm trên cùng */
 static void draw_pile(lv_layer_t *l)
 {
     int n = done_count(), strips = LV_MIN(n, STRIPS), top = (720 - foot()) * (256 - up) / 256;
     char t[TODO_TEXT + 4];
     if (up < 256) {
-        for (int i = 0; i < strips; i++) rect(l, 0, top + i * STRIP, 720, i == strips - 1 ? 720 : STRIP, 0, done_bg(strips - 1 - i));
+        if (city_on()) city_pane(l, 24, top, 672, 708 - (720 - foot()), 28, MINT, false);
+        for (int i = 1; i < strips && city_on(); i++) city_shade(l, 52, top + i * STRIP, 616, 2, 0xffffff, 14);
+        for (int i = 0; i < strips && !city_on(); i++) rect(l, 0, top + i * STRIP, 720, i == strips - 1 ? 720 : STRIP, 0, done_bg(strips - 1 - i));
+        if (land_on() && todo_open) land_edge(l, 0, top, 0, done_bg(strips - 1), land()->bank);
         if (todo_open) {
             tick_mark(l, 52, 682, 26, 4, done_ink());
             snprintf(t, sizeof(t), tr_n("Đã xong %d việc", n), n);
@@ -293,20 +331,23 @@ static void draw_pile(lv_layer_t *l)
     lv_area_t old = l->_clip_area;
     l->_clip_area.y1 = LV_MAX(old.y1, top);
     if (l->_clip_area.y1 <= l->_clip_area.y2) {
-        rect(l, 0, top, 720, 720, 0, done_bg(n));
+        if (city_on()) city_draw(l);
+        else rect(l, 0, top, 720, 720, 0, done_bg(n));
         for (int i = 0; i < n; i++) {
             int y = top + HEAD + i * DONE_ROW - pile_scroll;
             if (y > l->_clip_area.y2 || y + DONE_ROW <= l->_clip_area.y1) continue;
             const char *again = tr("Làm lại");
-            rect(l, 0, y, 720, DONE_ROW, 0, done_bg(n - 1 - i));
-            tick_mark(l, 60, y + 52, 34, 5, done_ink());
+            if (city_on()) city_pane(l, 24, y, 672, DONE_ROW - 10, 28, MINT, false);
+            else rect(l, 0, y, 720, DONE_ROW, 0, done_bg(n - 1 - i));
+            y -= city_on() ? 5 : 0;
+            tick_mark(l, 60 + PAD, y + 52, 34, 5, done_ink());
             strcpy(t, todo[todo_open + i].text);
-            int w = 686 - width(again, 26) - 24 - 112, line = fonts_make(34)->line_height;
+            int w = 686 - 2 * PAD - width(again, 26) - 24 - 112, line = fonts_make(34)->line_height;
             shorten(t, 34, w, line);
-            block(l, t, 112, y + 52 - line / 2, w, 34, done_ink());
-            word_right(l, again, 686, y + 62, 26, done_ink());
+            block(l, t, 112 + PAD, y + 52 - line / 2, w, 34, done_ink());
+            word_right(l, again, 686 - PAD, y + 62, 26, done_ink());
         }
-        rect(l, 0, top, 720, HEAD, 0, done_bg(n));
+        if (city_on()) back_strip(l, top); else rect(l, 0, top, 720, HEAD, 0, done_bg(n));
         word(l, tr("Đã xong"), 92, top + 61, 30, done_ink());
         snprintf(t, sizeof(t), tr_n("%d việc hôm nay", n), n);
         word(l, t, 92 + width(tr("Đã xong"), 30) + 16, top + 61, 24, done_ink());
@@ -325,11 +366,20 @@ static void draw(lv_event_t *e)
             int h = row[i].h;
             l->_clip_area.y1 = LV_MAX(old.y1, y);
             l->_clip_area.y2 = LV_MIN(old.y2, y + h - 1);
+            if (city_on() && done_count()) l->_clip_area.y2 = LV_MIN(l->_clip_area.y2, 720 - foot() - 6);        /* chồng đã xong là kính, không che được dòng nằm dưới */
             if (l->_clip_area.y1 <= l->_clip_area.y2) draw_row(l, i, y);
             y += h;
         }
         l->_clip_area = old;
-        if (rows) {
+        if (land_on()) {
+            int at = HEAD - scroll;
+            for (int i = 1; i < rows; i++) {
+                at += row[i - 1].h;
+                land_edge(l, 0, at, i, row[i].fill >= 250 ? done_bg(0) : row_bg(i), land()->bank);
+            }
+        }
+        if (rows && city_on()) { if (scroll > 0) back_strip(l, 0); }
+        else if (rows) {
             if (y < 720) rect(l, 0, y, 720, 720 - y, 0, row_bg(rows - 1));       /* đang chuyển động, các dòng chưa giãn kín */
             rect(l, 0, 0, 720, HEAD, 0, row_bg(0));
         }
@@ -337,7 +387,7 @@ static void draw(lv_event_t *e)
         if (todo_left()) {
             char n[24];
             snprintf(n, sizeof(n), tr_n("còn %d việc", todo_left()), todo_left());
-            word(l, n, 92 + width(tr("Việc cần làm"), 30) + 16, 61, 24, mix(open_ink(), row_bg(0), 25));
+            word(l, n, 92 + width(tr("Việc cần làm"), 30) + 16, 61, 24, city_on() ? 0xd5dae4 : mix(open_ink(), row_bg(0), 25));
         }
     }
     if (done_count()) draw_pile(l);
@@ -469,6 +519,7 @@ static void create(lv_obj_t *root)
     scroll = pile_scroll = 0;
     head_ink = 0;
     todo_tidy();
+    if (city_on()) city_back(root, (city_t){ .side = true });
     page = box(root, 720, 720, lv_color_black());
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_bg_opa(page, 0, 0);

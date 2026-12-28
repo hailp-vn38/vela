@@ -1,6 +1,8 @@
 /* Màn nhạc: nền theo màu bài hát, đĩa lớn tràn mép, tên bài, thanh tua và hàng nút. Thiết kế: docs/giao-dien.md */
+#include "city.h"
 #include "disc.h"
 #include "lang.h"
+#include "land.h"
 #include "lyrics.h"
 #include "music_data.h"
 #include "music_parts.h"
@@ -47,8 +49,7 @@ static void show_speaker(void)
     lv_obj_set_size(speaker_lbl, w, f->line_height);
     set_text(speaker_lbl, name);
     lv_obj_set_width(speaker_btn, name[0] ? 68 + w + 26 : 84);
-    lv_obj_set_style_bg_color(speaker_btn, name[0] ? MUSIC_INK : MUSIC_DARK, 0);
-    lv_obj_set_style_text_color(speaker_btn, name[0] ? MUSIC_DARK : MUSIC_INK, 0);
+    music_pill(speaker_btn, name[0], 0x1a1530, 7);
 }
 
 static void tick(lv_timer_t *t)
@@ -59,7 +60,8 @@ static void tick(lv_timer_t *t)
     if (color != music_now()->color) {
         color = music_now()->color;
         lv_obj_set_style_bg_color(page, lv_color_hex(color), 0);
-        disc_render(px, PIC_W, PIC_H, 490 - PIC_X, 164, 292, color, music_now()->accent, 0, false);
+        if (city_on()) city_back(lv_obj_get_parent(page), (city_t){ .tint = color, .opa = 42 });
+        disc_render(px, PIC_W, PIC_H, 490 - PIC_X, 164, 292, color, music_now()->accent, 0, theme_get() != THEME_BAY);
         music_label_draw(disc);
         lv_obj_invalidate(disc);
     }
@@ -70,7 +72,7 @@ static void tick(lv_timer_t *t)
     show_speaker();
     speaker_sheet_update();
     set_text(play, icon_utf8(music_now()->paused ? "play" : "pause"));
-    lv_obj_set_style_text_color(play, lv_color_hex(color), 0);
+    lv_obj_set_style_text_color(play, land_on() ? MUSIC_DARK : lv_color_hex(color), 0);
     lv_obj_set_style_text_opa(shuffle, music_now()->shuffle ? LV_OPA_COVER : OFF, 0);
     lv_obj_set_style_text_opa(repeat, music_now()->repeat ? LV_OPA_COVER : OFF, 0);
 }
@@ -81,9 +83,9 @@ static void open_lyrics(lv_event_t *e) { (void)e; if (lyrics_now()) screen_open(
 static void open_speaker(lv_event_t *e) { (void)e; speaker_sheet_open(page); }
 static void find(lv_event_t *e) { (void)e; screen_open(&screen_music_search); }
 
-static lv_obj_t *bar(uint32_t c, lv_opa_t opa)
+static lv_obj_t *bar(lv_color_t c, lv_opa_t opa)
 {
-    lv_obj_t *b = box(page, BAR_W, 10, lv_color_hex(c));
+    lv_obj_t *b = box(page, BAR_W, 10, c);
     lv_obj_set_pos(b, BAR_X, BAR_Y);
     lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_style_radius(b, 5, 0);
@@ -113,7 +115,7 @@ static void drag(lv_event_t *e)
 /* Nút tròn 100 px, tâm x,652; trả về nhãn icon */
 static lv_obj_t *button(int x, int px, const char *icon, music_cmd_t cmd)
 {
-    lv_obj_t *b = box(page, 100, 100, lv_color_hex(0xfff3e2));
+    lv_obj_t *b = box(page, 100, 100, MUSIC_KEY);
     lv_obj_set_pos(b, x - 50, 602);
     lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_opa(b, cmd == MUSIC_PAUSE ? LV_OPA_COVER : 0, 0);
@@ -126,9 +128,9 @@ static lv_obj_t *button(int x, int px, const char *icon, music_cmd_t cmd)
 
 static void create_controls(lv_color_t ink_color)
 {
-    bar(0x1a1530, 115);                       /* 45 % */
-    progress = bar(0xfff3e2, LV_OPA_COVER);
-    knob = box(page, 26, 26, ink_color);
+    bar(MUSIC_DARK, 115);                     /* 45 % */
+    progress = bar(MUSIC_KEY, LV_OPA_COVER);
+    knob = box(page, 26, 26, MUSIC_KEY);
     lv_obj_set_style_radius(knob, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_pos(knob, BAR_X - 13, BAR_Y - 8);
     lv_obj_remove_flag(knob, LV_OBJ_FLAG_CLICKABLE);
@@ -146,14 +148,31 @@ static void create_controls(lv_color_t ink_color)
     repeat = button(636, 40, "repeat", MUSIC_REPEAT);
 }
 
+/* Ruộng bậc thang: trời ở sau đĩa, ba bậc ruộng che phần dưới đĩa */
+static void draw_sky(lv_event_t *e)
+{
+    lv_layer_t *l = lv_event_get_layer(e);
+    land_rect(l, 0, 0, 720, 400, 0, land()->sky[0]);
+    land_sun(l, land(), 490, 300, 105);
+    land_rain(l, land());
+}
+
+static void draw_ground(lv_event_t *e)
+{
+    static const int AT[3][2] = { { 372, 4 }, { 554, 5 }, { 600, 7 } };
+    for (int i = 0; i < 3; i++) land_tier(lv_event_get_layer(e), land(), AT[i][0], i + 1, land()->tier[AT[i][1]]);
+}
+
 static void create(lv_obj_t *root)
 {
-    lv_color_t ink = lv_color_hex(0xfff3e2);
+    lv_color_t ink = MUSIC_INK;
     page = box(root, 720, 720, ink);
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_text_color(page, ink, 0);
+    if (theme_get() != THEME_BAY) lv_obj_set_style_bg_opa(page, 0, 0);
+    if (land_on()) lv_obj_add_event_cb(page, draw_sky, LV_EVENT_DRAW_MAIN, NULL);
     px = lv_malloc(PIC_W * PIC_H * 4);
-    dsc = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_XRGB8888, .w = PIC_W, .h = PIC_H, .stride = PIC_W * 4 },
+    dsc = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = theme_get() == THEME_BAY ? LV_COLOR_FORMAT_XRGB8888 : LV_COLOR_FORMAT_ARGB8888, .w = PIC_W, .h = PIC_H, .stride = PIC_W * 4 },
                             .data_size = PIC_W * PIC_H * 4, .data = (uint8_t *)px };
     disc = lv_image_create(page);
     lv_image_set_src(disc, &dsc);
@@ -161,7 +180,15 @@ static void create(lv_obj_t *root)
     music_label(disc, 490 - PIC_X, 164, 146, 100);
     lv_obj_add_flag(disc, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(disc, open_lyrics, LV_EVENT_CLICKED, NULL);
+    if (land_on()) {
+        lv_obj_t *ground = box(page, 720, 720 - 360, ink);
+        lv_obj_set_y(ground, 360);
+        lv_obj_set_style_bg_opa(ground, 0, 0);
+        lv_obj_remove_flag(ground, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(ground, draw_ground, LV_EVENT_DRAW_MAIN, NULL);
+    }
     words_btn = box(page, 136, 68, lv_color_hex(0x1a1530));      /* chỉ hiện khi bài có lời */
+    music_pill(words_btn, false, 0x1a1530, 7);
     lv_obj_set_pos(words_btn, 40, 336);
     lv_obj_set_style_radius(words_btn, 34, 0);
     lv_obj_set_style_opa(words_btn, LV_OPA_50, LV_STATE_PRESSED);
