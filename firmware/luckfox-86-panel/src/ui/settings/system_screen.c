@@ -418,12 +418,13 @@ static void build_screen(int y)
         meter(&light[i], 24 + i * 343, y + 124, 72, TIER[SCREEN].tile, i ? 0xa78bff : 0xffc15a, slide, i, light_content);
         show_light(i);
     }
-    static const char *const SIZE[TEXT_SIZES] = { [TEXT_NORMAL] = "Vừa", [TEXT_LARGE] = "Lớn", [TEXT_LARGEST] = "Rất lớn" };
-    squeeze(note(page, 28, y + 246, tr("Cỡ chữ")), 150);
+    static const struct { text_size_t size; const char *name; } SIZE[TEXT_SIZES] = {
+        { TEXT_SMALL, "Nhỏ" }, { TEXT_NORMAL, "Vừa" }, { TEXT_LARGE, "Lớn" }, { TEXT_LARGEST, "Rất lớn" } };
+    squeeze(note(page, 28, y + 246, tr("Cỡ chữ")), 126);
     for (int i = 0; i < TEXT_SIZES; i++) {
-        bool on = (int)text_size() == i;
-        lv_obj_t *o = tile(192 + i * 171, y + 210, 162, 58, on ? CREAM : TIER[SCREEN].tile, on ? DARK : CREAM, pick_size, i);
-        lv_obj_center(squeeze(word(o, 26, 0, 0, tr(SIZE[i])), 146));
+        bool on = text_size() == SIZE[i].size;
+        lv_obj_t *o = tile(164 + i * 135, y + 210, 127, 58, on ? CREAM : TIER[SCREEN].tile, on ? DARK : CREAM, pick_size, (int)SIZE[i].size);
+        lv_obj_center(squeeze(word(o, 26, 0, 0, tr(SIZE[i].name)), 111));
     }
 }
 

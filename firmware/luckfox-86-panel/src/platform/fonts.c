@@ -57,7 +57,7 @@ static lv_font_t *make(int size, const lv_font_t *fallback)
     return f;
 }
 
-#define SIZES 96                              /* đủ cho mọi cỡ của cả ba mức */
+#define SIZES 96                              /* đủ cho mọi cỡ của cả bốn mức */
 static struct { int px; lv_font_t *f; } cache[SIZES];
 static text_size_t size;
 
@@ -71,7 +71,7 @@ static void use_size(void)
 void fonts_init(void)
 {
     int s = store_get_int("text_size", TEXT_NORMAL);
-    size = s > TEXT_NORMAL && s < TEXT_SIZES ? (text_size_t)s : TEXT_NORMAL;
+    size = s >= 0 && s < TEXT_SIZES ? (text_size_t)s : TEXT_NORMAL;
     use_size();
 }
 
@@ -86,8 +86,9 @@ void text_size_set(text_size_t s)
 
 int text_px(int px)
 {
-    static const int MORE[TEXT_SIZES] = { 0, 12, 25 };       /* %; chữ trên 30 px chỉ thêm bằng chữ 30 px */
-    return px > 60 ? px : px + (LV_MIN(px, 30) * MORE[size] + 50) / 100;
+    static const int PCT[TEXT_SIZES] = { [TEXT_SMALL] = 88, [TEXT_NORMAL] = 100, [TEXT_LARGE] = 112, [TEXT_LARGEST] = 125 };       /* chữ trên 30 px chỉ thêm bớt bằng chữ 30 px */
+    int part = LV_MIN(px, 30);
+    return px > 60 ? px : px - part + (part * PCT[size] + 50) / 100;
 }
 
 lv_font_t *fonts_make(int px) { return fonts_exact(text_px(px)); }

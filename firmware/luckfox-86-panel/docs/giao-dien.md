@@ -351,7 +351,7 @@ Mẫu bấm thử: [`giao-dien/he-thong.html`](giao-dien/he-thong.html).
 - "Tiếng ting khi nối" chỉ tắt tiếng báo phiên thoại. Chuông hẹn giờ và lời nhắc vẫn kêu.
 - "Im lặng mỗi đêm" ở tầng Nơi ở và giờ, dưới ô chọn nơi; giờ và múi giờ gộp sang bên phải. Ảnh `84` là bản cũ.
 - Nghỉ màn sau 30 giây, 1, 5, 10 phút, hoặc không nghỉ. Nói "tắt màn hình" thì vẫn nghỉ.
-- **Cỡ chữ:** Lớn thêm 12%, Rất lớn thêm 25%. Chữ trên 30 px chỉ thêm bằng chữ 30 px, chữ trên 60 px giữ nguyên. Không có mức nhỏ hơn Vừa vì chữ nhỏ nhất là 20 px.
+- **Cỡ chữ:** Nhỏ bớt 12%, Lớn thêm 12%, Rất lớn thêm 25%. Chữ trên 30 px chỉ thêm bớt bằng chữ 30 px, chữ trên 60 px giữ nguyên. Ở mức Nhỏ, chữ 20 px còn 18 px.
 - **Khởi động lại** và **Xóa mọi cài đặt** phải giữ đủ 3 giây, nhả sớm hoặc trượt ra ngoài thì hủy. Xóa thì mất Wi-Fi, server, nơi ở, ghim, lời nhắc, mọi mức đã chỉnh và cache nhạc; panel giữ lại định danh nên server vẫn nhận ra. Không quên được Wi-Fi thì dừng, chưa xóa gì.
 - Bản sim xóa thật các file `~/.vela_*`, rồi thoát thay cho khởi động lại.
 
@@ -666,7 +666,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Wi-Fi, địa chỉ server | `wifi_screen.c`, `server_screen.c`, `keyboard.c` | xong |
 | Màn chờ | `screensaver.c` | xong |
 
-`fonts_make()` nhớ tối đa 96 cỡ chữ (tính cả ba mức cỡ chữ), `icon_font()` nhớ 64 cỡ.
+`fonts_make()` nhớ tối đa 96 cỡ chữ (tính cả bốn mức cỡ chữ), `icon_font()` nhớ 64 cỡ.
 
 ### Dữ liệu còn thiếu
 

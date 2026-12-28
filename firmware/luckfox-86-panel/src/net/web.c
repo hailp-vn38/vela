@@ -198,7 +198,7 @@ static bool parse_change(const cJSON *o, web_change_t *out)
     enum { SWITCH = -1 };                     /* max: nhận true hoặc false thay cho số */
     const struct { const char *name; int min, max, *to; } FIELD[] = {
         { "volume", 0, 100, &out->volume }, { "brightness", 5, 100, &out->brightness }, { "idle", 15, 600, &out->idle },
-        { "saver_day", 5, 100, &out->saver_day }, { "saver_night", 5, 100, &out->saver_night }, { "text_size", 0, 2, &out->text_size },
+        { "saver_day", 5, 100, &out->saver_day }, { "saver_night", 5, 100, &out->saver_night }, { "text_size", 0, 3, &out->text_size },
         { "wake_word", 0, SWITCH, &out->wake_word }, { "chime", 0, SWITCH, &out->chime }, { "quiet_nightly", 0, SWITCH, &out->quiet_nightly },
         { "saver_photos", 0, SWITCH, &out->saver_photos }, { "english", 0, SWITCH, &out->english } };
     const cJSON *v;

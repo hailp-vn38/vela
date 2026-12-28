@@ -193,7 +193,7 @@ Panel có tiếng Việt (mặc định) và tiếng Anh. Chạm **VI | EN** ở
 
 ### Cỡ chữ
 
-Ba mức **Vừa** (mặc định), **Lớn** và **Rất lớn**, áp dụng cho mọi màn của panel. Chọn ở **Hệ thống → Màn hình**, hoặc ở phần Cài đặt của [trang web của panel](#trang-web-của-panel). Panel đổi ngay và nhớ lựa chọn này. Chữ vốn đã to như đồng hồ thì giữ nguyên; chỗ chật thì chữ chỉ to lên vừa khung. Cỡ chữ của trang web theo trình duyệt, không theo mức này.
+Bốn mức **Nhỏ**, **Vừa** (mặc định), **Lớn** và **Rất lớn**, áp dụng cho mọi màn của panel. Chọn ở **Hệ thống → Màn hình**, hoặc ở phần Cài đặt của [trang web của panel](#trang-web-của-panel). Panel đổi ngay và nhớ lựa chọn này. Chữ vốn đã to như đồng hồ thì giữ nguyên; chỗ chật thì chữ chỉ to lên vừa khung. Cỡ chữ của trang web theo trình duyệt, không theo mức này.
 
 ### Trang web của panel
 

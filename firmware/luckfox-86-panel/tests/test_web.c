@@ -129,7 +129,7 @@ static void change_settings(const char *home, const char *cookie)
     pthread_t t;
     web_change_t late;
     static const char *const BAD[] = { "", "[]", "{}", "5", "{\"volume\":101}", "{\"volume\":-1}", "{\"volume\":\"5\"}", "{\"volume\":5.5}", "{\"brightness\":0}",
-                                       "{\"idle\":5}", "{\"idle\":601}", "{\"saver_day\":4}", "{\"saver_night\":101}", "{\"wake_word\":1}", "{\"chime\":\"true\"}", "{\"volume\":true}", "{\"english\":1}", "{\"text_size\":3}", "{\"text_size\":true}", "{\"volume\":5,\"web_pin\":1}" };
+                                       "{\"idle\":5}", "{\"idle\":601}", "{\"saver_day\":4}", "{\"saver_night\":101}", "{\"wake_word\":1}", "{\"chime\":\"true\"}", "{\"volume\":true}", "{\"english\":1}", "{\"text_size\":4}", "{\"text_size\":true}", "{\"volume\":5,\"web_pin\":1}" };
     serving = true;
     pthread_create(&t, NULL, panel, NULL);
     CHECK(ask("POST /api/settings", home, "", "{\"volume\":5}") == 401);
@@ -145,7 +145,7 @@ static void change_settings(const char *home, const char *cookie)
     CHECK(ask("POST /api/settings", home, cookie, "{\"saver_photos\":false}") == 200 && seen.saver_photos == 0 && seen.quiet_nightly == WEB_KEEP);
     CHECK(ask("POST /api/settings", home, cookie, "{\"quiet_nightly\":true}") == 200 && seen.quiet_nightly == 1);
     CHECK(ask("POST /api/settings", home, cookie, "{\"english\":true}") == 200 && seen.english == 1 && seen.saver_photos == WEB_KEEP);
-    CHECK(ask("POST /api/settings", home, cookie, "{\"text_size\":2}") == 200 && seen.text_size == 2 && seen.english == WEB_KEEP);
+    CHECK(ask("POST /api/settings", home, cookie, "{\"text_size\":3}") == 200 && seen.text_size == 3 && seen.english == WEB_KEEP);
     int before = taken;
     CHECK(ask("POST /api/action", home, "", "{\"action\":\"x\"}") == 401 && ask("POST /api/action", home, cookie, "[]") == 400 && !did[0]);
     CHECK(ask("POST /api/action", home, cookie, "{\"action\":\"x\"}") == 200 && strstr(out, "{\"acted\":1}") && !strcmp(did, "x"));

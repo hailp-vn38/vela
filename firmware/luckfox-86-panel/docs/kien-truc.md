@@ -197,7 +197,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/gesture_up`, `_down`, `_left`, `_right` | ứng dụng mở khi vuốt 2 ngón: số thứ tự trong bảng `APP` của `apps.c`, -1 là không | -1 |
 | `/data/pin_cells` | các mục ở màn ghim, dạng `mục:ô` (bảng `PIN` của `pin_grid.c`), `-` là đã bỏ hết | `0:0 1:1 2:2 3:10 5:14` |
 | `/data/saver_photos` | chạy ảnh trong album ở màn chờ: 1 bật, 0 tắt | 1 |
-| `/data/text_size` | cỡ chữ của cả panel: 0 vừa, 1 lớn, 2 rất lớn | 0 |
+| `/data/text_size` | cỡ chữ của cả panel: 0 vừa, 1 lớn, 2 rất lớn, 3 nhỏ | 0 |
 | `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
 | `/data/place` | nơi xem thời tiết | – |
 | `/data/news_seen` | tin mới nhất đã xem | 0 |
