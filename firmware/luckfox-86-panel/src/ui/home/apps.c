@@ -1,4 +1,5 @@
 #include "apps.h"
+#include "album.h"
 #include "countdown.h"
 #include "forecast.h"
 #include "home_data.h"
@@ -10,9 +11,10 @@
 #include <string.h>
 #include <time.h>
 
-#define COUNT 7
+#define COUNT 8
+#define ALBUM 7
 #define WALL 222
-#define NARROW 164                            /* dãy sau có bốn nhà */
+#define NARROW 164                            /* dãy có bốn nhà */
 #define GAP 11
 #define EAVES 8                               /* mái chìa ra hai bên */
 #define ROOF 66
@@ -25,6 +27,7 @@ static void open_reminder(void) { screen_open(&screen_reminder); }
 static void open_calendar(void) { screen_open(&screen_calendar); }
 static void open_timer(void) { screen_open(&screen_timer); }
 static void open_news(void) { screen_open(&screen_news); }
+static void open_album(void) { screen_open(&screen_album); }
 
 static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t shape; void (*open)(void); } APP[COUNT] = {
     { "Nhạc", "music", 0xc23a3f, 0xfff3e2, 0x8f2730, GABLE, open_music },
@@ -34,6 +37,7 @@ static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t 
     { "Hẹn giờ", "timer-sand", 0x7fe0b8, DARK, 0x4b9c80, SHED, open_timer },
     { "Tin tức", "newspaper-variant", 0xfff3e2, DARK, 0xd8c3a5, GABLE, open_news },
     { "Cài đặt", "cog", 0xa78bff, DARK, 0x7259c9, STEPS, system_open },
+    [ALBUM] = { "Album", "image", 0x2b70ab, 0xfff3e2, 0x1f5a8f, ARCH, open_album },
 };
 
 static lv_obj_t *street, *live[COUNT];
@@ -64,6 +68,10 @@ static bool status(int i, char *text, size_t cap)
     }
     case 4: countdown_text(countdown_next(), text, cap); return true;
     case 5: lv_strlcpy(text, home_data.news.text, cap); return home_data.news.on;
+    case ALBUM:
+        if (album_count()) lv_snprintf(text, cap, "%d ảnh", album_count());
+        else lv_strlcpy(text, "Chưa có", cap);
+        return true;
     default: return true;
     }
 }
@@ -86,6 +94,21 @@ static void triangle(lv_layer_t *l, int x1, int y1, int x2, int y2, int x3, int 
     d.p[1] = (lv_point_precise_t){ x2, y2 };
     d.p[2] = (lv_point_precise_t){ x3, y3 };
     lv_draw_triangle(l, &d);
+}
+
+/* Biểu tượng của Album: font icon không có hình này ở cỡ lớn */
+static void draw_picture(lv_layer_t *l, int x, int y)
+{
+    lv_draw_rect_dsc_t d;
+    lv_draw_rect_dsc_init(&d);
+    d.bg_color = lv_color_hex(APP[ALBUM].ink);
+    d.radius = 12;
+    lv_draw_rect(l, &d, &(lv_area_t){ x, y, x + 83, y + 71 });
+    d.bg_color = lv_color_hex(APP[ALBUM].wall);
+    d.radius = LV_RADIUS_CIRCLE;
+    lv_draw_rect(l, &d, &(lv_area_t){ x + 14, y + 13, x + 29, y + 28 });
+    triangle(l, x + 10, y + 60, x + 30, y + 36, x + 50, y + 60, APP[ALBUM].wall);
+    triangle(l, x + 28, y + 60, x + 52, y + 26, x + 74, y + 60, APP[ALBUM].wall);
 }
 
 static void draw_house(lv_event_t *e)
@@ -114,6 +137,7 @@ static void draw_house(lv_event_t *e)
         l->_clip_area = old;
     }
     rect(l, x, y, wall, o.y2 - y + 1, APP[i].wall);
+    if (i == ALBUM) draw_picture(l, x + 16, y + 24);
 }
 
 static void click(lv_event_t *e)
@@ -136,7 +160,7 @@ static void house(int i, int x, int y, int wall, int bottom, bool has_text)
     lv_obj_set_style_opa(o, LV_OPA_70, LV_STATE_PRESSED);
     lv_obj_add_event_cb(o, draw_house, LV_EVENT_DRAW_MAIN, (void *)(intptr_t)i);
     lv_obj_add_event_cb(o, click, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-    lbl(o, icon_font(92), ink, in - 2, ROOF + 14, icon_utf8(APP[i].icon));
+    if (i != ALBUM) lbl(o, icon_font(92), ink, in - 2, ROOF + 14, icon_utf8(APP[i].icon));
     text_at(o, fonts_make(32), ink, in, foot - (has_text ? 58 : 30), APP[i].name);
     live[i] = text_at(o, fonts_make(22), ink, in, foot - 25, "");
     lv_obj_set_style_text_opa(live[i], 204, 0);
@@ -144,14 +168,14 @@ static void house(int i, int x, int y, int wall, int bottom, bool has_text)
     lv_obj_set_size(live[i], wall + 2 * EAVES - in - 8, fonts_make(22)->line_height);
 }
 
-/* Dãy trước tối đa ba nhà, còn lại đứng dãy sau; mỗi dãy canh giữa */
+/* Dãy trước ba nhà, đủ tám thì bốn; còn lại đứng dãy sau; mỗi dãy canh giữa */
 static void build(int mask)
 {
     static const int STEP[4] = { 0, 14, -8, 6 };
     char text[64];
     int n = 0, k = 0;
     for (int i = 0; i < COUNT; i++) n += mask >> i & 1;
-    int back = LV_MAX(n - 3, 0);
+    int back = LV_MAX(n - (n > 7 ? 4 : 3), 0);
     built = mask;
     lv_obj_clean(street);
     memset(live, 0, sizeof(live));

@@ -164,6 +164,7 @@ Số liệu lấy lại mỗi 30 phút từ Open-Meteo. Tọa độ nơi đã ch
 ![Màn chờ](giao-dien/anh/28-cho-dem.png)
 
 - Tự bật sau 60 giây không dùng. Hiện giờ, kèm hẹn giờ hoặc nhạc nếu có, và lời nhắc sắp tới.
+- Album có ảnh thì ban ngày màn chờ lần lượt chạy ảnh, 30 giây một ảnh, kèm giờ. Đang hẹn giờ hoặc phát nhạc thì không chạy ảnh. Tắt ở nút "Hiện ở màn chờ" trong màn Album, hoặc trên [trang web của panel](#trang-web-của-panel).
 - Chạm hoặc gọi trợ lý để trở lại.
 - Đèn nền tối đa 30 %, ban đêm (22 giờ đến 6 giờ) 10 %.
 - Thời gian chờ và độ sáng đổi ở **Cài đặt → Hệ thống → Màn hình**.
@@ -176,14 +177,31 @@ Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", [kh�
 
 | Nhóm | Có gì |
 | --- | --- |
-| Mạng | mạng đang dùng, địa chỉ IP, sóng, đổi Wi-Fi |
+| Mạng | mạng đang dùng, sóng, đổi Wi-Fi, [trang web của panel](#trang-web-của-panel) |
 | Trợ lý | trạng thái và địa chỉ server, bật tắt "Alexa", tiếng ting khi nối |
 | Màn hình | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng lúc nghỉ |
 | Cử chỉ 2 ngón | ứng dụng mở khi vuốt 2 ngón theo từng hướng |
 | Nơi ở và giờ | nơi dùng cho thời tiết, im lặng mỗi đêm, giờ, múi giờ |
 | Thiết bị | phiên bản, cập nhật, khởi động lại, xóa mọi cài đặt |
 
-"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức, các mức đã chỉnh và ảnh bìa nhạc đã tải.
+"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức, các mức đã chỉnh, mã PIN của trang web, ảnh bìa nhạc đã tải và mọi ảnh trong album.
+
+### Trang web của panel
+
+Xem trạng thái và chỉnh âm lượng, độ sáng, màn chờ, "Alexa", tiếng ting, im lặng mỗi đêm từ điện thoại hoặc máy tính cùng mạng, không cần server.
+
+1. Mở **Hệ thống → Mạng → Trang web của panel**.
+2. Quét mã QR, hoặc gõ địa chỉ đang hiện vào trình duyệt.
+3. Nhập mã PIN sáu số trên màn. Trình duyệt được nhớ 90 ngày.
+
+Kéo xong là lưu ngay, panel đổi theo liền. Các cài đặt khác vẫn đổi trên panel. "Đổi mã" bắt mọi máy nhập lại; tắt "Cho mở trang web" thì không ai vào được. Địa chỉ có thể đổi khi router cấp IP khác. Trang không mã hóa, nên chỉ dùng trong mạng nhà.
+
+### Album ảnh
+
+1. Mở trang web của panel trên điện thoại hoặc máy tính, bấm **Thêm ảnh** rồi chọn một hoặc nhiều ảnh. Giữ trang mở tới khi báo "Đã tải xong".
+2. Trên panel, mở **Ứng dụng → Album**. Vuốt ngang để đổi ảnh, chạm để ẩn hoặc hiện nút. Ảnh mới tải đứng đầu.
+
+Ảnh được cắt vuông cho vừa màn, nên hãy giữ ảnh gốc ở nơi khác. Xóa ảnh thì bấm "Xóa" dưới ảnh trên trang web. Album chứa tối đa 1.000 ảnh. Ảnh HEIC của iPhone chỉ tải được nếu trình duyệt đọc được loại này; không thì đổi sang JPEG.
 
 ## Khi có trục trặc
 

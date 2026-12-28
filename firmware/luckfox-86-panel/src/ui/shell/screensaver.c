@@ -1,5 +1,5 @@
 /* Màn chờ: giờ và phút xếp hai tầng, mặt nước cắt ngang làm chữ đổi màu. Đang hẹn giờ thì cả màn là đồng hồ đếm ngược,
- * nước rút dần; đang có nhạc thì là đĩa than;
+ * nước rút dần; đang có nhạc thì là đĩa than; ban ngày mà album có ảnh thì là khung ảnh;
  * có lời nhắc hay hẹn giờ chưa ai xem thì hiện nó. Chạm để thoát; lần chạm đó không lọt xuống màn bên dưới. */
 #include "alert.h"
 #include "backlight.h"
@@ -8,6 +8,7 @@
 #include "disc.h"
 #include "home.h"
 #include "music_data.h"
+#include "photo_frame.h"
 #include "quiet.h"
 #include "reminder.h"
 #include "screens.h"
@@ -106,6 +107,8 @@ static void draw_countdown(int left, int total, const char *now)
     set_text(clock_small, now);
 }
 
+static bool night(const struct tm *tm) { return tm->tm_hour >= 22 || tm->tm_hour < 6; }
+
 static void draw_clock(const struct tm *tm, bool known)
 {
     char a[8] = "--", b[8] = "--";
@@ -113,14 +116,9 @@ static void draw_clock(const struct tm *tm, bool known)
         lv_snprintf(a, sizeof(a), "%02d", tm->tm_hour);
         lv_snprintf(b, sizeof(b), "%02d", tm->tm_min);
     }
-    int h = known ? tm->tm_hour : 12;
-    set_look(h >= 22 || h < 6 ? &NIGHT : h >= 17 ? &DUSK : &DAY);
+    set_look(!known ? &DAY : night(tm) ? &NIGHT : tm->tm_hour >= 17 ? &DUSK : &DAY);
     set_level(SEA);
     set_digits(a, b);
-    const reminder_t *r = reminder_next();
-    char when[24] = "";
-    if (r) reminder_when(r->at, time(NULL), when, sizeof(when));
-    set_text(bell_at, when);
 }
 
 /* ---- đĩa than ---- */
@@ -189,18 +187,28 @@ static void refresh(void)
     if (known) lv_snprintf(now, sizeof(now), "%02d:%02d", tm.tm_hour, tm.tm_min);
     int next = countdown_next(), left = next >= 0 && !countdown[next].held ? countdown_left(next) : 0;
     bool due_on = alert_active(), disc_on = !left && music_now()->on && !due_on;
+    const reminder_t *r = reminder_next();
+    char when[24] = "";
+    if (r) reminder_when(r->at, t, when, sizeof(when));
+    set_text(bell_at, when);
+    bool photo_on = false;                    /* ban đêm vẫn là đồng hồ nền đen, để phòng tối */
+    if (left || disc_on || due_on || (known && night(&tm))) photo_frame_stop();
+    else photo_on = photo_frame_run(now, when);
     show(due, due_on);
-    show(digits, !disc_on && !due_on);
+    show(digits, !disc_on && !due_on && !photo_on);
     show(music, disc_on);
     show(sand, left);
     show(clock_small, left);
     show(moon, quiet_on());
     lv_obj_set_y(moon, left && !due_on ? 130 : 40);      /* dưới đồng hồ cát */
-    show(bell, !left && reminder_next());
-    show(bell_at, !left && reminder_next());
+    show(bell, !left && r);
+    show(bell_at, !left && r);
     if (due_on) draw_due(now);
     else if (left) draw_countdown(left, LV_MAX(countdown[next].total, 1), now);
     else if (disc_on) draw_music(now);
+    else if (photo_on) {
+        if (look == &NIGHT) { look = NULL; screensaver_relight(); }      /* vừa hết đêm */
+    }
     else draw_clock(&tm, known);
 }
 
@@ -217,6 +225,9 @@ static bloom_t sun(void)
         b = (bloom_t){ .at = { 560, 560 }, .ring = { count ? 0x57b893 : 0xc98f3d, count ? 0x7fe0b8 : 0xffc15a }, .top = true };
     } else if (!lv_obj_has_flag(music, LV_OBJ_FLAG_HIDDEN)) {
         b = (bloom_t){ .at = { 640, 640 }, .ring = { dim(music_now()->color, 65), dim(music_now()->accent, 78) }, .top = true };
+    } else if (lv_obj_has_flag(digits, LV_OBJ_FLAG_HIDDEN)) {            /* khung ảnh */
+        b.ring[0] = 0x1f5a8f;
+        b.ring[1] = 0x6fbdf0;
     } else if (look && look->r) {             /* hẹn giờ không có mặt trời thì dùng giữa màn */
         b = (bloom_t){ .at = { look->x, look->y }, .ring = { look->ring[1] ? look->ring[1] : 0x14141f, look->sun }, .top = true };
     }
@@ -232,6 +243,7 @@ static void put_away(void)
     dsc.data = NULL;
     look = NULL;
     due_text = NULL;
+    photo_frame_stop();
 }
 
 /* Tắt ngay: gọi trợ lý, đến giờ nhắc hay báo lỗi thì không chờ hiệu ứng */
@@ -334,6 +346,14 @@ void screensaver_set_light(bool night, int pct, bool save)
     if (save) store_set_int(night ? "saver_night" : "saver_day", pct);
 }
 
+void screensaver_relight(void)
+{
+    if (!screensaver_active()) return;
+    lit = LV_MIN(backlight_get(), light_pct[look == &NIGHT]);
+    lv_anim_delete(cover, light);
+    light(cover, lit);
+}
+
 void screensaver_init(void)
 {
     idle_s = store_get_int("idle_seconds", 60);
@@ -346,6 +366,7 @@ void screensaver_init(void)
     lv_obj_add_event_cb(cover, hide, LV_EVENT_CLICKED, NULL);
     create_digits();
     create_music();
+    photo_frame_create(cover);
     due = layer(cover, 720);
     moon = lbl(cover, icon_font(40), lv_color_hex(0xa78bff), 0, 0, icon_utf8("moon-waning-crescent"));
     lv_obj_align(moon, LV_ALIGN_TOP_RIGHT, -51, 40);

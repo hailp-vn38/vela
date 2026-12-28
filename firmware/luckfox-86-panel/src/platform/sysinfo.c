@@ -1,4 +1,5 @@
 #include "sysinfo.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,6 +7,7 @@
 #include <arpa/inet.h>
 #include <ifaddrs.h>
 #include <netinet/in.h>
+#include <sys/statvfs.h>
 
 void sysinfo_init(void)
 {
@@ -61,4 +63,13 @@ int sysinfo_free_mb(void)
 #else
     return 41;
 #endif
+}
+
+int sysinfo_disk_mb(int *total)
+{
+    struct statvfs v;
+    *total = 0;
+    if (statvfs("/", &v)) return 0;
+    *total = (int)((uint64_t)v.f_blocks * v.f_frsize >> 20);
+    return (int)((uint64_t)v.f_bavail * v.f_frsize >> 20);
 }

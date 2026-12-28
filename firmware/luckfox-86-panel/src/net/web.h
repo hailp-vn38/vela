@@ -1,0 +1,25 @@
+/* Trang web của panel: người trong mạng nhà mở bằng trình duyệt, nhập mã PIN đang hiện trên panel.
+ * Các hàm ở đây gọi được từ mọi luồng. Phần lấy số liệu từ giao diện: src/ui/settings/web_panel.c */
+#ifndef WEB_H
+#define WEB_H
+#include <stdbool.h>
+#include <stddef.h>
+
+#define WEB_PIN 7                             /* sáu chữ số */
+
+typedef enum { WEB_OFF, WEB_STARTING, WEB_ON, WEB_FAILED } web_state_t;      /* FAILED: không mở được cổng, vẫn đang thử lại */
+
+void web_start(void);
+web_state_t web_state(void);
+int web_port(void);                           /* 0 khi chưa mở được */
+bool web_enabled(void);                       /* mặc định bật, lưu ở "web_on" */
+void web_set_enabled(bool on);
+void web_pin(char out[WEB_PIN]);              /* rỗng nếu chưa có */
+bool web_new_pin(void);                       /* đổi mã, mọi trình duyệt phải nhập lại */
+/* Các mức đổi từ trang web; WEB_KEEP: giữ nguyên */
+#define WEB_KEEP (-1)
+typedef struct { int volume, brightness, idle, saver_day, saver_night, wake_word, chime, quiet_nightly, saver_photos; } web_change_t;       /* idle: giây, như screensaver_idle(); bốn mục cuối: 0 hoặc 1 */
+/* Luồng giao diện gọi đều đặn. true: áp dụng *out, rồi web_publish() số liệu mới; trình duyệt đang chờ bản đó */
+bool web_take(web_change_t *out);
+void web_publish(char *status);               /* JSON cho /api/status; do malloc, hàm này giữ luôn */
+#endif

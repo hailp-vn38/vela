@@ -161,6 +161,7 @@ static const struct { const char *name, *utf8; unsigned cp; } T[] = {
     {"wifi-strength-4-lock", "\xf3\xb0\xa4\xaa", 0xF092A},
     {"wifi-strength-lock-outline", "\xf3\xb0\xa4\xac", 0xF092C},
     {"wifi-strength-outline", "\xf3\xb0\xa4\xaf", 0xF092F},
+    {"image", "\xef\x80\xbe", 0xF03E},      /* font MDI cắt gọn không có: lấy LV_SYMBOL_IMAGE của font dựng sẵn, cao nhất 48 px */
     {"window-shutter", "\xf3\xb1\x84\x9c", 0xF111C},
 };
 

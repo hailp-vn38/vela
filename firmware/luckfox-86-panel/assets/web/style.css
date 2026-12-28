@@ -1,0 +1,48 @@
+:root { color-scheme: dark; --night: #102f55; --tile: #1a4675; --line: #2f6596; --cream: #fff3e2; --soft: #b9d3ea; --amber: #ffc15a; --red: #ff9a9d; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--night); color: var(--cream); font: 17px/1.45 system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; }
+h1 { margin: 0; font-size: 30px; line-height: 1.2; }
+h2 { margin: 0 0 10px; font-size: 19px; }
+p { margin: 8px 0; color: var(--soft); }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 20px; }
+header p { margin: 0; }
+#live.bad, #error { color: var(--red); }
+#status { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; align-items: start; grid-auto-flow: dense; }
+#status header { grid-column: 1 / -1; margin-bottom: 0; }
+section { min-width: 0; padding: 18px 20px; border-radius: 20px; background: var(--tile); }
+dl { margin: 0; }
+dl div { display: flex; justify-content: space-between; gap: 20px; padding: 9px 0; border-top: 1px solid var(--line); }
+dt { flex: none; color: var(--soft); }
+dd { min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#login { max-width: 420px; padding-top: 12vh; }
+label { display: flex; justify-content: space-between; gap: 16px; margin: 24px 0 6px; }
+output { font-variant-numeric: tabular-nums; }
+#pin { width: 100%; padding: 12px 16px; border: 2px solid var(--line); border-radius: 14px; background: var(--tile); color: var(--cream); font: 32px/1.2 system-ui, sans-serif; letter-spacing: .2em; font-variant-numeric: tabular-nums; }
+#levels label { margin: 14px 0 0; }
+#levels label:first-child { margin-top: 0; }
+#levels p { font-size: 15px; }
+#levels #saved { min-height: 1.5em; color: var(--red); }
+h3 { margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 17px; }
+input[type="range"] { display: block; width: 100%; height: 40px; margin: 0; accent-color: var(--amber); cursor: pointer; }
+input[type="checkbox"] { flex: none; appearance: none; position: relative; width: 52px; height: 30px; margin: 0; border: 2px solid var(--soft); border-radius: 15px; background: var(--night); cursor: pointer; }
+input[type="checkbox"]::before { content: ""; position: absolute; top: 4px; left: 4px; width: 18px; height: 18px; border-radius: 50%; background: var(--soft); }
+input[type="checkbox"]:checked { border-color: var(--amber); background: var(--amber); }
+input[type="checkbox"]:checked::before { left: 26px; background: var(--night); }
+select { width: 100%; margin-top: 8px; padding: 11px 14px; border: 2px solid var(--line); border-radius: 14px; background: var(--night); color: var(--cream); font: inherit; }
+button, .button { display: block; width: 100%; margin: 14px 0 0; text-align: center; padding: 14px; border: 0; border-radius: 14px; background: var(--amber); color: #1a1530; font: 600 18px system-ui, sans-serif; cursor: pointer; }
+button:disabled { opacity: .6; cursor: default; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+#error { min-height: 1.5em; }
+#album { grid-column: 1 / -1; }
+#total { color: var(--soft); font-weight: 400; }
+#files { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#album:has(#files:focus-visible) .button { outline: 3px solid var(--cream); outline-offset: 2px; }
+#album:has(#files:disabled) .button { opacity: .6; cursor: default; }
+.button { max-width: 260px; }
+#upload:empty { display: none; }
+#photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
+#photos:empty { display: none; }
+#photos img { display: block; width: 100%; aspect-ratio: 1; border-radius: 14px; background: var(--night); object-fit: cover; }
+#photos button { margin-top: 6px; padding: 8px; background: var(--night); color: var(--cream); font-size: 15px; font-weight: 400; }

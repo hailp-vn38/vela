@@ -12,6 +12,7 @@ Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên 
 | Phát | `src/audio/speaker.c` | giải nén Opus, ghi vào `aplay` |
 | Nhạc (hai luồng) | `src/audio/player.c` | một luồng đọc sự kiện của `music-player`, một luồng đưa tiếng của nó ra `aplay` |
 | Wi-Fi (hai luồng) | `src/platform/wifi.c` | một luồng quét, kết nối và đọc trạng thái mỗi 3 giây (giao diện hỏi bằng `wifi_link()`), một luồng ghi sự kiện của `wpa_supplicant` |
+| Trang web | `src/net/web.c` | một luồng mở và đóng cổng; CivetWeb có luồng riêng để trả lời trình duyệt |
 | Thời tiết | `src/net/weather.c` | lấy dự báo từ Open-Meteo mỗi 30 phút, tìm nơi theo tên |
 
 ## Thư mục
@@ -22,7 +23,7 @@ Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên 
 | `src/audio/` | micro, loa, từ đánh thức, trình phát nhạc |
 | `src/voice/` | phiên thoại, sau `voice.h` |
 | `src/platform/` | màn hình, cảm ứng, Wi-Fi, lưu cấu hình, đèn nền |
-| `src/panel/` | lời nhắc, hẹn giờ, âm lịch, lời bản tin sáng, lưới ghim. Không gọi LVGL, chỉ dùng trên luồng chính |
+| `src/panel/` | lời nhắc, hẹn giờ, âm lịch, lời bản tin sáng, lưới ghim, kho ảnh. Không gọi LVGL. Chỉ dùng trên luồng chính, trừ kho ảnh `album.c` gọi được từ mọi luồng |
 | `src/ui/shell/` | chuyển màn, màn chờ, cử chỉ, sóng báo lỗi |
 | `src/ui/parts/` | mảnh giao diện dùng chung |
 | `src/ui/home/`, `music/`, `news/`, `weather/`, `clock/`, `settings/` | các màn theo tính năng; `clock/` gồm hẹn giờ, lời nhắc, lịch, chuông và báo thức |
@@ -127,6 +128,30 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 - `src/ui/news/news_screen.c` là chồng báo, `news_page.c` là một tin, `news_parts.c` giữ bản chép tin, màu và phần vẽ chung. Đang mở một tin thì bản chép đứng yên, để tin không đổi dưới tay người đọc.
 - `voice_read()` đọc nhiều đoạn trong một phiên, mỗi đoạn một `direct_speech` cách nhau ít nhất 1,1 giây vì server chỉ nhận một lời mỗi giây. Đọc xong thì đóng phiên, không nghe tiếp. Màn tin theo `voice_reading()` để lật trang.
 
+### Trang web của panel
+
+Người trong nhà mở `http://<IP của panel>` để xem trạng thái và chỉnh âm lượng, độ sáng, màn chờ, từ đánh thức, tiếng ting, im lặng ban đêm, không qua server.
+
+- `src/net/web.c`: cổng, mã PIN, đăng nhập, `/api/login`, `/api/status` và `/api/settings`. HTTP do CivetWeb lo. Trên bo dùng cổng 80, bận thì 8080; không mở được thì 30 giây sau thử lại.
+- `src/ui/settings/web_panel.c`: mỗi giây gom số liệu trên luồng LVGL thành JSON rồi đưa cho `web_publish()`. Luồng web chỉ đọc bản này, không gọi vào giao diện.
+- Đổi mức từ web: `/api/settings` kiểm tra tên và khoảng giá trị, sai một mục thì từ chối cả lệnh. Luồng LVGL lấy lệnh bằng `web_take()` mỗi 50 ms, áp dụng rồi đưa số liệu mới; trình duyệt chờ bản đó tối đa 3 giây, quá hạn thì lệnh bị bỏ.
+- `src/ui/settings/web_screen.c`: màn có mã QR, mã PIN và nút bật tắt.
+
+### Album ảnh
+
+Ảnh đi thẳng từ trình duyệt vào bo, không qua server.
+
+- `assets/web/app.js` đọc ảnh, xoay theo EXIF, cắt vuông, thu về 720×720 rồi gửi điểm ảnh thô (lam, lục, đỏ; 1.555.200 byte) kèm một JPEG 240×240 cho lưới ảnh trên web. Nhờ vậy panel không cần bộ giải mã ảnh, và ảnh gốc không được gửi đi.
+- `src/net/web_album.c`: `GET` và `POST /api/photos`, `GET /api/photos/<số>/thumb`, `DELETE /api/photos/<số>`. Tất cả đều cần đăng nhập. Ảnh được ghi dần xuống đĩa, không giữ cả ảnh trong RAM.
+- `src/panel/album.c`: mỗi ảnh là hai tệp trong `/opt/album`. Ghi ra tệp `.tmp`, `fsync` rồi mới đổi tên; lần chạy sau dọn tệp dở. Thôi nhận ảnh khi đủ 1.000 ảnh (khoảng 1,5 GB) hoặc khi phân vùng còn dưới 500 MB.
+- `src/ui/album/album_screen.c`: màn xem. Một luồng nền đọc sẵn ảnh đang xem và hai ảnh bên cạnh, tốn khoảng 10 MB RAM lúc mở màn; rời màn thì trả lại.
+- `src/ui/shell/photo_frame.c`: khung ảnh của màn chờ, gọi từ `screensaver.c`. Giữ hai ảnh, khoảng 4 MB RAM, thoát màn chờ thì trả lại. Màn chờ và màn Album dùng chung `album_want()`, nên màn Album thôi hỏi ảnh khi bị màn chờ che và hỏi lại khi màn chờ tắt.
+- Ảnh nằm ở `/opt` vì `/data` chỉ có 256 MB. Ghi lại toàn bộ `rootfs` thì mất album.
+- `assets/web/`: HTML, CSS và JS, nhúng vào binary lúc build.
+- Đăng nhập: đúng mã thì nhận cookie 90 ngày. Sai 5 lần thì khóa 1 phút, các lần sau gấp đôi, tối đa 64 phút. Đổi mã thì mọi trình duyệt phải nhập lại.
+- Chỉ nhận `Host` là địa chỉ IP hoặc `localhost`, để tên miền lạ trỏ vào panel không đọc được gì. Vì vậy mở bằng tên máy do router đặt sẽ bị từ chối. Yêu cầu POST phải có `Origin` khớp với `Host`.
+- HTTP không mã hóa: chỉ dùng trong mạng nhà, không mở ra Internet.
+
 ### Không làm phiền
 
 `src/platform/quiet.c` giữ trạng thái, gọi được từ mọi luồng. `alert.c` hỏi `quiet_on()` lúc lời nhắc tới giờ, `chime.c` hỏi trước khi kêu "ting". Không hạ âm lượng, vì `chime_ring()` luôn kêu ít nhất mức 30 %.
@@ -167,11 +192,15 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/idle_seconds` | số giây chờ trước màn chờ, 15–600; 0 là không nghỉ | 60 |
 | `/data/gesture_up`, `_down`, `_left`, `_right` | ứng dụng mở khi vuốt 2 ngón: số thứ tự trong bảng `APP` của `apps.c`, -1 là không | -1 |
 | `/data/pin_cells` | các mục ở màn ghim, dạng `mục:ô` (bảng `PIN` của `pin_grid.c`), `-` là đã bỏ hết | `0:0 1:1 2:2 3:10 5:14` |
+| `/data/saver_photos` | chạy ảnh trong album ở màn chờ: 1 bật, 0 tắt | 1 |
 | `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
 | `/data/place` | nơi xem thời tiết | – |
 | `/data/news_seen` | tin mới nhất đã xem | 0 |
+| `/data/web_on` | trang web của panel: 1 bật, 0 tắt | 1 |
+| `/data/web_pin`, `/data/web_token` | mã PIN và khóa đăng nhập của trang web, **bí mật**, tự tạo | – |
 | `/data/reminders` | lời nhắc, một dòng JSON | – |
 | `/data/music/` | phiên ẩn danh của YouTube Music và ảnh bìa, tự tạo | – |
+| `/opt/album/` | ảnh của album: `<số>.bgr` là điểm ảnh, `<số>.jpg` là ảnh nhỏ cho trang web | – |
 | `/data/wpa_supplicant.conf` | mạng Wi-Fi đã lưu, **có mật khẩu** | – |
 
 Khóa mới phải khai báo trong bảng `SETTING` của `storage.c`, không thì không lưu được. Nhờ vậy "Xóa mọi cài đặt" (`store_erase()`) không bỏ sót khóa nào; nó chỉ giữ lại `voice_client_id`.

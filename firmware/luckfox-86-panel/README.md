@@ -56,7 +56,7 @@ tests/run.sh                                      # test lõi thoại với serv
 | `src/voice/` | giao thức, phiên thoại |
 | `src/audio/` | từ đánh thức, micro và loa: Opus + thiết bị (`pcm_board.c`: arecord/aplay, `pcm_sim.c`: SDL) |
 | `src/net/` | TCP, HTTP, WebSocket, thời tiết, tin tức, định danh thiết bị |
-| `src/panel/` | lời nhắc, hẹn giờ, âm lịch, bản tin sáng, lưới ghim; không gọi LVGL |
+| `src/panel/` | lời nhắc, hẹn giờ, âm lịch, bản tin sáng, lưới ghim, kho ảnh; không gọi LVGL |
 | `src/ui/` | các màn, chia theo tính năng; chỉ luồng chính được gọi `lv_*`, đọc trạng thái qua `voice_get`/`voice_lines` |
 | `src/platform/` | DRM, đèn nền, font, Wi-Fi, lưu cấu hình ở `/data` |
 

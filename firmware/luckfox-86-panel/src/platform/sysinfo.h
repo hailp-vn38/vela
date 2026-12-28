@@ -5,4 +5,5 @@ void sysinfo_init(void);      /* đặt múi giờ (bo: đọc /etc/TZ) */
 int  sysinfo_ip(const char *ifname, char *out, int len);
 int  sysinfo_uptime(void);    /* số giây từ lúc máy khởi động */
 int  sysinfo_free_mb(void);   /* RAM còn dùng được; 0 nếu không đọc được. Bản sim: số giả */
+int  sysinfo_disk_mb(int *total);              /* chỗ còn trống trên phân vùng gốc; 0 nếu không đọc được */
 #endif

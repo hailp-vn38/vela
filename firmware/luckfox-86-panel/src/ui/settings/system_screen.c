@@ -17,6 +17,8 @@
 #include "updater.h"
 #include "voice.h"
 #include "wake_word.h"
+#include "web.h"
+#include "web_panel.h"
 #include "widgets.h"
 #include "wifi.h"
 #include <stdio.h>
@@ -55,7 +57,7 @@ typedef struct {
     update_state_t update;
     int update_pct;
     bool update_wait;                         /* có bản mới nhưng đang có việc dở */
-    char ssid[WIFI_SSID_MAX], ip[20], server[SERVER_MAX], place[64], clock[40], zone[16], uptime[32];
+    char ssid[WIFI_SSID_MAX], web[40], server[SERVER_MAX], place[64], clock[40], zone[16], uptime[32];
 } view_t;
 
 /* Ô có phần tô chạy từ trái sang; chữ và hình nằm trong phần tô thì đổi sang màu tối */
@@ -112,9 +114,10 @@ static void read_view(view_t *v)
     v->speaker = speakers()->on;
     if (v->wifi) snprintf(v->ssid, sizeof(v->ssid), "%s", st.ssid);
     forecast_place(v->place, sizeof(v->place));
-    if (tier == NET && v->wifi) {
-        v->dbm = st.signal;
-        snprintf(v->ip, sizeof(v->ip), "%s", st.ip);
+    if (tier == NET) {
+        if (v->wifi) v->dbm = st.signal;
+        if (!web_enabled()) snprintf(v->web, sizeof(v->web), "Đang tắt");
+        else if (!web_address(v->web, sizeof(v->web))) snprintf(v->web, sizeof(v->web), web_state() == WEB_FAILED ? "Không mở được" : "Đang chờ mạng");
     } else if (tier == VOICE) {
         v->chime = chime_enabled();
         v->link = voice_link(NULL, 0);
@@ -279,6 +282,7 @@ static void back(lv_event_t *e)
 }
 static void pick_tier(lv_event_t *e) { int i = (int)(intptr_t)lv_event_get_user_data(e); tier = i == tier ? NONE : i; picking = SWIPE_NONE; refresh(); }
 static void open_wifi(lv_event_t *e) { (void)e; screen_open(&screen_wifi); }
+static void open_web(lv_event_t *e) { (void)e; screen_open(&screen_web); }
 static void open_speaker(lv_event_t *e) { (void)e; screen_open(&screen_speaker); }
 static void open_server(lv_event_t *e) { (void)e; screen_open(&screen_server); }
 static void open_place(lv_event_t *e) { (void)e; place_open(&screen_system); }
@@ -349,6 +353,10 @@ static lv_obj_t *half_tile(int x, int y, const char *icon, const char *name, con
 static void build_net(int y)
 {
     const view_t *v = &shown;
+    lv_obj_t *web = tile(24, y + 140, v->wifi ? 448 : 672, 124, TIER[NET].tile, DARK, open_web, 0);
+    sign(web, 54, 24, 35, "connection");
+    note(web, 100, 50, "Trang web của panel");
+    clip_to(word(web, 26, 100, 89, !strncmp(v->web, "http://", 7) ? v->web + 7 : v->web), 330);
     int bars = v->dbm >= -55 ? 4 : v->dbm >= -65 ? 3 : v->dbm >= -75 ? 2 : 1;
     bool pair = speakers()->ready;            /* có Bluetooth: ô Wi-Fi nhường nửa phải cho ô loa */
     if (pair) half_tile(367, y, "speaker-bluetooth", "Loa Bluetooth", v->speaker < 0 ? "Chưa nối" : speaker_at(v->speaker)->name, open_speaker);
@@ -361,9 +369,8 @@ static void build_net(int y)
     snprintf(name, sizeof(name), "Wi-Fi, %s", NAME[bars - 1] + sizeof("Đang nối, ") - 1);
     if (pair) half_tile(24, y, t, name, v->ssid, open_wifi);
     else link_tile(y, t, NAME[bars - 1], v->ssid, open_wifi);
-    fact(48, y + 150, "Địa chỉ IP", v->ip[0] ? v->ip : "Đang chờ");
     snprintf(t, sizeof(t), "%d dBm", v->dbm);
-    fact(pair ? 391 : 360, y + 150, "Cường độ sóng", t);
+    fact(496, y + 162, "Cường độ sóng", t);
 }
 
 static void build_voice(int y)
@@ -410,7 +417,7 @@ static void build_screen(int y)
 static void app_tile(int k, int y, int app, const char *name, const char *icon)
 {
     bool on = shown.gesture[picking] == app;
-    lv_obj_t *o = tile(24 + k % 4 * 171, y + 30 + k / 4 * 122, 159, 110, on ? CREAM : TIER[GESTURE].tile, on ? DARK : CREAM, pick_app, app);
+    lv_obj_t *o = tile(24 + k % 5 * 137, y + 30 + k / 5 * 122, 124, 110, on ? CREAM : TIER[GESTURE].tile, on ? DARK : CREAM, pick_app, app);
     lv_obj_align(sign(o, 46, 0, 0, icon), LV_ALIGN_TOP_MID, 0, 14);
     lv_obj_align(word(o, 22, 0, 0, name), LV_ALIGN_BOTTOM_MID, 0, -12);
 }
@@ -432,7 +439,7 @@ static void build_gesture(int y)
     snprintf(t, sizeof(t), "%s bằng 2 ngón thì mở", WAY[picking].name);
     note(page, 28, y + 14, t);
     app_tile(0, y, -1, "Không", "close");
-    for (int i = 0, k = 1; k < 8 && i < 16; i++) if (app_get(i, &name, &icon)) app_tile(k++, y, i, name, icon);
+    for (int i = 0, k = 1; k < 10 && i < 16; i++) if (app_get(i, &name, &icon)) app_tile(k++, y, i, name, icon);
 }
 
 static void build_place(int y)
@@ -549,6 +556,7 @@ static void tick(lv_timer_t *t)
     view_t v;
     read_view(&v);
     if (mic_btn) wake_mic_update(mic_btn);
+    if (shown.tier == SCREEN && shown.power != POWER_LEAVING && !finger_down()) for (int i = 0; i < 2; i++) show_light(i);       /* đổi từ trang web */
     if (!memcmp(&v, &shown, sizeof(v)) || (finger_down() && v.power != POWER_LEAVING)) return;
     shown = v;
     build();

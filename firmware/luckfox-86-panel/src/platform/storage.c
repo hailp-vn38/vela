@@ -8,11 +8,11 @@
 #include <string.h>
 #include <unistd.h>
 
-/* Mọi thứ store_erase() xóa. DIR_KEY: thư mục của store_dir(). KEEP: định danh của thiết bị, không phải cài đặt */
+/* Mọi thứ store_erase() xóa. DIR_KEY: các thư mục của store_dir(). KEEP: định danh của thiết bị, không phải cài đặt */
 static const char *const SETTING[] = { "voice_server", "place", "pins", "pin_cells", "reminders", "volume", "brightness", "wake_word", "chime",
-                                       "idle_seconds", "saver_day", "saver_night", "quiet_until", "quiet_nightly", "news_seen",
-                                       "gesture_up", "gesture_down", "gesture_left", "gesture_right" };
-#define DIR_KEY "music"
+                                       "idle_seconds", "saver_photos", "saver_day", "saver_night", "quiet_until", "quiet_nightly", "news_seen",
+                                       "gesture_up", "gesture_down", "gesture_left", "gesture_right", "web_on", "web_pin", "web_token" };
+static const char *const DIR_KEY[] = { "music", "album" };
 #define KEEP "voice_client_id"
 #define COUNT(a) (sizeof(a) / sizeof(*(a)))
 
@@ -26,7 +26,7 @@ static const char *path(const char *key)
 {
     static _Thread_local char p[512];   /* luồng phiên và luồng giao diện cùng gọi */
 #ifdef APP_BOARD
-    snprintf(p, sizeof(p), "/data/%s", key);
+    snprintf(p, sizeof(p), strcmp(key, "album") ? "/data/%s" : "/opt/%s", key);       /* /data chỉ có 256 MB */
 #else
     snprintf(p, sizeof(p), "%s/.vela_%s", getenv("HOME") ? getenv("HOME") : ".", key);
 #endif
@@ -100,7 +100,9 @@ bool store_erase(void)
 {
     bool ok = true;
     for (size_t i = 0; i < COUNT(SETTING); i++) ok &= store_remove(SETTING[i]);
-    for (int i = 0; i < 5 && !access(path(DIR_KEY), F_OK); i++) nftw(path(DIR_KEY), remove_one, 8, FTW_DEPTH | FTW_PHYS);      /* music-player đang chạy có thể vừa ghi thêm: quét lại */
-    if (!access(path(DIR_KEY), F_OK)) log_line("chưa xóa hết thư mục %s", DIR_KEY);
+    for (size_t k = 0; k < COUNT(DIR_KEY); k++) {
+        for (int i = 0; i < 5 && !access(path(DIR_KEY[k]), F_OK); i++) nftw(path(DIR_KEY[k]), remove_one, 8, FTW_DEPTH | FTW_PHYS);      /* music-player đang chạy có thể vừa ghi thêm: quét lại */
+        if (!access(path(DIR_KEY[k]), F_OK)) log_line("chưa xóa hết thư mục %s", DIR_KEY[k]);
+    }
     return ok;
 }

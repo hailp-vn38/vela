@@ -1,3 +1,4 @@
+#include "album.h"
 #include "backlight.h"
 #include "demo.h"
 #include "device_tools.h"
@@ -14,6 +15,7 @@
 #include "sysinfo.h"
 #include "updater.h"
 #include "voice.h"
+#include "web_panel.h"
 #include "wifi.h"
 #include <stdlib.h>
 #include <unistd.h>
@@ -39,6 +41,8 @@ int main(void)
     music_init();
     demo_init(getenv("VELA_DEMO"));
     if (!getenv("VELA_DEMO")) { news_start(); updater_init(); }
+    album_init();
+    web_panel_init();
     hal_debug_init(demo_key);
 
     const char *open = getenv("VELA_OPEN");           /* mở thẳng một màn để thử, tên ở device_panel.c */

@@ -13,6 +13,7 @@ extern const screen_t screen_home, screen_music, screen_settings, screen_wifi, s
 extern const screen_t screen_weather, screen_place, screen_timer, screen_calendar, screen_reminder;
 extern const screen_t screen_system;           /* cài đặt chi tiết; mở bằng system_open() */
 void system_open(void);
+extern const screen_t screen_web;              /* địa chỉ và mã PIN của trang web trên panel */
 extern const screen_t screen_music_search;     /* gõ tên bài, chọn trong các bài tìm được */
 extern const screen_t screen_explore, screen_music_list;      /* khám phá, danh sách bài (mở bằng list_open) */
 extern const screen_t screen_lyrics;           /* lời bài hát */
@@ -27,6 +28,7 @@ void place_open(const screen_t *from);        /* màn chọn nơi; from: màn qu
 void weather_open(void);                      /* màn thời tiết; chưa chọn nơi thì mở màn chọn nơi */
 extern const screen_t screen_briefing;
 extern const screen_t screen_news, screen_news_page;           /* chồng báo; một tin, mở bằng news_open() ở news_parts.h */
+extern const screen_t screen_album;            /* ảnh tải lên từ trang web */
 void briefing_open(void);                     /* bản tin buổi sáng: mở màn và nhờ server đọc */
 extern const screen_t screen_pick;             /* chọn ghim, xem pins.h */
 extern const screen_t screen_hello, screen_code, screen_done;      /* thiết lập ban đầu, xem setup.h */
@@ -47,4 +49,5 @@ int screensaver_idle(void);                   /* số giây chờ trước khi n
 void screensaver_set_idle(int s);             /* 0, hoặc 15..600 */
 int screensaver_light(bool night);            /* % đèn nền lúc nghỉ; không bao giờ sáng hơn mức đang dùng */
 void screensaver_set_light(bool night, int pct, bool save);
+void screensaver_relight(void);               /* đang nghỉ màn mà các mức sáng vừa đổi: đặt lại đèn nền */
 #endif

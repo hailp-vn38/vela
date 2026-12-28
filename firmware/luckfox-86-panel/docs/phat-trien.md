@@ -9,7 +9,7 @@
 | Docker | Docker Desktop hoặc OrbStack | `sudo apt install docker.io` | bản cho bo |
 | adb | `brew install --cask android-platform-tools` | `sudo apt install adb` | cài, gỡ lỗi |
 
-Mới thử trên macOS Apple Silicon. LVGL, Opus, TFLite Micro và bộ trích đặc trưng được `scripts/fetch-deps.sh` tải về theo commit ghim sẵn, các script build tự gọi.
+Mới thử trên macOS Apple Silicon. LVGL, Opus, TFLite Micro, bộ trích đặc trưng và CivetWeb được `scripts/fetch-deps.sh` tải về theo commit ghim sẵn, các script build tự gọi.
 
 Bản cho bo build bằng GCC ARM của Debian với `-static`, nên không cần SDK Luckfox và không phụ thuộc uClibc của bo.
 
@@ -62,7 +62,8 @@ Bản cho bo build bằng GCC ARM của Debian với `-static`, nên không cầ
 | `VELA_SERVER=host:cổng` | mọi bản | thay địa chỉ server đã lưu |
 | `VELA_METEO=máy:cổng` | mọi bản | gọi máy này thay cho Open-Meteo, để thử mất mạng hoặc số liệu giả |
 | `VELA_MUSIC_PLAYER=đường dẫn` | mọi bản | chạy file này thay cho `music-player`, ví dụ `tests/fake_music_player.py` khi không có mạng |
-| `VELA_OPEN=music\|music-search\|music-explore\|music-lyrics\|speaker\|settings\|system\|wifi\|server\|setup\|apps\|pins\|pick\|weather\|briefing\|news\|place\|timer\|calendar\|reminder` | sim, bo | mở thẳng một màn |
+| `VELA_OPEN=music\|music-search\|music-explore\|music-lyrics\|speaker\|settings\|system\|wifi\|web\|server\|setup\|apps\|pins\|pick\|weather\|briefing\|news\|place\|timer\|calendar\|reminder` | sim, bo | mở thẳng một màn |
+| `PANEL_WEB_PORT=8090` | mọi bản | cổng của trang web; trên sim mặc định 8080, mở bằng `http://localhost:8080` |
 | `VELA_WIFI_PW=1` | sim, bo | vào màn Wi-Fi là mở luôn ô mật khẩu |
 | `VELA_DEVICE_ID` | sim, test | thay Device ID |
 | `VELA_TAP=1` | sim | tự chạm nút lúc khởi động |
