@@ -17,7 +17,8 @@ int countdown_start(int seconds, const char *text)
 {
     for (int i = 0; i < COUNTDOWNS; i++) {
         if (countdown[i].on) continue;
-        slot[i] = (countdown_t){ .on = true, .total = seconds, .end = now_ms() + (int64_t)seconds * 1000 };
+        static int last_id;
+        slot[i] = (countdown_t){ .on = true, .id = ++last_id, .total = seconds, .end = now_ms() + (int64_t)seconds * 1000 };
         snprintf(slot[i].text, sizeof(slot[i].text), "%s", text);
         return i;
     }

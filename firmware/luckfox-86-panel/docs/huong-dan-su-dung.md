@@ -103,7 +103,7 @@ Panel chỉ có tiêu đề và tóm tắt, không có toàn văn. Chọn nguồ
 
 ![Màn lời nhắc](giao-dien/anh/62-loi-nhac.png)
 
-- **Đặt bằng giọng nói:** "30 phút nữa nhắc tôi tắt bếp", "8 giờ tối thứ ba và thứ năm nhắc tôi đi tập". Không đặt được bằng tay.
+- **Đặt bằng giọng nói:** "30 phút nữa nhắc tôi tắt bếp", "8 giờ tối thứ ba và thứ năm nhắc tôi đi tập". Đặt bằng tay thì dùng [trang web của panel](#trang-web-của-panel).
 - **Sửa bằng tay:** chạm một dải màu để mở, rồi chọn:
   - "Lùi 15 phút": bấm được nhiều lần.
   - "Bỏ nhắc": hoàn tác được trong 5 giây.
@@ -125,7 +125,7 @@ Khởi động lại panel thì lời nhắc và báo thức vẫn còn.
 ![Đang đếm](giao-dien/anh/56-dang-dem.png)
 
 - **Đặt:** kéo dọc trên màn hẹn giờ, từ 1 phút đến 3 giờ. Cũng đặt được ở màn ghim hoặc bằng giọng nói.
-- **Đang đếm:** kéo dọc để thêm bớt, tạm dừng được. Muốn đặt tên thì đặt bằng giọng nói.
+- **Đang đếm:** kéo dọc để thêm bớt, tạm dừng được. Muốn đặt tên thì đặt bằng giọng nói hoặc trên trang web.
 - **Hết giờ:** chuông kêu không nhỏ hơn mức âm lượng 30 %. Chạm để tắt.
 
 Khởi động lại panel thì **mất** hẹn giờ.
@@ -198,6 +198,14 @@ Xem trạng thái và chỉnh ngôn ngữ, âm lượng, độ sáng, màn chờ
 1. Mở **Hệ thống → Mạng → Trang web của panel**.
 2. Quét mã QR, hoặc gõ địa chỉ đang hiện vào trình duyệt.
 3. Nhập mã PIN sáu số trên màn. Trình duyệt được nhớ 90 ngày.
+
+Trên trang này còn làm được:
+
+- **Nhạc:** "Mở nhạc" để tìm theo tên bài hoặc ca sĩ rồi bấm một kết quả, panel phát ngay và nối tiếp các bài hợp với nó. Đang có nhạc thì dừng, phát tiếp, đổi bài, kéo thanh ở đáy thẻ để tua.
+- **Lời nhắc và báo thức:** "Thêm lời nhắc", chọn giờ, rồi chọn các thứ để lặp lại hoặc một ngày. Bỏ trống cả hai thì nhắc vào lần tới gần nhất. Giờ tính theo panel.
+- **Hẹn giờ:** từ 1 đến 180 phút, tối đa ba cái cùng lúc, tạm dừng được.
+- **Bỏ** lời nhắc hoặc hẹn giờ: bấm dấu X hai lần. Không hoàn tác được.
+- **Nơi xem thời tiết:** bấm tên nơi dưới nhiệt độ rồi tìm.
 
 Kéo xong là lưu ngay, panel đổi theo liền. Các cài đặt khác vẫn đổi trên panel. "Đổi mã" bắt mọi máy nhập lại; tắt "Cho mở trang web" thì không ai vào được. Địa chỉ có thể đổi khi router cấp IP khác. Trang không mã hóa, nên chỉ dùng trong mạng nhà.
 

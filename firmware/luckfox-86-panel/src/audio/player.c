@@ -36,11 +36,12 @@ static void (*changed)(void);
 static player_t st;
 static bool dead;                             /* bài hiện tại không còn trong music-player: phát tiếp là phải mở lại */
 static bool starving;                         /* hết hàng đợi, có bài mới là phát luôn */
-static track_t queue[QUEUE], found[PLAYER_FOUND];
-static int queued, now, fails, founds;
+static track_t queue[QUEUE];
+static struct { char query[128]; track_t found[PLAYER_FOUND]; int n; } finder[FINDERS];      /* n: như player_found() */
+static int queued, now, fails;
 static char again_id[32];                     /* bài vừa mở lại sau khi đứt mạng, và chỗ đứt */
 static int again_at;
-static char searching[128], wanted[128];      /* wanted: tìm xong thì phát */
+static char wanted[128];      /* wanted: tìm xong thì phát */
 
 static uint32_t cover[PLAYER_COVER * PLAYER_COVER];
 static char cover_id[32];                     /* bìa đang giữ là của bài này */
@@ -233,13 +234,16 @@ track_t player_track(const cJSON *o)
     return t;
 }
 
+static void search_failed_l(void) { for (int k = 0; k < FINDERS; k++) if (finder[k].n == -1) finder[k].n = -2; }
+
 static void on_results_l(const cJSON *e)
 {
     const cJSON *list = cJSON_GetObjectItemCaseSensitive(e, "tracks"), *t;
     const char *query = str(e, "query");
-    if (!strcmp(query, searching)) {
-        founds = 0;
-        cJSON_ArrayForEach(t, list) if (founds < PLAYER_FOUND) found[founds++] = player_track(t);
+    for (int k = 0; k < FINDERS; k++) {
+        if (strcmp(query, finder[k].query)) continue;
+        finder[k].n = 0;
+        cJSON_ArrayForEach(t, list) if (finder[k].n < PLAYER_FOUND) finder[k].found[finder[k].n++] = player_track(t);
     }
     if (!wanted[0] || strcmp(query, wanted)) return;
     wanted[0] = 0;
@@ -269,7 +273,7 @@ static void on_error_l(const char *why)
 {
     log_line("nhạc: %s", why);
     if (!strncmp(why, "search:", 7)) {
-        if (founds == -1) founds = -2;
+        search_failed_l();
         if (wanted[0]) { wanted[0] = 0; broken_l(tr("Chưa tìm được, kiểm tra Wi-Fi")); }
     }
     if (!strncmp(why, "radio:", 6) && starving) st.on = starving = false;
@@ -349,7 +353,7 @@ static void *events_thread(void *arg)
     close(to_child);
     to_child = -1;
     wanted[0] = 0;
-    if (founds == -1) founds = -2;
+    search_failed_l();
     if (st.on) broken_l(tr("Trình phát nhạc vừa dừng"));
     pthread_mutex_unlock(&mu);
     notify();
@@ -438,19 +442,19 @@ bool player_cover(uint32_t out[PLAYER_COVER * PLAYER_COVER], unsigned *seen)
     return fresh;
 }
 
-void player_search(const char *query)
+void player_search(finder_t who, const char *query)
 {
     pthread_mutex_lock(&mu);
-    snprintf(searching, sizeof(searching), "%s", query);
-    founds = send_l("search", "query", searching, -1) ? -1 : -2;
+    snprintf(finder[who].query, sizeof(finder[who].query), "%s", query);
+    finder[who].n = send_l("search", "query", finder[who].query, -1) ? -1 : -2;
     pthread_mutex_unlock(&mu);
 }
 
-int player_found(track_t out[PLAYER_FOUND])
+int player_found(finder_t who, track_t out[PLAYER_FOUND])
 {
     pthread_mutex_lock(&mu);
-    if (founds > 0) memcpy(out, found, sizeof(*found) * (size_t)founds);
-    int n = founds;
+    int n = finder[who].n;
+    if (n > 0) memcpy(out, finder[who].found, sizeof(*out) * (size_t)n);
     pthread_mutex_unlock(&mu);
     return n;
 }

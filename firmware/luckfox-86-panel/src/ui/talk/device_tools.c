@@ -188,7 +188,7 @@ static char *music_found(bool late)
 {
     track_t t[PLAYER_FOUND];
     char length[16];
-    int n = player_found(t);
+    int n = player_found(FIND_PANEL, t);
     if (n == -1 && !late) return NULL;
     if (n < 0) return FAIL("Chưa tìm được nhạc, kiểm tra kết nối mạng.");
     if (!n) return FAIL("Không tìm thấy bài nào cho \"%s\".", music_query);
@@ -208,7 +208,7 @@ static char *music_found(bool late)
 static char *search_music(const cJSON *args)
 {
     if (!music_query_arg(args)) return FAIL("Cần query: tên bài, ca sĩ hoặc loại nhạc.");
-    player_search(music_query);
+    player_search(FIND_PANEL, music_query);
     panel_music_found();
     return wait_for(music_found);
 }
@@ -229,7 +229,7 @@ static char *play_music(const cJSON *args)
     int number = 0;
     arg_t a = int_arg(args, "number", 1, PLAYER_FOUND, &number);
     if (a != ARG_NONE) {
-        int n = player_found(t);
+        int n = player_found(FIND_PANEL, t);
         if (n <= 0) return FAIL("Chưa có kết quả tìm nào. Dùng self.music.search trước, hoặc truyền query.");
         if (a == ARG_BAD || number > n) return FAIL("number phải từ 1 đến %d.", n);
         player_play(&t[number - 1]);

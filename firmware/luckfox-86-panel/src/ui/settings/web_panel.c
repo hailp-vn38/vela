@@ -10,6 +10,7 @@
 #include "lang.h"
 #include "music_data.h"
 #include "photo_frame.h"
+#include "player.h"
 #include "quiet.h"
 #include "reminder.h"
 #include "screens.h"
@@ -18,6 +19,7 @@
 #include "update.h"
 #include "voice.h"
 #include "web.h"
+#include "web_action.h"
 #include "wifi.h"
 #include <stdio.h>
 #include <string.h>
@@ -84,29 +86,43 @@ static void add_activity(cJSON *o)
         cJSON_AddStringToObject(t, "title", m->title);
         cJSON_AddStringToObject(t, "artist", m->artist);
         cJSON_AddBoolToObject(t, "paused", m->paused);
+        cJSON_AddNumberToObject(t, "at", m->at);
+        cJSON_AddNumberToObject(t, "length", m->length);
     }
     cJSON *timers = cJSON_AddArrayToObject(o, "timers");
     for (int i = 0; i < COUNTDOWNS; i++) {
         if (!countdown[i].on) continue;
         cJSON *t = cJSON_CreateObject();
+        cJSON_AddNumberToObject(t, "id", countdown[i].id);
         cJSON_AddStringToObject(t, "name", countdown[i].text);
         cJSON_AddNumberToObject(t, "left", countdown_left(i));
         cJSON_AddNumberToObject(t, "total", countdown[i].total);
         cJSON_AddBoolToObject(t, "paused", countdown[i].held != 0);
         cJSON_AddItemToArray(timers, t);
     }
-    const reminder_t *r = reminder_next();
-    if (r) {
-        char when[24];
-        reminder_when(r->at, time(NULL), when, sizeof(when));
-        cJSON *t = cJSON_AddObjectToObject(o, "reminder");
+    cJSON *reminders = cJSON_AddArrayToObject(o, "reminders");
+    time_t now = time(NULL);
+    for (int i = 0; i < reminder_count; i++) {
+        const reminder_t *r = &reminder[i];
+        char s[32];
+        if (r->gone) continue;
+        cJSON *t = cJSON_CreateObject();
+        cJSON_AddNumberToObject(t, "id", r->id);
         cJSON_AddStringToObject(t, "text", r->text);
-        cJSON_AddStringToObject(t, "when", when);
+        reminder_clock(r->at, s, sizeof(s));
+        cJSON_AddStringToObject(t, "time", s);
+        reminder_day(r->at, now, s, sizeof(s));
+        cJSON_AddStringToObject(t, "day", s);
+        reminder_repeat(r->days, s, sizeof(s));
+        cJSON_AddStringToObject(t, "repeat", s);
+        cJSON_AddBoolToObject(t, "wake", r->wake);
+        cJSON_AddItemToArray(reminders, t);
     }
     char place[64];
-    if (home_data.weather.on && forecast_place(place, sizeof(place))) {
+    if (!forecast_place(place, sizeof(place))) return;
+    cJSON_AddStringToObject(o, "place", place);
+    if (home_data.weather.on) {
         cJSON *t = cJSON_AddObjectToObject(o, "weather");
-        cJSON_AddStringToObject(t, "place", place);
         cJSON_AddStringToObject(t, "text", home_data.weather.text);
         cJSON_AddNumberToObject(t, "temp", home_data.weather.temp);
     }
@@ -151,6 +167,48 @@ static void apply(const web_change_t *c)
     screen_reload();
 }
 
+/* id: một bài trong kết quả tìm gần nhất của trang web */
+static const char *open_song(const char *id)
+{
+    track_t found[PLAYER_FOUND];
+    int n = player_found(FIND_WEB, found);
+    if (!id) return "bad_request";
+    for (int i = 0; i < n; i++) {
+        if (strcmp(found[i].id, id)) continue;
+        player_play(&found[i]);
+        music_sync();
+        return NULL;
+    }
+    return "gone";
+}
+
+/* Nhạc đi qua music_data.h nên không nằm trong web_action.c */
+static const char *music_action(const char *name, const cJSON *o)
+{
+    const music_t *m = music_now();
+    const cJSON *at = cJSON_GetObjectItemCaseSensitive(o, "at");
+    bool play = !strcmp(name, "music_play"), seek = !strcmp(name, "music_seek");
+    if (!strcmp(name, "music_open")) return open_song(cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "id")));
+    if (seek && (!cJSON_IsNumber(at) || at->valueint < 0)) return "bad_request";
+    if (!m->on) return "gone";
+    if (play || !strcmp(name, "music_pause")) { if (m->paused == play) music_command(MUSIC_PAUSE, 0); }
+    else if (!strcmp(name, "music_next")) music_command(MUSIC_NEXT, 0);
+    else if (!strcmp(name, "music_previous")) music_command(MUSIC_PREV, 0);
+    else if (seek) music_command(MUSIC_SEEK, LV_MIN(at->valueint, m->length));
+    else return "bad_request";
+    return NULL;
+}
+
+static bool act(void)
+{
+    cJSON *o = web_take_action();
+    if (!o) return false;
+    const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "action"));
+    web_action_result(name && !strncmp(name, "music_", 6) ? music_action(name, o) : web_action(o));
+    cJSON_Delete(o);
+    return true;
+}
+
 static void tick(lv_timer_t *t)
 {
     (void)t;
@@ -158,6 +216,7 @@ static void tick(lv_timer_t *t)
     web_change_t c;
     bool changed = web_take(&c);
     if (changed) apply(&c);
+    else changed = act();
     if (!changed && (web_state() != WEB_ON || lv_tick_elaps(last) < 1000)) return;
     last = lv_tick_get();
     publish();

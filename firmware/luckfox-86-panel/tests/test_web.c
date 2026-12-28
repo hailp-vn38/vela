@@ -1,6 +1,9 @@
 #include "album.h"
+#include "cJSON.h"
+#include "player.h"
 #include "storage.h"
 #include "tcp.h"
+#include "weather.h"
 #include "web.h"
 #include <pthread.h>
 #include <stdatomic.h>
@@ -96,6 +99,7 @@ static void photos(const char *home, const char *cookie)
 static atomic_bool serving;
 static atomic_int taken;
 static web_change_t seen;
+static char did[32];
 static void *panel(void *unused)
 {
     (void)unused;
@@ -105,6 +109,15 @@ static void *panel(void *unused)
             taken++;
             snprintf(s, sizeof(s), "{\"applied\":%d}", seen.volume);
             web_publish(strdup(s));
+        }
+        cJSON *a = web_take_action();
+        if (a) {
+            const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(a, "action"));
+            snprintf(did, sizeof(did), "%s", name ? name : "");
+            if (name && !strcmp(name, "slow")) usleep(1500 * 1000);         /* lâu hơn APPLY_S = 1 của bản test */
+            web_action_result(!name ? "bad_request" : !strcmp(name, "day") ? "full" : NULL);
+            cJSON_Delete(a);
+            web_publish(strdup("{\"acted\":1}"));
         }
         usleep(5000);
     }
@@ -132,10 +145,61 @@ static void change_settings(const char *home, const char *cookie)
     CHECK(ask("POST /api/settings", home, cookie, "{\"saver_photos\":false}") == 200 && seen.saver_photos == 0 && seen.quiet_nightly == WEB_KEEP);
     CHECK(ask("POST /api/settings", home, cookie, "{\"quiet_nightly\":true}") == 200 && seen.quiet_nightly == 1);
     CHECK(ask("POST /api/settings", home, cookie, "{\"english\":true}") == 200 && seen.english == 1 && seen.saver_photos == WEB_KEEP);
+    int before = taken;
+    CHECK(ask("POST /api/action", home, "", "{\"action\":\"x\"}") == 401 && ask("POST /api/action", home, cookie, "[]") == 400 && !did[0]);
+    CHECK(ask("POST /api/action", home, cookie, "{\"action\":\"x\"}") == 200 && strstr(out, "{\"acted\":1}") && !strcmp(did, "x"));
+    CHECK(ask("POST /api/action", home, cookie, "{\"action\":\"day\"}") == 409 && strstr(out, "{\"error\":\"full\"}"));
+    CHECK(ask("POST /api/action", home, cookie, "{\"action\":1}") == 400 && taken == before);
+    CHECK(ask("POST /api/settings", home, cookie, "{\"volume\":36}") == 200 && seen.volume == 36);      /* lỗi của lệnh trước không dính sang */
+    CHECK(ask("POST /api/action", home, cookie, "{\"action\":\"slow\"}") == 200);           /* đã nhận thì không được báo hỏng */
     serving = false;
     pthread_join(t, NULL);
+    CHECK(ask("POST /api/action", home, cookie, "{\"action\":\"x\"}") == 503 && !web_take_action());
     CHECK(ask("POST /api/settings", home, cookie, "{\"volume\":70}") == 503 && !web_take(&late));       /* báo hỏng rồi thì không được áp dụng nữa */
     web_publish(strdup("{\"volume\":40}"));
+}
+
+static void *search_on_panel(void *unused) { (void)unused; usleep(400 * 1000); weather_search("Huế"); return NULL; }
+
+static void places(const char *home, const char *cookie)
+{
+    char now[64];
+    pthread_t t;
+    place_t found[WX_FOUND];
+    static const char *const BAD[] = { "", "{}", "{\"name\":\"Huế\"}", "{\"name\":\" \",\"lat\":1,\"lon\":1}", "{\"name\":\"a\\nb\",\"lat\":1,\"lon\":1}",
+                                       "{\"name\":\"Huế\",\"lat\":91,\"lon\":1}", "{\"name\":\"Huế\",\"lat\":1,\"lon\":\"2\"}",
+                                       "{\"name\":\"0123456789012345678901234567890123456789012345678901234567890123\",\"lat\":1,\"lon\":1}" };
+    for (size_t i = 0; i < sizeof(BAD) / sizeof(*BAD); i++) if (ask("PUT /api/place", home, cookie, BAD[i]) != 400) { printf("FAIL: nhận %s\n", BAD[i]); fails++; }
+    CHECK(ask("POST /api/places", home, cookie, "{\"name\":\" \"}") == 400 && ask("GET /api/places", home, cookie, "") == 404);
+    int first = weather_search("Hà Nội"), second = weather_search("Huế");
+    CHECK(weather_found(first, found) == -3 && weather_found(second, found) == -1);
+    pthread_create(&t, NULL, search_on_panel, NULL);         /* panel tìm chen ngang: không được trả kết quả của panel */
+    CHECK(ask("POST /api/places", home, cookie, "{\"name\":\"Đà Lạt\"}") == 503);
+    pthread_join(t, NULL);
+    CHECK(ask("PUT /api/place", home, "", "{\"name\":\"Huế\",\"lat\":16.46,\"lon\":107.6}") == 401 && !weather_place(now, sizeof(now)));
+    CHECK(ask("PUT /api/place", home, cookie, "{\"name\":\"Huế\",\"lat\":16.46,\"lon\":107.6}") == 200 && weather_place(now, sizeof(now)) && !strcmp(now, "Huế"));
+}
+
+/* Trình phát giả */
+static char query[128];
+static int polls;
+void player_search(finder_t who, const char *q) { snprintf(query, sizeof(query), "%s", who == FIND_WEB ? q : "sai chỗ"); polls = 0; }
+int player_found(finder_t who, track_t *found)
+{
+    if (who != FIND_WEB || polls++ < 2) return -1;
+    if (!strcmp(query, "mat mang")) return -2;
+    found[0] = (track_t){ "m1", "Bài \"mưa\"", "Ca sĩ", 200 };
+    return !strcmp(query, "mưa");
+}
+
+static void songs(const char *home, const char *cookie)
+{
+    CHECK(ask("POST /api/songs", home, "", "{\"query\":\"mua\"}") == 401);
+    CHECK(ask("POST /api/songs", home, cookie, "") == 400 && ask("POST /api/songs", home, cookie, "{\"query\":\" \"}") == 400);
+    CHECK(ask("POST /api/songs", home, cookie, "{\"query\":\"a\\nb\"}") == 400);
+    CHECK(ask("POST /api/songs", home, cookie, "{\"query\":\"mưa\"}") == 200 && strstr(out, "{\"id\":\"m1\",\"title\":\"Bài \\\"mưa\\\"\",\"artist\":\"Ca sĩ\",\"seconds\":200}"));
+    CHECK(ask("POST /api/songs", home, cookie, "{\"query\":\"khong co\"}") == 200 && strstr(out, "{\"songs\":[]}"));
+    CHECK(ask("POST /api/songs", home, cookie, "{\"query\":\"mat mang\"}") == 502 && strstr(out, "offline"));
 }
 
 int main(void)
@@ -180,6 +244,8 @@ int main(void)
 
     change_settings(home, cookie);
     photos(home, cookie);
+    places(home, cookie);
+    songs(home, cookie);
 
     /* sai năm lần thì khóa, kể cả khi sau đó nhập đúng; trình duyệt đã vào thì không ảnh hưởng */
     for (int i = 0; i < 4; i++) CHECK(login(wrong, NULL) == 401);

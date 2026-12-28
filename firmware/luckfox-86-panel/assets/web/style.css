@@ -57,9 +57,10 @@ html:not([data-sky="night"]) .stars, [data-rain] .stars, html:not([data-rain]) .
 #live::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--mint); }
 #live.bad { padding: 6px 14px; border-radius: 20px; background: var(--red); color: var(--cream); }
 #live.bad::before { background: var(--cream); }
-#sky { display: block; margin: 10px 0 0 5px; font-size: 20px; }
-#temp { margin-left: -4px; }
-#quiet { display: flex; align-items: center; gap: 8px; margin: 10px 0 0 5px; }
+#temp { display: block; margin-left: -4px; }
+#where { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 4px 0 0; padding: 0 5px; border: 0; background: none; color: inherit; font-size: 20px; text-align: left; cursor: pointer; }
+#where .icon { font-size: 24px; }
+#quiet { display: flex; align-items: center; gap: 8px; margin: 4px 0 0 5px; }
 #quiet .icon { font-size: 22px; color: var(--violet); }
 #login .sky p { max-width: 22em; margin-top: 16px; font-size: 18px; }
 
@@ -78,16 +79,31 @@ html:not([data-sky="night"]) .stars, [data-rain] .stars, html:not([data-rain]) .
 /* ---- đang diễn ra ---- */
 
 #cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
-.card { container-type: inline-size; position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-height: 132px; padding: 18px 20px; border-radius: 28px; overflow: hidden; color: var(--dark); isolation: isolate; }
+.card, .more button { min-height: 132px; border-radius: 28px; }
+.card { container-type: inline-size; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; overflow: hidden; color: var(--dark); isolation: isolate; }
 .card b { font-weight: 500; font-size: clamp(26px, 27cqi, 42px); line-height: 1.1; letter-spacing: -.02em; }
 .card.timer b { font-variant-numeric: tabular-nums; }
 .card span { font-size: 18px; overflow-wrap: anywhere; }
+.card small { font-size: 16px; }
+.card span + small { margin-top: -4px; }
+.keys { display: flex; gap: 8px; margin: auto 0 0 -6px; padding-top: 8px; }
+.keys button { display: grid; place-items: center; min-width: 48px; height: 48px; padding: 0 10px; border: 0; border-radius: 24px; background: rgb(26 21 48 / .16); color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.keys .icon { display: block; font-size: 24px; translate: .24em; }      /* font này vẽ hình sát lề trái của ô chữ */
+.keys .sure { background: var(--red); color: var(--cream); }
+.more button { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; width: 100%; height: 100%; padding: 18px 20px; border: 0; background: var(--tile); color: var(--ink); font-size: 18px; text-align: left; cursor: pointer; }
+.more .icon { font-size: 36px; }
 .card.due { background: var(--gold); }
 .card.timer { background: #4c9b80; }
 .card.timer::before { content: ""; position: absolute; z-index: -1; inset: 0 auto 0 0; width: var(--left, 100%); background: var(--mint); transition: width 2s linear; }
 .card.music { grid-column: span 2; min-height: 176px; padding-right: 168px; background: var(--red); color: var(--cream); }
+.card.music .keys button { background: rgb(26 21 48 / .4); }
+.card.music { padding-bottom: 74px; }
+.card .meter { position: absolute; inset: auto 0 0; height: 56px; border-radius: 0; --fill: var(--gold); --tile: #96292f;
+  --edge: calc(72px + (100% - 72px) * var(--v, 0)); }      /* đủ rộng cho "00:00" lúc đầu bài */
+.card .meter label { padding: 0 20px; font-size: 16px; justify-content: space-between; }
+.card .meter output { margin: 0; font-size: 16px; }
 .card.music b { font-size: 30px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.card.music::before, .card.music::after { content: ""; position: absolute; z-index: -1; top: 50%; right: -76px; width: 232px; height: 232px; margin-top: -116px; border-radius: 50%; }
+.card.music::before, .card.music::after { content: ""; position: absolute; z-index: -1; top: calc(50% - 28px); right: -76px; width: 232px; height: 232px; margin-top: -116px; border-radius: 50%; }
 .card.music::before { background: radial-gradient(circle, var(--dark) 0 74px, #3a3158 75px 76px, var(--dark) 77px 88px, #3a3158 89px 90px, var(--dark) 91px 102px, #3a3158 103px 104px, var(--dark) 105px); }
 .card.music::after { width: 116px; height: 116px; right: -18px; margin-top: -58px; background: radial-gradient(circle, var(--dark) 0 8px, transparent 9px), linear-gradient(var(--gold) 50%, #da5a52 50%); }
 
@@ -100,7 +116,7 @@ html:not([data-sky="night"]) .stars, [data-rain] .stars, html:not([data-rain]) .
 #add { border-radius: 22px; overflow: hidden; background: var(--gold); color: var(--dark); isolation: isolate; }
 #add input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
 #add label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; position: absolute; inset: 0; text-align: center; line-height: 1.2; cursor: pointer; }
-#add .icon { font-size: 40px; }
+#add .icon { font-size: 40px; translate: .2em; }
 #add:has(:disabled) { background: var(--tile); color: var(--ink); }
 #add:has(:disabled) label { cursor: default; }
 #add::before { content: ""; position: absolute; z-index: -1; inset: auto 0 0; height: var(--done, 0%); background: var(--gold); transition: height .4s; }
@@ -124,6 +140,24 @@ html:not([data-sky="night"]) .stars, [data-rain] .stars, html:not([data-rain]) .
 #delete.sure { background: var(--red); }
 button:disabled { opacity: .6; cursor: default; }
 
+/* ---- các bảng nhập ---- */
+
+.sheet { width: min(100vw - 24px, 480px); max-width: none; max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 34px; background: var(--w5); color: var(--cream); overflow: auto; --tile: var(--t5); }
+.sheet::backdrop { background: rgb(5 8 26 / .8); }
+.sheet form { padding: 26px 22px; }
+.sheet h2 { font-size: 30px; }
+.field { display: block; margin: 16px 0; }
+.field span { display: block; margin-bottom: 8px; }
+.field input { width: 100%; min-height: 58px; padding: 10px 20px; border: 0; border-radius: 22px; background: var(--tile); color: var(--cream); font-size: 20px; appearance: none; }
+.field input:disabled { opacity: .5; }
+.choices.days { grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.choices.days label { padding: 14px 0; border-radius: 18px; }
+.sheet .quiet { background: var(--tile); color: var(--cream); }
+.wrong { color: #ffb3b0; }
+.found { display: grid; gap: 8px; }
+.found button { overflow-wrap: anywhere; display: block; width: 100%; padding: 12px 20px; border: 0; border-radius: 22px; background: var(--tile); color: var(--cream); font-size: 20px; text-align: left; cursor: pointer; }
+.found small { display: block; font-size: 16px; opacity: .8; }
+
 /* ---- cài đặt ---- */
 
 .meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; }
@@ -135,6 +169,8 @@ button:disabled { opacity: .6; cursor: default; }
 .meter input::-webkit-slider-runnable-track { height: 84px; }
 .meter input::-webkit-slider-thumb { appearance: none; width: 56px; height: 84px; background: none; border: 0; }
 .meter input::-moz-range-thumb { width: 56px; height: 84px; background: none; border: 0; }
+.card .meter input::-webkit-slider-thumb { width: 72px; }
+.card .meter input::-moz-range-thumb { width: 72px; }
 .meter label { position: absolute; inset: 0; display: flex; align-items: center; gap: 14px; padding: 0 24px; font-size: 19px; pointer-events: none;
   color: transparent; background: linear-gradient(90deg, var(--dark) var(--edge), var(--cream) var(--edge)); background-clip: text; -webkit-background-clip: text; }
 .meter output { margin-left: auto; font-size: 30px; letter-spacing: -.02em; }
@@ -143,6 +179,8 @@ button:disabled { opacity: .6; cursor: default; }
 .switches .icon { margin-bottom: auto; font-size: 34px; }
 .switches label::after { content: "Tắt"; font-size: 24px; line-height: 1.2; }
 .switches label:has(:checked)::after { content: "Bật"; }
+.switches label:lang(en)::after { content: "Off"; }
+.switches label:lang(en):has(:checked)::after { content: "On"; }
 .switches label:has(:checked), .choices label:has(:checked) { background: var(--cream); color: var(--dark); }
 .switches input, .choices input { position: absolute; opacity: 0; }
 fieldset { margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }

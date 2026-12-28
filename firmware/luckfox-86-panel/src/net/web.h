@@ -23,5 +23,8 @@ bool web_new_pin(void);                       /* đổi mã, mọi trình duyệ
 typedef struct { int volume, brightness, idle, saver_day, saver_night, wake_word, chime, quiet_nightly, saver_photos, english; } web_change_t;       /* idle: giây, như screensaver_idle(); năm mục cuối: 0 hoặc 1 */
 /* Luồng giao diện gọi đều đặn. true: áp dụng *out, rồi web_publish() số liệu mới; trình duyệt đang chờ bản đó */
 bool web_take(web_change_t *out);
+/* Lệnh từ POST /api/action, chưa kiểm tra nội dung: NULL = không có. Làm xong thì web_action_result() rồi web_publish(); người gọi xóa object */
+struct cJSON *web_take_action(void);
+void web_action_result(const char *error);    /* NULL = được; chuỗi phải còn mãi */
 void web_publish(char *status);               /* JSON cho /api/status; do malloc, hàm này giữ luôn */
 #endif

@@ -134,7 +134,7 @@ static place_t place, found[WX_FOUND];
 static char query[64];
 static wx_t data;
 static wx_state_t state;
-static int found_n;
+static int found_n, searches;
 static bool have_place, have_data, stale, searching;                  /* stale: nơi vừa đổi, lấy lại ngay */
 static double fetched;
 static uint32_t version;
@@ -237,7 +237,9 @@ bool weather_place(char *name, size_t cap)
 
 void weather_set_place(const place_t *p)
 {
+    static pthread_mutex_t one = PTHREAD_MUTEX_INITIALIZER;      /* panel và trang web cùng đổi: nơi trong file phải là nơi đang dùng */
     char s[160];
+    pthread_mutex_lock(&one);
     pthread_mutex_lock(&lock);
     place = *p;
     have_place = stale = true;
@@ -247,6 +249,7 @@ void weather_set_place(const place_t *p)
     pthread_mutex_unlock(&lock);
     snprintf(s, sizeof(s), "%.4f %.4f %s", p->lat, p->lon, p->name);
     store_set_str("place", s);
+    pthread_mutex_unlock(&one);
 }
 
 uint32_t weather_version(void)
@@ -267,19 +270,21 @@ wx_state_t weather_get(wx_t *out, int *age_s)
     return s;
 }
 
-void weather_search(const char *name)
+int weather_search(const char *name)
 {
     pthread_mutex_lock(&lock);
     snprintf(query, sizeof(query), "%s", name);
     searching = true;
     version++;
+    int n = ++searches;
     pthread_mutex_unlock(&lock);
+    return n;
 }
 
-int weather_found(place_t out[WX_FOUND])
+int weather_found(int search, place_t out[WX_FOUND])
 {
     pthread_mutex_lock(&lock);
-    int n = searching ? -1 : found_n;
+    int n = search != searches ? -3 : searching ? -1 : found_n;
     if (n > 0) memcpy(out, found, sizeof(found));
     pthread_mutex_unlock(&lock);
     return n;

@@ -135,6 +135,9 @@ Người trong nhà mở `http://<IP của panel>` để xem trạng thái và c
 - `src/net/web.c`: cổng, mã PIN, đăng nhập, `/api/login`, `/api/status` và `/api/settings`. HTTP do CivetWeb lo. Trên bo dùng cổng 80, bận thì 8080; không mở được thì 30 giây sau thử lại.
 - `src/ui/settings/web_panel.c`: mỗi giây gom số liệu trên luồng LVGL thành JSON rồi đưa cho `web_publish()`. Luồng web chỉ đọc bản này, không gọi vào giao diện.
 - Đổi mức từ web: `/api/settings` kiểm tra tên và khoảng giá trị, sai một mục thì từ chối cả lệnh. Luồng LVGL lấy lệnh bằng `web_take()` mỗi 50 ms, áp dụng rồi đưa số liệu mới; trình duyệt chờ bản đó tối đa 3 giây, quá hạn thì lệnh bị bỏ.
+- Lệnh từ web: `POST /api/action` với `{"action": …}` đi cùng đường với `/api/settings`, luồng LVGL lấy bằng `web_take_action()`. Lời nhắc và hẹn giờ ở `src/panel/web_action.c` (danh sách lệnh trong `web_action.h`), nhạc ở `web_panel.c` vì phải qua `music_data.h`. Không làm được thì trả 409 kèm mã lỗi, trang web đổi mã thành câu.
+- `src/net/web_place.c`: `POST /api/places` tìm nơi theo tên (chờ Open-Meteo tối đa 22 giây, mỗi lúc một lần tìm), `PUT /api/place` chọn nơi. Không qua luồng LVGL vì `weather.h` gọi được từ mọi luồng.
+- `src/net/web_music.c`: `POST /api/songs` tìm bài, chờ `music-player` tối đa 20 giây. Trang web có chỗ chứa kết quả riêng (`FIND_WEB` trong `player.h`), nên không đụng tới danh sách đang hiện trên panel hay danh sách trợ lý vừa đọc. Lệnh `music_open` chỉ nhận id có trong kết quả tìm gần nhất của web.
 - `assets/web/`: ba tệp HTML, CSS, JS nhúng vào firmware, không cần bước build. Trang dùng chung font Montserrat và font biểu tượng với màn hình: `web_panel.c` đưa hai font có sẵn trong firmware cho `web_add_file()`, nên không tốn thêm bộ nhớ.
 - `src/ui/settings/web_screen.c`: màn có mã QR, mã PIN và nút bật tắt.
 

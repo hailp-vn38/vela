@@ -22,7 +22,9 @@
 #define LOCK_S 60
 #endif
 #define RETRY_S 30
-#define APPLY_S 3                             /* chờ luồng giao diện áp dụng */
+#ifndef APPLY_S
+#define APPLY_S 3                             /* chờ luồng giao diện nhận lệnh */
+#endif
 #define HEAD "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" \
              "Content-Security-Policy: default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\nConnection: close\r\n"
 
@@ -36,6 +38,8 @@ static char pin[WEB_PIN], token[TOKEN];       /* mọi trình duyệt đã nhậ
 static pthread_mutex_t one_change = PTHREAD_MUTEX_INITIALIZER;     /* trình duyệt gửi cùng lúc thì lần lượt từng cái */
 static pthread_cond_t published = PTHREAD_COND_INITIALIZER;
 static web_change_t change;
+static cJSON *action;                         /* lệnh đang chờ; NULL thì lệnh chờ là change */
+static const char *action_error;
 static enum { IDLE, WAITING, TAKEN } change_state;
 static char *latest;
 static int wrong, locks;
@@ -132,10 +136,9 @@ static bool logged_in(struct mg_connection *c)
     return ok;
 }
 
-/* NULL nếu thân trống, dài quá hoặc không phải object JSON */
-static cJSON *read_json(struct mg_connection *c)
+cJSON *web_read_json(struct mg_connection *c)
 {
-    char body[256];
+    char body[1024];
     long long want = mg_get_request_info(c)->content_length;
     if (want < 1 || want >= (long long)sizeof(body)) return NULL;
     int n = 0, got;
@@ -152,7 +155,7 @@ static int bad_request(struct mg_connection *c) { return web_reply_json(c, 400, 
 static int login(struct mg_connection *c)
 {
     char extra[192] = "", out[64];
-    cJSON *o = read_json(c);
+    cJSON *o = web_read_json(c);
     if (!o) return bad_request(c);
     const char *typed = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(o, "pin"));
     int code = 401;
@@ -217,26 +220,46 @@ static bool parse_change(const cJSON *o, web_change_t *out)
     return o->child != NULL;
 }
 
-static int settings(struct mg_connection *c)
+/* Đưa want hoặc act (giữ luôn) cho luồng giao diện, chờ nó làm xong rồi trả số liệu mới */
+static int on_panel(struct mg_connection *c, web_change_t want, cJSON *act)
 {
-    web_change_t want;
     struct timespec until;
-    cJSON *o = read_json(c);
-    bool ok = o && parse_change(o, &want);
-    cJSON_Delete(o);
-    if (!ok) return bad_request(c);
     pthread_mutex_lock(&one_change);
     pthread_mutex_lock(&lock);
     change = want;
+    action = act;
+    action_error = NULL;
     change_state = WAITING;
     clock_gettime(CLOCK_REALTIME, &until);
     until.tv_sec += APPLY_S;
     while (change_state != IDLE && !pthread_cond_timedwait(&published, &lock, &until)) {}
+    while (change_state == TAKEN) pthread_cond_wait(&published, &lock);        /* đã nhận thì chắc chắn làm: báo hỏng là người dùng gửi lại lần nữa */
     bool done = change_state == IDLE;
     change_state = IDLE;                      /* quá giờ: bỏ lệnh, kẻo nó được áp dụng sau khi đã báo hỏng */
+    cJSON_Delete(action);
+    action = NULL;
+    const char *error = action_error;
     pthread_mutex_unlock(&lock);
     pthread_mutex_unlock(&one_change);
-    return done ? status(c) : web_reply_json(c, 503, "", "{\"error\":\"busy\"}");
+    if (done && !error) return status(c);
+    char out[64];
+    snprintf(out, sizeof(out), "{\"error\":\"%s\"}", done ? error : "busy");
+    return web_reply_json(c, !done ? 503 : strcmp(error, "bad_request") ? 409 : 400, "", out);
+}
+
+static int settings(struct mg_connection *c)
+{
+    web_change_t want;
+    cJSON *o = web_read_json(c);
+    bool ok = o && parse_change(o, &want);
+    cJSON_Delete(o);
+    return ok ? on_panel(c, want, NULL) : bad_request(c);
+}
+
+static int do_action(struct mg_connection *c)
+{
+    cJSON *o = web_read_json(c);
+    return o ? on_panel(c, (web_change_t){ 0 }, o) : bad_request(c);
 }
 
 static int handle(struct mg_connection *c)
@@ -255,6 +278,12 @@ static int handle(struct mg_connection *c)
     if (!strncmp(uri, "/api/", 5) && !logged_in(c)) return web_reply_json(c, 401, "", lang_get() == LANG_EN ? "{\"error\":\"login\",\"lang\":\"en\"}" : "{\"error\":\"login\",\"lang\":\"vi\"}");
     if (get && !strcmp(uri, "/api/status")) return status(c);
     if (post && !strcmp(uri, "/api/settings")) return settings(c);
+    if (post && !strcmp(uri, "/api/action")) return do_action(c);
+    if (post && !strcmp(uri, "/api/songs")) return web_music(c);
+    if (!strncmp(uri, "/api/place", 10)) {
+        int code = web_place(c, r->request_method, uri);
+        if (code) return code;
+    }
     if (!strncmp(uri, "/api/photos", 11)) {
         int code = web_album(c, r->request_method, uri + 11);
         if (code) return code;
@@ -341,10 +370,26 @@ void web_set_enabled(bool on) { enabled = on; store_set_int("web_on", on); }
 bool web_take(web_change_t *out)
 {
     pthread_mutex_lock(&lock);
-    bool has = change_state == WAITING;
+    bool has = change_state == WAITING && !action;
     if (has) { *out = change; change_state = TAKEN; }
     pthread_mutex_unlock(&lock);
     return has;
+}
+
+cJSON *web_take_action(void)
+{
+    pthread_mutex_lock(&lock);
+    cJSON *a = change_state == WAITING ? action : NULL;
+    if (a) { action = NULL; change_state = TAKEN; }
+    pthread_mutex_unlock(&lock);
+    return a;
+}
+
+void web_action_result(const char *error)
+{
+    pthread_mutex_lock(&lock);
+    if (change_state == TAKEN) action_error = error;
+    pthread_mutex_unlock(&lock);
 }
 
 void web_publish(char *s)

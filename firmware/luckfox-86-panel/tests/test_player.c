@@ -37,13 +37,16 @@ static bool sounds(void) { int was = written; usleep(100000); return written > w
 static void searching(void)
 {
     track_t found[PLAYER_FOUND];
-    player_search("mua");
-    SOON(player_found(found) == 2);
+    player_search(FIND_PANEL, "mua");
+    SOON(player_found(FIND_PANEL, found) == 2);
     CHECK(!strcmp(found[0].title, "Bài mua") && found[0].seconds == 200);
-    player_search("khong co");
-    SOON(player_found(found) == 0);
-    player_search("mat mang");
-    SOON(player_found(found) == -2);
+    player_search(FIND_PANEL, "khong co");
+    SOON(player_found(FIND_PANEL, found) == 0);
+    player_search(FIND_PANEL, "mat mang");
+    SOON(player_found(FIND_PANEL, found) == -2);
+    player_search(FIND_WEB, "mua");           /* web tìm thì kết quả của panel còn nguyên */
+    SOON(player_found(FIND_WEB, found) == 2);
+    CHECK(player_found(FIND_PANEL, found) == -2);
     CHECK(!get().on && !opened);
 }
 

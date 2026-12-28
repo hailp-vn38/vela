@@ -6,7 +6,7 @@ const form = $("levels").elements;
 const read = (id) => (form[id].type === "checkbox" ? form[id].checked : Number(form[id].value));
 const held = new Set();          // đang kéo hoặc đang lưu: số liệu mới về không được giật lại
 const saving = new Set();
-let timer, asking = false;
+let timer, asking = false, shown = 0;       // shown: đã hiện bao nhiêu bản số liệu
 
 /* ---- ngôn ngữ: theo panel ---- */
 
@@ -31,6 +31,7 @@ function setLang(l) {
   for (const [node, data, vi] of written) node.data = data.replace(vi, () => t(vi));
   $("viewer").setAttribute("aria-label", t(viewerName));
   for (const b of $("lang").children) b.setAttribute("aria-pressed", b.value === l);
+  for (const li of $("cards").querySelectorAll("[data-key]")) li.remove();      // tên các nút trong thẻ cũng phải đổi
   album = undefined;               // chữ trong album dựng lại ở lần tải tới
 }
 
@@ -102,39 +103,255 @@ function sky(text = "") {
   document.querySelector("meta[name=theme-color]").content = getComputedStyle(root).getPropertyValue("--sky").trim();
 }
 
-// Thẻ cũ thì chỉ đổi chữ: dựng lại là đĩa nhạc quay lại từ đầu
-function card(key, kind, big, small, left) {
-  const made = [...$("cards").children].find((li) => li.dataset.key === key);
-  const li = made || document.createElement("li");
-  if (!made) {
+// Thẻ cũ thì chỉ đổi chữ: dựng lại là đĩa nhạc quay lại từ đầu, và nút đang bấm bị mất
+function card(key, kind, big, small, note, build) {
+  let li = [...$("cards").children].find((c) => c.dataset.key === key);
+  if (!li) {
+    li = document.createElement("li");
     li.dataset.key = key;
-    li.append(document.createElement("b"), document.createElement("span"));
+    li.append(...["b", "span", "small"].map((tag) => document.createElement(tag)));
+    build(li);
   }
   li.className = `card ${kind}`;
   li.children[0].textContent = big;
   li.children[1].textContent = small;
-  if (left !== undefined) li.style.setProperty("--left", `${left * 100}%`);
+  li.children[2].textContent = note;
+  li.children[2].hidden = !note;
   return li;
 }
 
-function showNow(s) {
-  const cards = [
-    s.music && card("music", s.music.paused ? "music" : "music on", s.music.title, [s.music.artist, s.music.paused && t("tạm dừng")].filter(Boolean).join(" · ")),
-    ...s.timers.map((c, i) => card(`timer${i}`, "timer", clock(c.left), [c.name || t("Hẹn giờ"), c.paused && t("tạm dừng")].filter(Boolean).join(" · "), c.left / Math.max(c.total, c.left, 1))),
-    s.reminder && card("due", "due", s.reminder.when, s.reminder.text),
-  ].filter(Boolean);
-  for (const li of [...$("cards").children]) if (!cards.includes(li)) li.remove();
-  cards.forEach((li, i) => { if ($("cards").children[i] !== li) $("cards").insertBefore(li, $("cards").children[i] || null); });
-  $("now").hidden = !cards.length;
-  $("quiet").hidden = !s.quiet;
-  $("weather").hidden = !s.weather;
-  sky(s.weather ? s.weather.text : "");
-  if (!s.weather) return;
-  $("temp").textContent = `${s.weather.temp}°`;
-  $("sky").textContent = `${s.weather.text}, ${s.weather.place}`;
+function key(icon, name, press) {
+  const b = document.createElement("button"), i = document.createElement("i");
+  b.type = "button";
+  i.className = "icon";
+  i.ariaHidden = "true";
+  i.textContent = icon;
+  b.append(i);
+  b.ariaLabel = name;
+  b.addEventListener("click", () => press(b));
+  return b;
 }
 
+function keys(...buttons) {
+  const row = document.createElement("div");
+  row.className = "keys";
+  row.append(...buttons);
+  return row;
+}
+
+// Bỏ hẳn một thứ: bấm lần đầu nút hỏi lại, để yên thì thôi
+function drop(name, press) {
+  return key(ICON.close, name, (b) => {
+    if (b.classList.contains("sure")) { press(); return; }
+    const icon = b.firstChild;
+    b.classList.add("sure");
+    b.replaceChildren(t("Bỏ?"));
+    b.ariaLabel = `${t("Bỏ?")} ${name}`;
+    setTimeout(() => { b.classList.remove("sure"); b.replaceChildren(icon); b.ariaLabel = name; }, 4000);
+  });
+}
+
+const ICON = { play: "\u{F040A}", pause: "\u{F03E4}", next: "\u{F04AD}", previous: "\u{F04AE}", close: "\u{F0156}" };
+
+// Nút phát, dừng: cùng một nút, việc nó làm nằm ở data-paused
+function toggle(b, paused) {
+  b.dataset.paused = paused;
+  b.firstChild.textContent = paused ? ICON.play : ICON.pause;
+  b.ariaLabel = t(paused ? "Chạy tiếp" : "Tạm dừng");
+}
+
+let seeking = false, seeks = 0;       // seeks: số lần tua đang gửi
+
+function musicCard(m) {
+  const li = card("music", m.paused ? "music" : "music on", m.title || t("Đang tìm bài"), m.artist, "", (made) => {
+    const play = key("", "", () => act(play.dataset.paused === "true" ? "music_play" : "music_pause"));
+    const bar = document.createElement("div"), input = document.createElement("input"), name = document.createElement("label");
+    play.className = "toggle";
+    bar.className = "meter";
+    input.type = "range";
+    input.id = "seek";
+    input.min = 0;
+    input.ariaLabel = t("Vị trí trong bài");
+    name.htmlFor = "seek";
+    name.append(document.createElement("span"), document.createElement("output"));
+    bar.append(input, name);
+    input.addEventListener("input", () => { seeking = true; showSeek(input); });
+    input.addEventListener("change", async () => { seeks++; await act("music_seek", { at: +input.value }); if (!--seeks) seeking = false; });
+    input.addEventListener("pointerup", () => setTimeout(() => { if (!seeks) seeking = false; }));      // kéo về chỗ cũ thì không có "change"
+    input.addEventListener("pointercancel", () => { seeking = false; });
+    made.append(keys(key(ICON.previous, t("Bài trước"), () => act("music_previous")), play, key(ICON.next, t("Bài tiếp"), () => act("music_next"))), bar);
+  });
+  const input = li.querySelector("input");
+  toggle(li.querySelector(".toggle"), m.paused);
+  li.querySelector(".meter").hidden = !m.length;
+  if (seeking) return li;
+  input.max = m.length;
+  input.value = m.at;
+  showSeek(input);
+  return li;
+}
+
+function showSeek(input) {
+  const [at, length] = input.nextElementSibling.children;
+  at.textContent = input.ariaValueText = clock(+input.value);
+  length.textContent = clock(+input.max);
+  input.parentElement.style.setProperty("--v", input.value / Math.max(input.max, 1));
+}
+
+function timerCard(c) {
+  const li = card(`timer${c.id}`, "timer", clock(c.left), [c.name || t("Hẹn giờ"), c.paused && t("tạm dừng")].filter(Boolean).join(" · "), "", (made) => {
+    const hold = key("", "", () => act("timer_pause", { id: c.id, paused: hold.dataset.paused !== "true" }));
+    hold.className = "toggle";
+    made.append(keys(hold, drop(t("Bỏ hẹn giờ"), () => act("timer_cancel", { id: c.id }))));
+  });
+  toggle(li.querySelector(".toggle"), c.paused);
+  li.style.setProperty("--left", `${c.left / Math.max(c.total, c.left, 1) * 100}%`);
+  return li;
+}
+
+const reminderCard = (r) => card(`reminder${r.id}`, "due", r.time, r.text, [r.wake && r.text !== t("Báo thức") && t("Báo thức"), r.day, r.repeat].filter(Boolean).join(", "),
+  (made) => made.append(keys(drop(t("Bỏ lời nhắc"), () => act("reminder_remove", { id: r.id })))));
+
+function showNow(s) {
+  const cards = [s.music && musicCard(s.music), ...s.timers.map(timerCard), ...s.reminders.map(reminderCard)].filter(Boolean);
+  for (const li of $("cards").querySelectorAll("[data-key]")) if (!cards.includes(li)) li.remove();
+  if (!s.music) seeking = false;
+  cards.forEach((li, i) => { if ($("cards").children[i] !== li) $("cards").insertBefore(li, $("cards").children[i]); });      // sau cùng là các ô thêm
+  $("quiet").hidden = !s.quiet;
+  $("temp").hidden = !s.weather;
+  if (s.weather) $("temp").textContent = `${s.weather.temp}°`;
+  $("sky").textContent = s.weather ? `${s.weather.text}, ${s.place}` : s.place ? t("Đang lấy thời tiết {0}", s.place) : t("Chọn nơi xem thời tiết");
+  sky(s.weather ? s.weather.text : "");
+}
+
+/* ---- lệnh cho panel ---- */
+
+const WRONG = {
+  full: "Panel đã đủ chỗ, bỏ bớt một cái trước.", gone: "Cái này không còn trên panel.", past: "Giờ đó đã qua.", too_long: "Chữ dài quá, viết ngắn lại.",
+  no_clock: "Panel chưa có giờ đúng, cần nối mạng.", unsaved: "Panel không lưu được, chưa đổi gì.", offline: "Chưa tìm được, kiểm tra Wi-Fi của panel.",
+};
+
+// Trả câu trả lời của panel; hỏng thì ném câu báo lỗi đã dịch
+async function send(method, url, body, wait = 6000) {
+  let r, o;
+  try {
+    r = await fetch(url, { method, body: JSON.stringify(body), signal: AbortSignal.timeout(wait) });
+    o = await r.json();
+  } catch {
+    throw t("Không kết nối được tới panel.");
+  }
+  if (r.status === 401) { for (const d of document.querySelectorAll("dialog[open]")) d.close(); refresh(); }
+  if (!r.ok) throw t(WRONG[o.error] || "Panel chưa làm được. Thử lại sau ít giây.");
+  return o;
+}
+
+async function act(action, more) {
+  $("saved").textContent = "";
+  try {
+    show(await send("POST", "/api/action", { action, ...more }));
+  } catch (e) {
+    $("saved").textContent = e;
+    refresh();
+  }
+}
+
+/* ---- thêm lời nhắc, hẹn giờ, đổi nơi ---- */
+
+const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+function sheet(id, opener, submit) {
+  const dialog = $(id), f = dialog.querySelector("form"), wrong = dialog.querySelector(".wrong");
+  const [close, go] = dialog.querySelectorAll(".actions button");
+  let opened = 0;       // câu trả lời về muộn không được đụng tới lần mở sau
+  $(opener).addEventListener("click", () => {
+    f.reset();
+    opened++;
+    go.disabled = false;
+    wrong.textContent = "";
+    f.dispatchEvent(new Event("change"));
+    dialog.showModal();
+  });
+  close.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    wrong.textContent = "";
+    go.disabled = true;
+    const mine = opened, still = () => opened === mine;
+    try { await submit(f.elements, still); } catch (error) { if (still()) wrong.textContent = error; }
+    if (still()) go.disabled = false;
+  });
+  return f;
+}
+
+const remind = sheet("reminder", "new-reminder", async (f, still) => {
+  const wake = f.wake.value === "1", days = [...f.days].reduce((sum, d) => sum + (d.checked ? +d.value : 0), 0);
+  const body = { action: "reminder_add", text: f.text.value.trim() || t("Báo thức"), time: f.time.value, wake };
+  if (days) body.days = days; else if (f.date.value) body.date = f.date.value;
+  show(await send("POST", "/api/action", body));
+  if (still()) $("reminder").close();
+});
+remind.addEventListener("change", () => {
+  const f = remind.elements;
+  f.text.required = f.wake.value !== "1";
+  f.date.disabled = [...f.days].some((d) => d.checked);
+  f.date.min = today();
+});
+
+const count = sheet("timer", "new-timer", async (f, still) => {
+  show(await send("POST", "/api/action", { action: "timer_start", seconds: f.minutes.value * 60, name: f.name.value.trim() }));
+  if (still()) $("timer").close();
+});
+count.addEventListener("input", (e) => {
+  const f = count.elements;
+  if (e.target.name === "preset") f.minutes.value = f.preset.value;
+  if (e.target.name === "minutes") for (const p of f.preset) p.checked = p.value === f.minutes.value;
+});
+
+// Kết quả tìm: mỗi dòng một nút, bấm thì làm xong rồi đóng bảng
+function results(list, dialog, still, items) {
+  $(list).replaceChildren(...items.map(({ name, note, pick }) => {
+    const li = document.createElement("li"), b = document.createElement("button"), small = document.createElement("small");
+    b.type = "button";
+    small.textContent = note;
+    b.append(name, small);
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        await pick();
+        if (still()) $(dialog).close();
+      } catch (e) { if (still()) $(dialog).querySelector(".wrong").textContent = e; }
+      b.disabled = false;
+    });
+    li.append(b);
+    return li;
+  }));
+}
+
+sheet("place", "where", async (f, still) => {
+  $("places").replaceChildren();
+  const { places } = await send("POST", "/api/places", { name: f.name.value.trim() }, 25000);
+  if (!still()) return;
+  if (!places.length) throw t("Không thấy nơi này, thử tên khác.");
+  results("places", "place", still, places.map(({ name, area, lat, lon }) => ({ name, note: area, pick: async () => {
+    await send("PUT", "/api/place", { name, lat, lon });
+    setTimeout(refresh, 1200);       // panel đưa số liệu mới mỗi giây
+  } })));
+});
+$("where").addEventListener("click", () => $("places").replaceChildren());
+
+sheet("song", "new-song", async (f, still) => {
+  $("songs").replaceChildren();
+  const { songs } = await send("POST", "/api/songs", { query: f.query.value.trim() }, 25000);
+  if (!still()) return;
+  if (!songs.length) throw t("Không thấy bài này, thử tên khác.");
+  results("songs", "song", still, songs.map(({ id, title, artist, seconds }) => ({ name: title, note: [artist, seconds && clock(seconds)].filter(Boolean).join(" · "),
+    pick: async () => show(await send("POST", "/api/action", { action: "music_open", id })) })));
+});
+$("new-song").addEventListener("click", () => $("songs").replaceChildren());
+
 function show(s) {
+  shown++;
   setLang(s.lang);
   showLevels(s);
   showNow(s);
@@ -321,11 +538,13 @@ async function refresh() {
   clearTimeout(timer);
   if (document.hidden || asking) return;
   asking = true;
+  const before = shown;
   try {
     const r = await fetch("/api/status", { signal: AbortSignal.timeout(5000) });
     if (r.status === 401) { setLang((await r.json()).lang); open("login"); $("pin").focus(); return; }
     if (!r.ok) throw new Error(r.status);
-    show(await r.json());
+    const s = await r.json();
+    if (shown === before) show(s);       // vừa làm một lệnh thì bản này đã cũ
     live(t("Đã kết nối"), false);
   } catch {
     live(t("Mất kết nối, đang thử lại"), true);

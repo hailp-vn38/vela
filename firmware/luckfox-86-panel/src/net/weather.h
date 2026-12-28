@@ -37,6 +37,6 @@ bool weather_place(char *name, size_t cap);                           /* false: 
 void weather_set_place(const place_t *p);
 uint32_t weather_version(void);                                       /* tăng khi dữ liệu, trạng thái hoặc kết quả tìm đổi */
 wx_state_t weather_get(wx_t *out, int *age_s);                        /* age_s: -1 nếu chưa có dữ liệu, khi đó out không đổi */
-void weather_search(const char *name);
-int weather_found(place_t out[WX_FOUND]);                             /* số nơi; -1 đang tìm, -2 lỗi mạng */
+int weather_search(const char *name);                                 /* trả về số của lần tìm; panel và trang web cùng tìm thì lần sau thay lần trước */
+int weather_found(int search, place_t out[WX_FOUND]);                 /* số nơi; -1 đang tìm, -2 lỗi mạng, -3 đã có lần tìm khác thay */
 #endif

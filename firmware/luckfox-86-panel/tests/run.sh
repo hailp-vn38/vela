@@ -21,7 +21,7 @@ python3 tests/mock_server.py "$PORT" >build-test/mock.log 2>&1 &
 MOCK=$!
 HOME=$(mktemp -d); export HOME
 trap 'kill $MOCK 2>/dev/null; wait $MOCK 2>/dev/null || true; rm -rf "$HOME"' EXIT
-mkdir "$HOME/update" "$HOME/tools" "$HOME/store" "$HOME/reminder" "$HOME/briefing" "$HOME/quiet" "$HOME/pins" "$HOME/web" "$HOME/album" "$HOME/lang"           # các test có lưu file, để riêng
+mkdir "$HOME/update" "$HOME/tools" "$HOME/store" "$HOME/reminder" "$HOME/briefing" "$HOME/quiet" "$HOME/pins" "$HOME/web" "$HOME/web_action" "$HOME/album" "$HOME/lang"           # các test có lưu file, để riêng
 HOME=$HOME/tools ./build-test/test_device_tools
 HOME=$HOME/tools ./build-test/test_player
 HOME=$HOME/store ./build-test/test_storage
@@ -29,6 +29,7 @@ HOME=$HOME/quiet ./build-test/test_quiet
 HOME=$HOME/lang ./build-test/test_lang
 HOME=$HOME/pins ./build-test/test_pin_grid
 PANEL_WEB_PORT=$((PORT + 1)) HOME=$HOME/web ./build-test/test_web
+HOME=$HOME/web_action ./build-test/test_web_action
 HOME=$HOME/album ./build-test/test_album
 HOME=$HOME/reminder ./build-test/test_reminder
 HOME=$HOME/briefing ./build-test/test_briefing

@@ -25,8 +25,9 @@ int  player_ms(void);                         /* đang ở mili giây thứ mấ
 /* Chép bìa của bài đang mở, XRGB8888; false = chưa có, hoặc vẫn là bìa lần trước. seen: 0 để lấy lại */
 bool player_cover(uint32_t out[PLAYER_COVER * PLAYER_COVER], unsigned *seen);
 
-void player_search(const char *query);
-int  player_found(track_t out[PLAYER_FOUND]);  /* số bài; -1 đang tìm, -2 không tìm được */
+typedef enum { FIND_PANEL, FIND_WEB, FINDERS } finder_t;      /* màn hình và trợ lý; trang web. Mỗi bên có kết quả riêng */
+void player_search(finder_t who, const char *query);
+int  player_found(finder_t who, track_t out[PLAYER_FOUND]);  /* số bài; -1 đang tìm, -2 không tìm được */
 
 void player_play(const track_t *t);           /* rồi tới các bài hợp với nó */
 void player_play_list(const track_t *t, int n, int at);      /* phát từ bài thứ at, tính từ 0; hết thì tới các bài hợp với bài cuối */

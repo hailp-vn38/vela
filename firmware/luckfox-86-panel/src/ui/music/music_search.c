@@ -45,7 +45,7 @@ static void search(lv_event_t *e)
     (void)e;
     lv_strlcpy(typed, lv_textarea_get_text(ta), sizeof(typed));
     if (strspn(typed, " ") == strlen(typed)) return;
-    player_search(typed);
+    player_search(FIND_PANEL, typed);
     go(WAITING);
 }
 
@@ -102,7 +102,7 @@ static void tick(lv_timer_t *t)
 {
     (void)t;
     if (step != WAITING) return;
-    founds = player_found(found);
+    founds = player_found(FIND_PANEL, found);
     if (founds == -1) return;
     if (founds <= 0) title = founds ? tr("Chưa tìm được, kiểm tra Wi-Fi") : tr("Không thấy bài này, thử tên khác");
     step = founds > 0 ? RESULTS : TYPING;

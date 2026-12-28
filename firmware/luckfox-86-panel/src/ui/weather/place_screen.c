@@ -25,6 +25,7 @@ static lv_timer_t *timer;
 static enum { TILES, TYPING, WAITING, RESULTS } step;
 static place_t found[WX_FOUND];
 static char typed[64];
+static int asked;
 static const char *title;
 
 static void build(void *unused);
@@ -52,7 +53,7 @@ static void search(lv_event_t *e)
     (void)e;
     snprintf(typed, sizeof(typed), "%s", lv_textarea_get_text(ta));
     if (strspn(typed, " ") == strlen(typed)) return;
-    weather_search(typed);
+    asked = weather_search(typed);
     go(WAITING);
 }
 
@@ -120,7 +121,7 @@ static void build(void *unused)
     (void)unused;
     if (!page) return;                        /* đã rời màn này */
     lv_obj_clean(page);
-    int n = step == RESULTS ? weather_found(found) : 0;
+    int n = step == RESULTS ? weather_found(asked, found) : 0;
     header_btn(page, 8, 8, "chevron-left", back);
     stage_title(page, step == TYPING ? 30 : 60, 92, step == TYPING ? 62 : 77, step == TILES ? tr("Bạn ở đâu?") : step == TYPING ? title : step == WAITING ? tr("Đang tìm") : tr("Chọn nơi"));
     if (step == TILES) build_tiles();
@@ -132,7 +133,7 @@ static void tick(lv_timer_t *t)
 {
     (void)t;
     if (step != WAITING) return;
-    int n = weather_found(found);
+    int n = weather_found(asked, found);
     if (n == -1) return;
     if (n <= 0) title = n ? tr("Chưa tìm được, kiểm tra Wi-Fi") : tr("Không thấy nơi này, thử tên khác");
     step = n > 0 ? RESULTS : TYPING;

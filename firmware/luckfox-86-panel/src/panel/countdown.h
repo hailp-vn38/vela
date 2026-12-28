@@ -11,6 +11,7 @@
 
 typedef struct {
     bool on;
+    int id;                                   /* mỗi lần hẹn một số, không dùng lại */
     int total;                                /* giây, tính cả phần đã thêm bớt */
     int64_t end, held;                        /* mili giây; held: phần còn lại lúc tạm dừng, 0 = đang chạy */
     char text[64];

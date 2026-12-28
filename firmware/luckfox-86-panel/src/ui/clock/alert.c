@@ -245,6 +245,11 @@ static void tick(lv_timer_t *t)
     (void)t;
     for (int i = 0; i < COUNTDOWNS; i++) if (countdown[i].on && !countdown_left(i)) countdown_done(i);
     for (int i = 0; i < reminder_count; i++) if (reminder_due(i, time(NULL))) ring(i);
+    for (int i = count - 1; i >= 0; i--) {    /* lời nhắc vừa bị bỏ từ trang web hoặc bằng giọng nói: thôi reo */
+        if (!item[i].id || reminder_find(item[i].id) >= 0) continue;
+        if (i == count - 1) drop();
+        else forget(i);
+    }
     player_hold(HOLD_ALERT, count && (bells || lv_tick_elaps(bell_at) < BELL_MS));      /* nhạc im trong lúc chuông kêu */
     if (!count && briefing) { briefing = false; briefing_open(); }
     if (!count) return;

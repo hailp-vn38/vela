@@ -344,6 +344,7 @@ Mẫu bấm thử: [`giao-dien/he-thong.html`](giao-dien/he-thong.html).
 - Nút quay lại đóng tầng đang mở trước, rồi mới về màn trước. Từ màn Wi-Fi, Server hay chọn nơi quay về thì tầng vừa rời vẫn mở.
 - Trạng thái server là kết quả của lần nối gần nhất, màn này không tự gọi server. Chưa nối lần nào thì chỉ ghi "Server".
 - **Giao diện trang web** ([máy tính](giao-dien/anh/e7-web-may-tinh.jpg), [điện thoại](giao-dien/anh/e8-web-dien-thoai.jpg)): cùng cái vịnh với màn hình. Trời theo giờ (ngày, chiều từ 17:00, đêm từ 22:00) và có mưa khi thời tiết báo mưa. Nội dung nằm trong các tầng nước sâu dần: đang diễn ra, album, cài đặt, mạng, thiết bị. Chỉ dùng màu phẳng, chuyển động tắt khi máy bật giảm chuyển động.
+- **Thẻ trên trang web:** mỗi việc đang diễn ra là một thẻ có nút tròn; ô "Mở nhạc", "Thêm lời nhắc" và "Hẹn giờ" đứng cuối, mở bảng nhập. Bỏ thì nút X đổi thành "Bỏ?" màu đỏ, bấm lần nữa mới bỏ.
 - **Trang web của panel:** ô ở tầng Mạng ghi địa chỉ, chạm thì mở [màn có mã QR và mã PIN](giao-dien/anh/e2-trang-web.png). Ô này thay cho dòng "Địa chỉ IP" ([tầng Mạng bản mới](giao-dien/anh/e1-mang-trang-web.png)); ảnh `81` là bản cũ.
 - **Album:** ảnh phủ kín màn, [vuốt ngang để đổi](giao-dien/anh/e3-album-dang-vuot.png), chạm để ẩn hoặc hiện dải trên. Giữa dải là nút "Hiện ở màn chờ"; phía dưới là nút [chọn ảnh này cho màn chờ](giao-dien/anh/e9-album-chon-anh.png), vàng khi đã chọn. [Chưa có ảnh](giao-dien/anh/e5-album-trong.png) thì màn chỉ đường tới trang web.
 - **Chọn ứng dụng cho cử chỉ 2 ngón:** mỗi hàng năm ô, để đủ chỗ cho tám ứng dụng.
