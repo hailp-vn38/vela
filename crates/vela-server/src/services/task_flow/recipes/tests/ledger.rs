@@ -59,6 +59,7 @@ fn failed_video_does_not_prevent_successful_sibling_from_being_saved() {
         id: "list".into(),
         name: "yt_list_playlist".into(),
         arguments: json!({"url":"https://www.youtube.com/playlist?list=PL1"}),
+        signature: None,
     };
     let list = ModelMessage::assistant_with_calls("", vec![list_call]);
     let listed = ModelMessage::tool_result("list", "yt_list_playlist", "listed");
@@ -66,6 +67,7 @@ fn failed_video_does_not_prevent_successful_sibling_from_being_saved() {
         id: "status".into(),
         name: "collection_status".into(),
         arguments: json!({"playlist_url":"https://www.youtube.com/playlist?list=PL1"}),
+        signature: None,
     };
     let status_assistant = ModelMessage::assistant_with_calls("", vec![status_call]);
     let status = ModelMessage::tool_result(
@@ -78,11 +80,13 @@ fn failed_video_does_not_prevent_successful_sibling_from_being_saved() {
             id: "f-bad".into(),
             name: "yt_fetch_transcript".into(),
             arguments: json!({"video_id":"bad", "title":"Bad"}),
+            signature: None,
         },
         ModelToolCall {
             id: "f-good".into(),
             name: "yt_fetch_transcript".into(),
             arguments: json!({"video_id":"good", "title":"Good"}),
+            signature: None,
         },
     ];
     let fetch_assistant = ModelMessage::assistant_with_calls("", fetch_calls);

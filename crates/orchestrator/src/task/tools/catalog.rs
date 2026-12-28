@@ -184,7 +184,7 @@ fn reminder_specs(agents: &[AgentCatalogEntry]) -> Vec<TaskToolSpec> {
                     },
                     "repeat_cron": {
                         "type": "string",
-                        "description": "Optional 5-field or 6-field cron expression for recurring schedules (e.g. '0 7 * * *')."
+                        "description": "Optional 5-field or 6-field cron expression for recurring schedules (e.g. '0 7 * * *'). Day of week: 0 or 7 = Sunday, 1 = Monday, '1-5' = Monday to Friday."
                     },
                     "priority": {
                         "type": "string",

@@ -8,6 +8,7 @@ import type { NewsArticleSummary, NewsRun, NewsSource, NewsTopic } from '@/api/t
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 import type { MessageKey } from '@/i18n/messages'
+import { detailStatusLabel } from './detail-status'
 
 const { t, formatDateTime } = useI18n()
 const route = useRoute()
@@ -220,7 +221,7 @@ onBeforeUnmount(() => {
             <p class="news-run-status" :data-status="latestRun.status">{{ runStatusLabel }}</p>
             <time :datetime="new Date(latestRun.started_at * 1000).toISOString()">{{ formatDateTime(new Date(latestRun.started_at * 1000)) }}</time>
             <p>{{ t('news.articlesAdded', { count: latestRun.stats.articles_added }) }}</p>
-            <p v-if="latestRun.stats.errors.length" class="text-destructive">{{ t('news.runErrors', { count: latestRun.stats.errors.length }) }}</p>
+            <p v-if="latestRun.stats.errors.length" class="text-danger">{{ t('news.runErrors', { count: latestRun.stats.errors.length }) }}</p>
           </template>
           <p v-else>{{ t('news.noRun') }}</p>
         </section>
@@ -247,9 +248,9 @@ onBeforeUnmount(() => {
           <button type="submit" class="news-apply">{{ t('news.applyFilters') }}</button>
         </form>
 
-        <p v-if="error" role="alert" class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{{ error }}</p>
+        <p v-if="error" role="alert" class="rounded-lg border border-danger/40 bg-danger/5 p-3 text-sm text-danger">{{ error }}</p>
         <p v-if="loading" role="status" data-testid="news-list-loading" class="news-feed-message">{{ t('news.loadingArticles') }}</p>
-        <p v-else-if="articleError" role="alert" class="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{{ articleError }}</p>
+        <p v-else-if="articleError" role="alert" class="rounded-lg border border-danger/40 bg-danger/5 p-3 text-sm text-danger">{{ articleError }}</p>
         <p v-else-if="!articles.length" class="news-feed-message">{{ t('news.empty') }}</p>
         <ul v-else class="news-stories">
           <li v-for="(article, index) in articles" :key="article.id" :class="{ 'news-lead': index === 0 }">
@@ -269,6 +270,7 @@ onBeforeUnmount(() => {
                   <time v-if="article.published_at" :datetime="article.published_at">{{ formatDateTime(article.published_at) }}</time>
                   <span v-if="article.title && article.original_title && article.title !== article.original_title" data-testid="news-translated-marker" class="news-translated">{{ t('news.translated') }}</span>
                   <span v-else data-testid="news-original-marker">{{ t('news.original') }}</span>
+                  <span class="news-detail-status" :data-status="article.detail_status" :data-testid="`news-detail-status-${article.id}`">{{ detailStatusLabel(article, t) }}</span>
                 </div>
               </div>
               <ArrowUpRight v-if="index === 0" class="news-story-arrow" :size="20" aria-hidden="true" />

@@ -1,0 +1,85 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu màn việc cần làm</title>
+<!-- Chạm một việc để đánh dấu xong, chạm chồng "Đã xong" để xem lại, kéo dọc khi có nhiều. Xuất ảnh: ?s kèm n=<số việc còn lại>, xong=<số việc đã xong>, vua=<việc vừa chạm xong>, ds (đang mở danh sách đã xong), keo=<px đã kéo>, dai (việc đầu có tên dài), dem (ban đêm), tat (đã tắt từ đánh thức). -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+@font-face{font-family:M;src:url(../../fonts/Montserrat-Medium.ttf)}
+*{box-sizing:border-box;margin:0}body{font:500 16px/1.4 M,sans-serif;color:#333;background:#fff;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px}
+body.shot{padding:0;display:block}.shot #tip{display:none}.shot #fit{border-radius:0;width:720px;height:720px}
+#fit{width:min(96vw,84vh,720px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:16px;touch-action:none}
+#p{position:absolute;left:0;top:0;width:720px;height:720px;transform-origin:0 0;overflow:hidden;user-select:none}
+#tip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center}
+svg{display:block}text{font-family:M;font-weight:500}.i{font-family:"Material Design Icons";font-weight:400}[data-b]{cursor:pointer}button{font:inherit;padding:6px 12px}
+</style><div id="fit"><div id="p"></div></div><div id="tip">Chạm một việc để đánh dấu xong. <button id="add">Nói “thêm…”</button><button id="day">Sang ngày mới</button><button id="night">Ngày / đêm</button></div><span class="i" style="position:absolute;opacity:0">&#xF012C;</span>
+<script>
+const P=document.getElementById('p'),Q=new URLSearchParams(location.search);if(Q.has('s'))document.body.classList.add('shot');
+let K=1;const size=()=>{K=document.getElementById('fit').clientWidth/720;P.style.transform=`scale(${K})`};new ResizeObserver(size).observe(document.getElementById('fit'));size();
+const INK='#1a1530',CREAM='#fff3e2',PINK='#ffa3bd',ROSE='#ee6a93',MINT='#7ee0b8',LEAF='#3fb487',HEAD=96,FOOT=76,STRIP=10,UNDO=5000;
+const mix=(a,b,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-t)+parseInt(b.substr(i,2),16)*t).toString(16).padStart(2,'0')).join('');
+const NAMES=['Mua sữa','Đóng tiền điện','Gửi xe đi rửa','Đặt vé về quê','Thay lõi lọc nước','Trả sách thư viện','Tưới cây ban công'],DONE=['Đổ rác','Gọi thợ sửa ống nước','Giặt rèm','Mua pin đồng hồ','Gấp quần áo','Lau bếp','Cắt tóc'],LONG='Mua sữa, trứng, bánh mì và ít trái cây cho bữa sáng cả tuần';
+const MORE=['Mua quà cho bé Na','Sạc xe máy','Lấy đồ ở tiệm may','Hỏi giá máy hút ẩm'];
+// t: đang trong 5 giây còn hoàn tác; f: phần màu xanh đã loang, 0..1; h: chiều cao đang vẽ
+let L=NAMES.slice(0,+(Q.get('n')??4)).map((text,i)=>({text:!i&&Q.has('dai')?LONG:text,t:0,f:0})),D=DONE.slice(0,+(Q.get('xong')??2)),dark=Q.has('dem'),view=Q.has('ds'),scroll=+(Q.get('keo')||0),up=view?1:0;
+if(Q.has('vua')){const r=L[+Q.get('vua')];r.t=1;r.f=1}
+const cv=document.createElement('canvas').getContext('2d'),wid=(t,z)=>{cv.font=`500 ${z}px M`;return cv.measureText(t).width*(z>60?.97:1)};
+function wrap(t,z,w){const o=[''];for(const s of t.split(' ')){const n=o.at(-1)?o.at(-1)+' '+s:s;if(wid(n,z)>w&&o.at(-1))o.push(s);else o[o.length-1]=n}return o}
+const cut=(t,z,w)=>{if(wid(t,z)<=w)return t;while(wid(t+'…',z)>w)t=t.slice(0,-1);return t.trim()+'…'};
+const esc=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const tx=(t,x,y,z,c,o='')=>`<text x="${x}" y="${y}" font-size="${z}" fill="${c}" ${z>60?`letter-spacing="${-z*.03}"`:''} ${o}>${esc(t)}</text>`,ic=(c,x,y,z,f,o='')=>`<text class="i" x="${x}" y="${y}" font-size="${z}" fill="${f}" ${o}>&#x${c};</text>`;
+// ---- Bố cục: ít việc thì chia đều chiều cao, chữ lớn; nhiều việc thì mỗi dòng ít nhất 112 và kéo dọc
+const foot=()=>D.length?FOOT+Math.min(D.length,7)*STRIP:0,room=()=>720-HEAD-foot();
+const LOOK=n=>n<2?{r:44,z:[112,92,76,64,54]}:n<3?{r:36,z:[72,60,50,42]}:n<4?{r:32,z:[54,46,38]}:{r:26,z:[38]};
+function fit(t,k,h){const x=34+k.r*2+26,w=690-x;for(const z of k.z){const l=wrap(t,z,w);if(l.length*z*1.12<=h-28&&l.every(s=>wid(s,z)<=w))return{x,z,l}}
+ const z=k.z.at(-1),l=wrap(t,z,w);if(l.length>3){l.length=3;l[2]=cut(l[2]+' …',z,w)}return{x,z,l}}
+function heights(){const n=L.length;if(!n)return[];const k=LOOK(n),even=room()/n;if(n<4)return L.map(()=>even);
+ const need=L.map(r=>Math.max(112,fit(r.text,k,0).l.length*38*1.12+44)),sum=need.reduce((a,b)=>a+b,0);return need.map(h=>h+Math.max(0,room()-sum)/n)}
+const max=()=>Math.max(0,L.reduce((a,r)=>a+r.h,0)-room()),maxD=()=>Math.max(0,D.length*104-(720-HEAD));
+heights().forEach((h,i)=>L[i].h=h);
+const C=()=>dark?{row:i=>mix('#000000',ROSE,.05+Math.min(i,5)*.035),ink:PINK,sub:'#b9728a',done:i=>mix('#000000',LEAF,.2+(i%2)*.09),dink:MINT,btn:MINT,btnInk:'#000000'}:{row:i=>mix(PINK,ROSE,Math.min(i,5)*.17),ink:INK,sub:mix(INK,PINK,.25),done:i=>mix(MINT,LEAF,(i%2)*.4),dink:INK,btn:INK,btnInk:MINT};
+const back=c=>`<g data-b="back"><rect width="86" height="92" opacity="0"/>${ic('F0141',34,66,40,c)}</g>`;
+const head=(t,n,c,sub)=>back(c)+tx(t,92,61,30,c)+(n?tx(n,92+wid(t,30)+16,61,24,sub):'')+(Q.has('tat')?ic('F036C',644,66,40,c):'');
+function draw(){
+ const c=C();let s='',y=HEAD-scroll,k=LOOK(L.length),n=L.filter(r=>!r.t).length;
+ L.forEach((r,i)=>{const h=r.h,cy=h/2,cx=34+k.r,f=fit(r.text,k,Math.max(h,60));let g=`<rect width="720" height="${h+1}" fill="${c.row(i)}"/>`;
+  if(r.f>0)g+=`<circle cx="${cx}" cy="${cy}" r="${r.f*Math.hypot(720-cx,h/2)}" fill="${c.done(0)}"/>`;
+  if(r.t){const q=k.r,w=686-210-24-f.x,z=Math.min(f.z,44);g+=`<circle cx="${cx}" cy="${cy}" r="${q}" fill="${c.dink}"/>`+ic('F012C',cx-q*.75,cy+q*.55,q*1.5,c.done(0))+tx(cut(r.text,z,w),f.x,cy+z*.35,z,c.dink)+(r.f<1?'':`<g data-b="undo${i}"><rect x="476" y="${cy-36}" width="210" height="72" rx="26" fill="${c.btn}"/>${tx('Hoàn tác',581,cy+11,30,c.btnInk,'text-anchor="middle"')}</g>`)}
+  else{g+=`<circle cx="${cx}" cy="${cy}" r="${k.r-3}" fill="none" stroke="${c.ink}" stroke-width="6"/>`;f.l.forEach((t,j)=>g+=tx(t,f.x,cy+f.z*.35+(j-(f.l.length-1)/2)*f.z*1.12,f.z,c.ink))}
+  if(y<720&&y+h>0)s+=`<svg y="${y}" width="720" height="${Math.max(0,h+.5)}" data-b="row${i}">${g}</svg>`;y+=h});
+ if(!L.length)s+=blank(c);
+ else s+=`<rect width="720" height="${HEAD}" fill="${c.row(0)}"/>`+head('Việc cần làm',n?`còn ${n} việc`:'',c.ink,c.sub);
+ // Chồng đã xong: mỗi việc một lớp, việc mới nằm trên cùng
+ if(D.length){const t=720-foot(),m=Math.min(D.length,7),top=t*(1-up);let g='';
+  if(up<1){for(let i=0;i<m;i++)g+=`<rect y="${top+i*STRIP}" width="720" height="${720}" fill="${c.done(m-1-i)}"/>`;
+   if(L.length)g+=ic('F012C',36,720-24,36,c.dink)+tx(`Đã xong ${D.length} việc`,92,720-27,28,c.dink)+ic('F0143',650,720-24,36,c.dink);else g+=tx('Xem lại',36,720-27,28,c.dink)+ic('F0143',650,720-24,36,c.dink);
+   g=`<g data-b="pile"><rect y="${t}" width="720" height="${foot()}" opacity="0"/>${g}</g>`}
+  if(up>0){g+=`<svg y="${top}" width="720" height="${720-top}"><rect width="720" height="720" fill="${c.done(D.length)}" data-b="none"/>`;
+   D.forEach((d,i)=>{const q=HEAD+i*104-(view?scroll:0);g+=`<g data-b="redo${i}"><rect y="${q}" width="720" height="105" fill="${c.done(D.length-1-i)}"/>${ic('F012C',38,q+68,44,c.dink)}${tx(cut(d,34,490),112,q+64,34,c.dink)}${tx('Làm lại',686,q+62,26,c.dink,'text-anchor="end"')}</g>`});
+   g+=`<rect width="720" height="${HEAD}" fill="${c.done(D.length)}"/>${head('Đã xong',D.length+' việc hôm nay',c.dink,c.dink)}</svg>`}
+  s+=g}
+ P.innerHTML=`<svg width="720" height="720">${s}</svg>`}
+function blank(c){const all=D.length>0,bg=all?(dark?'#000000':MINT):(dark?'#000000':PINK),deep=all?LEAF:ROSE,ink=all?c.dink:c.ink,sub=mix(ink,bg,.25),a=dark?[.08,.14,.2]:[.2,.42,.7],cy=all?430:620;
+ return`<rect width="720" height="720" fill="${bg}"/>${[390,280,175].map((q,i)=>`<circle cx="560" cy="${cy}" r="${q}" fill="${mix(bg,deep,a[i])}"/>`).join('')}`
+ +(all?ic('F012C',560-120,cy+88,240,ink):`<circle cx="560" cy="${cy}" r="82" fill="none" stroke="${ink}" stroke-width="22"/>`)+head('Việc cần làm','',ink,ink)
+ +(all?['Xong hết','rồi']:['Chưa có','việc gì']).map((t,i)=>tx(t,34,196+i*92,88,ink)).join('')
+ +(all?tx(`${D.length} việc hôm nay`,38,348,30,sub):tx(Q.has('tat')?'Chạm micro rồi nói':'Nói “Alexa” rồi bảo',38,356,30,sub)+['“thêm mua sữa vào','việc cần làm”'].map((t,i)=>tx(t,38,404+i*44,36,ink)).join(''))}
+document.fonts.load('500 40px M','ốữ').then(()=>document.fonts.ready).then(()=>{heights().forEach((h,i)=>L[i].h=h);draw()});draw();
+// ---- Chuyển động và chạm thử
+let raf=0;const near=(c,t,k,e)=>Math.abs(t-c)<e?t:c+(t-c)*k;
+function go(){cancelAnimationFrame(raf);const step=()=>{const t=heights();let d=0;
+ L.forEach((r,i)=>{const h=near(r.h,t[i],.26,1),f=near(r.f,r.t?1:0,.2,.02);d+=Math.abs(h-r.h)+Math.abs(f-r.f);r.h=h;r.f=f});
+ const u=near(up,view?1:0,.24,.004);d+=Math.abs(u-up);up=u;scroll=Math.max(0,Math.min(scroll,view?maxD():max()));draw();if(d)raf=requestAnimationFrame(step)};step()}
+const settle=r=>{const i=L.indexOf(r);if(i<0)return;L.splice(i,1);D.unshift(r.text);go()};
+const push=text=>{L.push({text,t:0,f:0,h:0});view=false;scroll=1e6;go()};
+function act(b){const m=b.match(/^([a-z]+)(\d*)$/),i=+m[2];
+ if(m[1]=='row'){const r=L[i];if(r&&!r.t){r.t=setTimeout(()=>settle(r),UNDO);go()}}
+ else if(m[1]=='undo'&&L[i]){clearTimeout(L[i].t);L[i].t=0;go()}
+ else if(m[1]=='pile'){view=true;scroll=0;go()}
+ else if(m[1]=='redo'){const [t]=D.splice(i,1);L.push({text:t,t:0,f:0,h:0});if(!D.length){view=false;up=0}go()}
+ else if(m[1]=='back'&&view){view=false;scroll=0;go()}}
+let g=null;const py=e=>(e.clientY-P.getBoundingClientRect().y)/K;
+P.onpointerdown=e=>{const b=e.target.closest('[data-b]');g={y:py(e),s:scroll,b:b&&b.dataset.b,m:0};P.setPointerCapture(e.pointerId)};
+P.onpointermove=e=>{if(!g)return;const d=py(e)-g.y;if(Math.abs(d)>12)g.m=1;if(g.m){scroll=Math.max(0,Math.min(g.s-d,view?maxD():max()));draw()}};
+P.onpointerup=P.onpointercancel=()=>{if(g&&!g.m&&g.b)act(g.b);g=null};
+let more=0;document.getElementById('add').onclick=()=>push(MORE[more++%MORE.length]);
+document.getElementById('day').onclick=()=>{D=[];view=false;up=0;go()};
+document.getElementById('night').onclick=()=>{dark=!dark;draw()};
+</script></html>

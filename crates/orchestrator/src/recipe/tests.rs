@@ -61,6 +61,7 @@ impl TaskRecipe for OneCallRecipe {
                 id: "step-1".into(),
                 name: "yt_list_playlist".into(),
                 arguments: json!({"url":"https://example.com/list"}),
+                signature: None,
             }])
         }
     }

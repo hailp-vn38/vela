@@ -5,13 +5,7 @@ use orchestrator::{HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError,
 use serde_json::{Value, json};
 
 use super::super::host::{host_tool_err, host_tool_outcome};
-use super::super::sources::{
-    identity::{
-        SaveSourceOutcome, existing_source_tool_outcome, scoped_path, source_docid,
-        source_line_count,
-    },
-    preview::clip_transcript,
-};
+use super::super::sources::preview::clip_transcript;
 use super::SharedPdfState;
 
 const READONLY_PDF_MAX_CHARS: usize = 32_000;
@@ -111,111 +105,5 @@ impl HostTool for AnydocInspectPdfTool {
         }
 
         Ok(host_tool_outcome(&ctx, out, json!({ "count": docs.len() })))
-    }
-}
-
-/// Công cụ legacy `anydoc_save_to_sources` (đã được hợp nhất vào `add_to_sources` qua tham số `pdf_doc_index` / `pdf_path`).
-pub struct AnydocSaveToSourcesTool {
-    pub state: Arc<SharedPdfState>,
-}
-
-#[async_trait::async_trait]
-impl HostTool for AnydocSaveToSourcesTool {
-    fn descriptor(&self) -> ToolDescriptor {
-        ToolDescriptor {
-            name: "anydoc_save_to_sources".into(),
-            description: "Save the `anydoc`-converted Markdown of a PDF document into `sources/<topic_folder>/<file_stem>.md` organized by `<domain>/<topic>` with hierarchical tags and trigger Managed Wiki Auto-Flow.".into(),
-            input_schema: json!({
-                "type": "object",
-                "required": ["topic_folder"],
-                "properties": {
-                    "doc_index": {
-                        "type": "integer",
-                        "description": "1-based `doc_index` from `anydoc_inspect_pdf` (defaults to 1)."
-                    },
-                    "file_stem": {
-                        "type": "string",
-                        "description": "Optional explicit file_stem (defaults to the PDF's `file_stem`)."
-                    },
-                    "topic_folder": {
-                        "type": "string",
-                        "description": "Topic folder path inside `sources/` in `kebab-case` (`<domain>/<topic>`, e.g. 'ai-engineering/hybrid-search')."
-                    },
-                    "title": {
-                        "type": "string",
-                        "description": "Human-readable document title."
-                    },
-                    "tags": {
-                        "type": "array",
-                        "items": { "type": "string" },
-                        "description": "Hierarchical topic and domain tags in `kebab-case` (e.g. ['topic/ai-engineering/hybrid-search', 'pdf', 'bm25', 'rrf'])."
-                    }
-                }
-            }),
-            effect: ToolEffect::Mutating,
-        }
-    }
-
-    async fn execute(&self, ctx: ToolContext, args: Value) -> Result<ToolOutcome, ToolError> {
-        let requested_idx = args
-            .get("doc_index")
-            .and_then(Value::as_u64)
-            .filter(|&n| n > 0)
-            .map(|n| n as usize);
-        let requested_stem = args.get("file_stem").and_then(Value::as_str);
-        let raw_topic = args
-            .get("topic_folder")
-            .and_then(Value::as_str)
-            .unwrap_or("general/pdf-docs");
-        let custom_title = args.get("title").and_then(Value::as_str);
-        let user_tags: Vec<String> = args
-            .get("tags")
-            .and_then(Value::as_array)
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(Value::as_str)
-                    .map(ToString::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        let written = self
-            .state
-            .save_doc_to_sources(
-                requested_idx,
-                None,
-                requested_stem,
-                raw_topic,
-                custom_title,
-                user_tags,
-                false,
-            )
-            .await?;
-        let written = match written {
-            SaveSourceOutcome::Written(written) => written,
-            SaveSourceOutcome::Existing { found, reason } => {
-                return Ok(existing_source_tool_outcome(&ctx, &found, reason));
-            }
-        };
-
-        ctx.progress(&format!(
-            "Đã lưu PDF Markdown vào `{}` (docid: {})",
-            written.path,
-            source_docid(&written.path)
-        ));
-
-        Ok(host_tool_outcome(
-            &ctx,
-            written.agent_output,
-            json!({
-                "source_rel_path": scoped_path(&written.path),
-                "vault_rel_path": written.path,
-                "topic_folder": written.topic_folder,
-                "docid": source_docid(&written.path),
-                "chars": written.body_char_count,
-                "lines": source_line_count(&self.state.engine, &written.path),
-                "autoflow_triggered": true
-            }),
-        ))
     }
 }

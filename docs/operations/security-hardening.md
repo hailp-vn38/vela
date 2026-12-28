@@ -13,6 +13,7 @@ Tài liệu cho người vận hành. Chính sách báo lỗ hổng: [SECURITY.m
 | System MCP | JWT riêng, quyền do Admin cấp | **Hệ thống → Cài đặt hệ thống** → *System MCP*, `VOICE_SYSTEM_MCP_JWT_KEY` |
 | Knowledge MCP `/mcp/knowledge` | `Authorization: Bearer` hoặc `X-API-Key`; token đọc/ghi tách biệt | `[wiki.mcp]` |
 | OTA `/voice/ota/` | Công khai, nhưng trả kết quả theo trạng thái admission của Device | Enrollment |
+| Tin tức `/voice/news`, `/voice/news/photos/{id}` | Không cần token, nhưng `Device-Id` phải đã đăng ký và đang bật | Admission |
 
 Ba bí mật `auth.token`, `api.jwt_secret`, khóa JWT System MCP **phải khác nhau**; server từ chối cấu hình trùng. Bearer so sánh bằng hàm thời gian không đổi.
 

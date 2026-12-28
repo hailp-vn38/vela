@@ -329,6 +329,7 @@ async fn the_agent_surface_works_end_to_end() {
             id: String::new(),
             name: String::new(),
             arguments: serde_json::Value::Null,
+            signature: None,
         },
         RunSummary::total_tokens,
     );

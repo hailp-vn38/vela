@@ -1,0 +1,120 @@
+{
+  "header": {
+    "musicImmersiveHeaderRenderer": {
+      "title": {
+        "runs": [
+          {
+            "text": "Sơn Tùng M-TP"
+          }
+        ]
+      }
+    }
+  },
+  "contents": {
+    "contents": [
+      {
+        "musicShelfRenderer": {
+          "contents": [
+            {
+              "musicResponsiveListItemRenderer": {
+                "thumbnail": {
+                  "musicThumbnailRenderer": {
+                    "thumbnail": {
+                      "thumbnails": [
+                        {
+                          "url": "https://yt3.googleusercontent.com/guPkUMfq6XoStEBVJwwWMD5dttVFgi0OXpzHZ0hvPD0kWxdVkrMbMCBNRDZlUy_N953vMI_r-6x1X_IEWQ=w60-h60-l90-rj",
+                          "width": 60,
+                          "height": 60
+                        },
+                        {
+                          "url": "https://yt3.googleusercontent.com/guPkUMfq6XoStEBVJwwWMD5dttVFgi0OXpzHZ0hvPD0kWxdVkrMbMCBNRDZlUy_N953vMI_r-6x1X_IEWQ=w120-h120-l90-rj",
+                          "width": 120,
+                          "height": 120
+                        }
+                      ]
+                    }
+                  }
+                },
+                "flexColumns": [
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "Nơi Này Có Anh",
+                            "navigationEndpoint": {
+                              "watchEndpoint": {
+                                "videoId": "qHpE45b4INk",
+                                "playlistId": "OLAK5uy_kq6u7GZbsa9TKcZQc6HQWPsKsFjQenbmA"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "Sơn Tùng M-TP",
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "UC3muIvzjhubNpJ4Pn_0kCQw",
+                                "browseEndpointContextSupportedConfigs": {
+                                  "browseEndpointContextMusicConfig": {
+                                    "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "488 Tr lượt phát"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "Nơi Này Có Anh",
+                            "navigationEndpoint": {
+                              "browseEndpoint": {
+                                "browseId": "MPREb_wu5shzfVUs3",
+                                "browseEndpointContextSupportedConfigs": {
+                                  "browseEndpointContextMusicConfig": {
+                                    "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ],
+                "playlistItemData": {
+                  "videoId": "qHpE45b4INk"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 # Thiết kế News — tổng hợp tin tức
 
-Quyết định: [ADR 0168](adr/0168-news-crate-and-on-demand-article-detail.md). Tracker: [`.scratch/news/`](../.scratch/news/spec.md).
+Quyết định: [ADR 0168](adr/0168-news-crate-and-on-demand-article-detail.md), [ADR 0175](adr/0175-news-content-fetched-ahead.md), [ADR 0176](adr/0176-news-for-devices.md). Tracker: [`.scratch/news/`](../.scratch/news/spec.md).
 
 ## 1. Mục tiêu v1
 
@@ -27,7 +27,10 @@ let news = News::open(NewsConfig { db_path, user_agent, allow_private_hosts: fal
 tokio::spawn(news.clone().run_schedule(cancel));   // chạy đến khi bị hủy
 
 news.articles(&ArticleQuery { topic, source, q, page }) -> ArticlePage
-news.article(id).await -> ArticleDetail       // lấy chi tiết khi xem, dịch, cache 7 ngày
+news.article(id).await -> ArticleDetail       // chi tiết theo ngôn ngữ đích, cache 7 ngày
+news.article_without_translating(id).await     // như trên nhưng không chờ dịch
+news.headlines() -> Headlines                  // tin chọn sẵn cho thiết bị, theo chủ đề
+news.article_photo(id).await                   // ảnh 720×316, byte lam-lục-đỏ; None khi không dùng được
 news.refresh()                                 // trả về ngay; đang chạy thì gộp vào lượt đó
 news.latest_run() -> Option<RunSummary>
 news.sources() -> Sources<'_>                  // list / add / update / remove / test_feed(url)
@@ -40,7 +43,7 @@ news.settings() / news.update_settings(patch)
 - `News` rẻ khi `clone` (bên trong là `Arc`).
 - Phải có một task chạy `run_schedule`; không có thì `refresh()` và lịch không chạy. Vòng lịch là nơi duy nhất thực hiện lượt thu thập, `refresh()` chỉ gửi yêu cầu vào vòng đó. Đang có lượt chạy thì yêu cầu được gộp, không tạo lượt mới.
 - `update_settings` đổi `refresh_times` thì vòng lịch tính lại lần chạy kế ngay.
-- `article(id)` có thể mất vài giây ở lần đầu, tối đa khoảng 90 giây khi phải dịch bài dài (mục 5.3); hai lời gọi đồng thời cho cùng bài chỉ lấy và dịch một lần. Trả `NewsError::NotFound` khi không có bài `id`; trang hỏng hoặc bị chặn không phải lỗi: khi đó trả `summary` RSS kèm link gốc.
+- `article(id)` có thể mất vài giây ở lần đầu, tối đa khoảng 90 giây khi phải dịch bài dài (mục 5.4); hai lời gọi đồng thời cho cùng bài chỉ lấy và dịch một lần. Trả `NewsError::NotFound` khi không có bài `id`; trang hỏng hoặc bị chặn không phải lỗi: khi đó trả `summary` RSS kèm link gốc.
 - Tải RSS do crate tự làm bằng `reqwest`, với `user_agent` trung thực.
 - Mọi URL do người dùng nhập hoặc lấy từ RSS đều qua kiểm tra địa chỉ (mục 4.1). `allow_private_hosts = true` chỉ dùng trong test (RSS từ server axum `127.0.0.1`).
 
@@ -105,15 +108,18 @@ sources(id, name, rss_url UNIQUE, topic_id, language, enabled, translate: auto|o
         fetch_detail, content_selector NULL, created_at)
 topics(id, slug UNIQUE, name)
 articles(id, source_id, url_canon UNIQUE, title, title_translated NULL,
-         title_translated_lang NULL, summary, published_at, discovered_at)
+         title_translated_lang NULL, summary, published_at, discovered_at,
+         detail_status: pending|ready|partial|failed, detail_error NULL, detail_attempts,
+         ai_summary NULL, ai_summary_lang NULL)
 article_details(article_id PK, markdown, markdown_translated NULL,
                 markdown_translated_lang NULL, fetched_at)  -- hết hạn sau 7 ngày
+deleted_articles(url_canon PK, deleted_at)  -- URL đã xóa, giữ 90 ngày
 runs(id, trigger: schedule|manual, status: running|done|aborted, started_at, finished_at, stats_json)
-settings(key PK, value)   -- refresh_times, timezone, target_language, llm_enabled, llm_provider
+settings(key PK, value)   -- refresh_times, timezone, target_language, llm_enabled, llm_provider, retention_days
 ```
 
 - Chỉ `article_details` chứa toàn văn, xóa sau **7 ngày** tính từ `fetched_at`.
-- `articles` (tiêu đề, summary) xóa sau **90 ngày** tính từ `discovered_at`, kèm `article_details` của bài đó. Feed RSS hiếm khi còn giữ mục cũ hơn 90 ngày, nên bài đã xóa không bị chèn lại.
+- `articles` (tiêu đề, summary) xóa sau `retention_days` ngày tính từ `discovered_at` (chọn 1–7 trong Settings, mặc định **90**), kèm `article_details` của bài đó. Đổi `retention_days` thì xóa ngay, không chờ lượt kế. URL đã xóa nằm trong `deleted_articles` 90 ngày để feed còn giữ mục đó không chèn lại bài.
 - Bản dịch chỉ được dùng khi cột `*_translated_lang` bằng `target_language` hiện tại. Đổi ngôn ngữ đích thì bản dịch cũ coi như thiếu: lượt thu thập kế dịch lại tiêu đề, lần mở bài kế dịch lại Markdown và ghi đè.
 - `url_canon` duy nhất trên mọi nguồn: bài xuất hiện ở hai feed chỉ thuộc nguồn (và chủ đề) đã chèn nó trước. Lọc theo chủ đề có thể thiếu bài đó; chấp nhận ở v1.
 - Chuẩn hóa URL: bỏ fragment, bỏ tham số `utm_*`, `fbclid`, `gclid`; host viết thường.
@@ -137,7 +143,7 @@ URL nguồn (`rss_url`, `test_feed`) do người dùng nhập và link bài lấ
 1. Vòng lịch bắt đầu lượt (đến giờ, hoặc có yêu cầu `refresh()`), tạo `runs`. Yêu cầu `refresh()` đến trong lúc lượt đang chạy được gộp vào lượt đó.
 2. Duyệt **lần lượt** từng nguồn đang bật: tải RSS (timeout từng nguồn, User-Agent trung thực dạng `NewsHub/<version>`; The Guardian trả 403 với User-Agent giả trình duyệt), chuẩn hóa, chèn bài mới. Nguồn lỗi được ghi vào `stats_json` rồi chuyển nguồn kế.
 3. Nếu có `Llm` và `llm_enabled`: dịch bằng provider `llm_provider` (provider ref của một LLM chat trong database hoặc LLM Gateway; rỗng là Server Provider Default của `llm`), dịch các tiêu đề cần dịch mà chưa có bản dịch theo `target_language` hiện tại, theo lô 20, kể cả tiêu đề còn sót từ lượt trước.
-4. Xóa `article_details` quá 7 ngày và `articles` quá 90 ngày; đóng `runs`.
+4. Xóa `article_details` quá 7 ngày và `articles` quá `retention_days`; đóng `runs`.
 
 Khi khởi động, lượt nào còn `running` được đánh dấu `aborted`.
 
@@ -145,7 +151,16 @@ Khi khởi động, lượt nào còn `running` được đánh dấu `aborted`.
 
 `refresh_times` là danh sách giờ theo múi giờ `timezone` (tên IANA, mặc định `Asia/Ho_Chi_Minh`), mặc định `["07:00", "19:00"]`. Không dùng múi giờ của process vì container thường chạy UTC. `run_schedule` tính lần kế tiếp rồi ngủ đến lúc đó hoặc đến khi có yêu cầu `refresh()`; khi settings đổi thì tính lại. Nút **Làm mới ngay** gọi `refresh()` (lượt có `trigger = manual`).
 
-### 5.3 Xem chi tiết (khi bấm)
+### 5.3 Tải sẵn và tóm tắt
+
+Chạy cạnh vòng lịch: lúc khởi động, sau mỗi lượt thu thập và khi đổi settings.
+
+1. Tải Markdown gốc của bài `pending`, hoặc `failed` dưới 3 lần thử, phát hiện trong 7 ngày gần nhất, thuộc nguồn đang bật có `fetch_detail`. Bài mới trước, 2 bài song song, cùng cách lấy như bước 2 của mục 5.4.
+2. Ghi `detail_status`: `ready` khi một selector cho từ 1 500 ký tự, `partial` khi ngắn hơn hoặc phải lấy cả trang, `failed` kèm `detail_error` (`blocked`, `timeout`, `empty`, `failed`, `http_<status>`).
+3. Browser không sẵn sàng (`PageError::Unavailable`): dừng, giữ `pending`, thử lại sau 10 phút.
+4. Nếu bật LLM: tóm tắt bài `ready` khác ngôn ngữ đích và chưa có `ai_summary` theo ngôn ngữ hiện tại. Gửi toàn bộ Markdown; câu trả lời thiếu dòng cuối `[END]` bị bỏ. Ba lỗi LLM liên tiếp thì dừng đến lần chạy kế.
+
+### 5.4 Xem chi tiết (khi bấm)
 
 1. Có `article_details` còn hạn thì dùng nó; nếu cần dịch mà chưa có bản dịch theo `target_language` hiện tại thì chỉ dịch lại (bước 3), không tải lại trang.
 2. Nếu chưa có: khóa theo `article_id` (người thứ hai chờ chung kết quả), kiểm URL (mục 4.1), mở trang qua `PageSource` (timeout 20 giây), thử chuỗi selector, lưu Markdown gốc.
@@ -158,6 +173,7 @@ Khi khởi động, lượt nào còn `running` được đánh dấu `aborted`.
 
 - Role `News` giống `Crawl`: không cookie, `allowed_hosts` rỗng (policy chỉ cho `allowed_hosts` ở `SiteAuth`).
 - `PageSource` của vela mở session role `News`, `navigate` với `WaitUntil::Load`, kiểm status và địa chỉ (mục 3.2, 4.1), lấy Markdown, rồi đóng session.
+- Lightpanda chỉ cho một browser context trên mỗi kết nối CDP, nên mỗi session dùng một kết nối riêng và đóng khi xong. Không mở được session là lỗi của browser (`PageError::Unavailable`), không tính vào bài.
 - Không chặn tài nguyên bằng `block_resources`: cơ chế đó bật `Fetch.enable`, chưa kiểm chứng trên Lightpanda. Thay vào đó session gọi `LP.configureLoading` tắt ảnh và media (method có kiểu `limit_loading()`).
 - Lightpanda có domain CDP riêng `LP` (mã nguồn `src/server/cdp/domains/lp.zig`, nhánh main):
   - `LP.getMarkdown { nodeId? }` → `{ markdown }`, mặc định cả document.
@@ -197,21 +213,21 @@ Các nguồn tiếng Việt để `translate = auto` (không dịch khi ngôn ng
 
 ## 8. REST (vela-server)
 
-Mọi route nằm dưới `/api/admin/` và cần đăng nhập admin như các route admin khác.
+Route cho trang quản trị nằm dưới `/api/admin/` và cần đăng nhập admin như các route admin khác. Hai route cho thiết bị ở [mục 8.1](#81-cho-thiết-bị).
 
 | Method | Đường dẫn | Ý nghĩa |
 | --- | --- | --- |
 | GET | `/api/admin/news/articles?topic=&source=&q=&page=` | Danh sách tin, mới nhất trước; `q` tìm trong tiêu đề gốc và bản dịch |
-| GET | `/api/admin/news/articles/{id}` | Chi tiết Markdown (có thể mất vài giây, tối đa khoảng 90 giây); 404 khi không có bài |
+| GET | `/api/admin/news/articles/{id}` | Chi tiết Markdown (tối đa khoảng 90 giây khi phải tải và dịch); `?translate=false` trả bản gốc ngay kèm `translation_pending`; 404 khi không có bài |
 | POST | `/api/admin/news/refresh` | Làm mới ngay; 202 kèm `run_id` nếu lượt đã bắt đầu, nếu chưa thì `null` |
 | GET | `/api/admin/news/runs/latest` | Trạng thái lượt gần nhất |
 | GET/POST/PUT/DELETE | `/api/admin/news/sources[/{id}]` | Quản lý nguồn |
 | POST | `/api/admin/news/sources/test` | Thử một URL RSS |
 | GET/POST/PUT/DELETE | `/api/admin/news/topics[/{id}]` | Quản lý chủ đề |
-| GET/PUT | `/api/admin/news/settings` | Giờ làm mới, múi giờ, ngôn ngữ đích, bật/tắt LLM, provider LLM |
+| GET/PUT | `/api/admin/news/settings` | Giờ làm mới, múi giờ, ngôn ngữ đích, bật/tắt LLM, provider LLM, số ngày giữ bài |
 | GET | `/api/admin/news/llm-providers` | Các LLM chat trong config và bảng `providers` của database, theo catalog đã nạp vào model gateway (`key` là provider ref, `name`, `model`, `is_default`) |
 
-Các route News đều yêu cầu Admin Web Token. CRUD nguồn, chủ đề và settings là ngoại lệ có chủ đích với `If-Match`/`admin_audit_events`: chúng ghi vào `news.sqlite` riêng, không thể commit cùng transaction với control-plane DB; dữ liệu này không chứa credential hay quyền truy cập. Khi có nhiều client sửa đồng thời, lần ghi sau cùng thắng. Dữ liệu News không nằm trong backup của control plane; xem ADR 0168.
+Các route News dưới `/api/admin/` đều yêu cầu Admin Web Token. CRUD nguồn, chủ đề và settings là ngoại lệ có chủ đích với `If-Match`/`admin_audit_events`: chúng ghi vào `news.sqlite` riêng, không thể commit cùng transaction với control-plane DB; dữ liệu này không chứa credential hay quyền truy cập. Khi có nhiều client sửa đồng thời, lần ghi sau cùng thắng. Dữ liệu News không nằm trong backup của control plane; xem ADR 0168.
 
 `POST /refresh` trả `503 news_scheduler_unavailable` nếu background scheduler chưa chạy hoặc server đang dừng. Nếu được nhận, body có `run_id` của lượt hiện hành hoặc `null` cho lượt đang được khởi động.
 
@@ -219,8 +235,19 @@ Admin Web poll mỗi giây tối đa 10 phút. Nếu lượt vẫn chạy, UI m�
 
 Route chi tiết bài cần timeout phía server lớn hơn 90 giây nếu router có timeout chung ngắn hơn.
 
+### 8.1 Cho thiết bị
+
+Header `Device-Id` của thiết bị đã đăng ký và đang bật, không cần token ([ADR 0176](adr/0176-news-for-devices.md)).
+
+| Method | Đường dẫn | Ý nghĩa |
+| --- | --- | --- |
+| GET | `/voice/news` | `{fetched_at, topics: [{slug, name, items: [{id, title, summary, source, published_at, discovered_at, has_image}]}]}`; giờ là giây Unix |
+| GET | `/voice/news/photos/{id}` | 720×316×3 byte lam, lục, đỏ |
+
+Lỗi trả `{"error": {"code": ...}}`: 400 `invalid_device_identity`, 403 `device_not_admitted`, 404 `not_found` hoặc `no_photo`, 502 `news_upstream_failed`, 503.
+
 ## 9. Page admin web
 
-- **Tin tức:** lọc theo chủ đề và nguồn, tìm theo tiêu đề; thẻ tin hiển thị tiêu đề (bản dịch nếu có), nguồn, giờ đăng, nhãn "đã dịch/bản gốc". Bấm thẻ thì mở chi tiết, hiển thị Markdown kèm link gốc; có trạng thái đang tải.
+- **Tin tức:** lọc theo chủ đề và nguồn, tìm theo tiêu đề; thẻ tin hiển thị tiêu đề (bản dịch nếu có), nguồn, giờ đăng, nhãn "đã dịch/bản gốc" và nhãn `detail_status`. Bấm thẻ thì mở chi tiết: tóm tắt AI (nếu có), Markdown gốc, rồi thay bằng bản dịch khi xong; kèm link gốc.
 - **Thanh trạng thái:** lượt gần nhất, nút Làm mới ngay.
-- **Settings:** bảng nguồn (thêm, sửa, xóa, bật/tắt, `translate`, chủ đề, `content_selector`, `fetch_detail`, nút thử), chủ đề, giờ làm mới, múi giờ, ngôn ngữ đích, bật/tắt LLM.
+- **Settings:** bảng nguồn (thêm, sửa, xóa, bật/tắt, `translate`, chủ đề, `content_selector`, `fetch_detail`, tỷ lệ bài lấy được, nút thử), chủ đề, giờ làm mới, múi giờ, ngôn ngữ đích, bật/tắt LLM, mốc xóa bài cũ.

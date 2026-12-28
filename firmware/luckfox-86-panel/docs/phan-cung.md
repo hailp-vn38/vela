@@ -83,7 +83,7 @@ Nút RECOVERY và RESET nằm trên bo mạch, phải mở vỏ mới bấm đư
 - **Loa:** `LINEOUT` của codec → ampli LM4890 → cổng J2. Chân tắt của ampli được kéo cứng lên 3,3 V, nên **không có GPIO tắt tiếng**: ampli luôn chạy, có thể nghe tiếng xì nhỏ khi im lặng [S; phần tiếng xì là ?].
 - **Micro:** một micro MEMS vào `MIC0`, tức kênh trái, nuôi bằng `MICBIAS` của codec. `MIC1` không nối [S].
 - Wiki gọi cổng MX1.25 là cổng mở rộng micro. Sơ đồ cho thấy đó là đầu ra loa. **Không cắm micro vào J2.**
-- Không có tín hiệu loa đưa ngược về kênh thu thứ hai [S], nên khử tiếng vọng phải lấy tham chiếu bằng phần mềm.
+- Mạch không đưa tín hiệu loa ngược về kênh thu thứ hai, nhưng I2S của SoC có loopback số (`I2STDM Digital Loopback Mode`) làm được việc này [S]. Chưa thử trên bo, xem [am-thanh-song-cong.md](am-thanh-song-cong.md).
 
 ### ALSA
 
@@ -136,7 +136,7 @@ Bảng phân vùng trong SDK: `env` 32 KB, `idblock` 512 KB, `uboot` 256 KB, `bo
 - Địa chỉ MAC của `eth0` được ghi vào `/data/ethaddr.txt` để giữ cố định [S].
 - Múi giờ ở `/etc/TZ`, RTC chạy giờ UTC [Đ].
 - Console có FIQ debugger: gõ `fiq` để vào, rồi `ps`, `bt`, `kmsg` hoặc `reset`. Vẫn dùng được khi hệ thống đã treo [Đ].
-- **Phân giải tên miền chưa chắc chắn.** Repo tham khảo ghi binary tĩnh glibc không phân giải được tên miền trên bo. Bản build của dự án phân giải được trong container uClibc ARM, chưa thử trên bo. Nên nhập IP của server.
+- **Phân giải tên miền chưa chắc chắn.** Repo tham khảo ghi binary tĩnh glibc không phân giải được tên miền trên bo. Bản build của dự án phân giải được trong container uClibc ARM, chưa thử trên bo. Nên nhập IP của server. Màn thời tiết phải tra tên miền của Open-Meteo, nên phụ thuộc việc này.
 
 ## Relay và RS485
 

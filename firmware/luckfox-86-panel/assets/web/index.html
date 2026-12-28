@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="vi" data-sky="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#135c9b">
+<title>Panel</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script src="/en.js" defer></script>
+<script src="/app.js" defer></script>
+</head>
+<body>
+<svg id="scene" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <circle class="ring3" cx="732" cy="312" r="430"/>
+  <circle class="ring2" cx="732" cy="312" r="300"/>
+  <circle class="ring1" cx="732" cy="312" r="185"/>
+  <g class="stars">
+    <circle cx="60" cy="150" r="2"/><circle cx="150" cy="230" r="3"/><circle cx="260" cy="140" r="2"/><circle cx="352" cy="205" r="3"/>
+    <circle cx="430" cy="130" r="2"/><circle cx="505" cy="236" r="2"/><circle cx="590" cy="160" r="3"/><circle cx="668" cy="70" r="2"/>
+    <circle cx="745" cy="150" r="2"/><circle cx="838" cy="104" r="3"/><circle cx="930" cy="190" r="2"/><circle cx="1010" cy="130" r="3"/>
+    <circle cx="1090" cy="215" r="2"/><circle cx="1155" cy="150" r="2"/>
+  </g>
+  <circle class="sun" cx="732" cy="312" r="70"/>
+  <g class="far">
+    <ellipse cx="170" cy="412" rx="74" ry="66"/><ellipse cx="262" cy="420" rx="70" ry="44"/><ellipse cx="410" cy="414" rx="62" ry="78"/><ellipse cx="330" cy="424" rx="130" ry="36"/>
+    <ellipse cx="560" cy="428" rx="240" ry="34"/><ellipse cx="672" cy="416" rx="46" ry="54"/><ellipse cx="860" cy="428" rx="250" ry="30"/><ellipse cx="1000" cy="414" rx="60" ry="80"/>
+  </g>
+  <g class="near">
+    <ellipse cx="22" cy="408" rx="82" ry="92"/><ellipse cx="124" cy="420" rx="74" ry="46"/>
+    <ellipse cx="1086" cy="402" rx="70" ry="108"/><ellipse cx="1172" cy="404" rx="76" ry="86"/><ellipse cx="1010" cy="424" rx="72" ry="42"/>
+  </g>
+  <g class="boat"><path d="M548 392V322Q518 344 514 392ZM555 392V310Q594 338 600 392ZM508 397H606L590 420H524Z"/></g>
+  <g class="rain">
+    <path d="M330 -20l-9 34M420 90l-9 34M505 10l-9 34M590 120l-9 34M664 40l-9 34M742 150l-9 34M826 20l-9 34M905 110l-9 34M250 130l-9 34M160 30l-9 34M70 110l-9 34M985 50l-9 34M1070 140l-9 34M1150 10l-9 34"/>
+    <path d="M370 180l-9 34M455 270l-9 34M540 210l-9 34M630 300l-9 34M700 240l-9 34M790 320l-9 34M860 220l-9 34M945 300l-9 34M290 310l-9 34M205 220l-9 34M110 300l-9 34M1025 240l-9 34M1110 320l-9 34M20 220l-9 34"/>
+  </g>
+</svg>
+
+<main id="login" hidden>
+  <header class="sky"><div class="wide">
+    <h1 class="huge">Mã PIN</h1>
+    <p>Sáu số đang hiện trên panel. Mở Cài đặt, Mạng, rồi Trang web của panel.</p>
+  </div></header>
+  <section class="band deep"><form id="form" class="wide">
+    <label for="pin" class="unseen">Mã PIN</label>
+    <input id="pin" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" placeholder="••••••" required>
+    <button class="main">Vào</button>
+    <p id="error" role="alert"></p>
+  </form></section>
+</main>
+
+<main id="status" hidden>
+  <header class="sky"><div class="wide">
+    <div class="top"><h1>Panel</h1><p id="live" role="status"></p></div>
+    <p id="weather"><span class="huge" id="temp" hidden></span><button type="button" id="where"><i class="icon" aria-hidden="true">&#xF034E;</i><span id="sky"></span></button></p>
+    <p id="quiet" hidden><i class="icon">&#xF0F65;</i> Đang im lặng</p>
+  </div></header>
+
+  <section class="band shallow" id="now"><div class="wide">
+    <h2 class="unseen">Đang diễn ra</h2>
+    <ul id="cards">
+      <li class="more"><button type="button" id="new-song"><i class="icon" aria-hidden="true">&#xF075A;</i><span>Mở nhạc</span></button></li>
+      <li class="more"><button type="button" id="new-reminder"><i class="icon" aria-hidden="true">&#xF009A;</i><span>Thêm lời nhắc</span></button></li>
+      <li class="more"><button type="button" id="new-timer"><i class="icon" aria-hidden="true">&#xF051F;</i><span>Hẹn giờ</span></button></li>
+    </ul>
+    <h2 id="todo-title">Việc cần làm <small id="todo-left"></small></h2>
+    <div id="todo">
+      <form id="new-todo">
+        <label for="todo-text" class="unseen">Thêm việc</label>
+        <input id="todo-text" maxlength="100" autocomplete="off" enterkeyhint="done" required>
+        <button>Thêm</button>
+      </form>
+      <ul id="todos" aria-labelledby="todo-title"></ul>
+    </div>
+  </div></section>
+
+  <section class="band surface" id="album"><div class="wide">
+    <h2>Album <small id="total"></small></h2>
+    <p id="full" hidden>Panel đã hết chỗ cho ảnh. Xóa bớt để thêm.</p>
+    <ul id="photos">
+      <li id="add">
+        <input type="file" id="files" accept="image/*" multiple>
+        <label for="files"><i class="icon" aria-hidden="true">&#xF0415;</i><span id="pick">Thêm ảnh</span></label>
+      </li>
+    </ul>
+    <p id="upload" role="status">Ảnh được cắt vuông rồi mới gửi. Ảnh gốc không rời máy này.</p>
+  </div></section>
+
+  <section class="band middle"><div class="wide">
+    <h2>Cài đặt</h2>
+    <form id="levels">
+      <section class="group">
+        <h3>Âm thanh</h3>
+        <div class="meter cream"><input type="range" id="volume" name="volume" min="0" max="100" step="5">
+          <label for="volume"><i class="icon" aria-hidden="true">&#xF057E;</i>Âm lượng<output></output></label></div>
+        <label class="switch"><input type="checkbox" role="switch" name="chime"><i class="icon" aria-hidden="true">&#xF009E;</i><span>Tiếng ting khi nối</span></label>
+      </section>
+      <section class="group">
+        <h3>Trợ lý</h3>
+        <label class="switch"><input type="checkbox" role="switch" name="wake_word"><i class="icon" aria-hidden="true">&#xF036C;</i><span>Gọi bằng "Alexa"</span></label>
+      </section>
+      <section class="group">
+        <h3>Không làm phiền</h3>
+        <label class="switch"><input type="checkbox" role="switch" name="quiet_nightly"><i class="icon" aria-hidden="true">&#xF0F65;</i><span>Tự bật mỗi đêm</span></label>
+        <div class="hours">
+          <label class="field"><span>Từ</span><input type="time" name="quiet_from"></label>
+          <label class="field"><span>Đến</span><input type="time" name="quiet_to"></label>
+        </div>
+        <p>Báo thức và hẹn giờ vẫn reo.</p>
+      </section>
+      <section class="group">
+        <h3>Màn hình</h3>
+        <div class="meter gold"><input type="range" id="brightness" name="brightness" min="5" max="100" step="5">
+          <label for="brightness"><i class="icon" aria-hidden="true">&#xF00DF;</i>Độ sáng<output></output></label></div>
+        <fieldset>
+          <legend>Cỡ chữ trên panel</legend>
+          <div class="choices sizes">
+            <label><input type="radio" name="text_size" value="3"><span>Nhỏ</span></label>
+            <label><input type="radio" name="text_size" value="0"><span>Vừa</span></label>
+            <label><input type="radio" name="text_size" value="1"><span>Lớn</span></label>
+            <label><input type="radio" name="text_size" value="2"><span>Rất lớn</span></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Cảnh nền</legend>
+          <div class="choices">
+            <label><input type="radio" name="theme" value="0"><span>Vịnh biển</span></label>
+            <label><input type="radio" name="theme" value="1"><span>Ruộng bậc thang</span></label>
+            <label><input type="radio" name="theme" value="2"><span>Thành phố</span></label>
+          </div>
+        </fieldset>
+      </section>
+      <section class="group">
+        <h3>Màn chờ</h3>
+        <fieldset>
+          <legend>Nghỉ màn sau <span id="odd"></span></legend>
+          <div class="choices">
+            <label><input type="radio" name="idle" value="30"><span>30 giây</span></label>
+            <label><input type="radio" name="idle" value="60"><span>1 phút</span></label>
+            <label><input type="radio" name="idle" value="300"><span>5 phút</span></label>
+            <label><input type="radio" name="idle" value="600"><span>10 phút</span></label>
+            <label><input type="radio" name="idle" value="0"><span>Không</span></label>
+          </div>
+        </fieldset>
+        <div class="meter gold"><input type="range" id="saver_day" name="saver_day" min="5" max="100" step="5">
+          <label for="saver_day"><i class="icon" aria-hidden="true">&#xF0599;</i>Sáng ban ngày<output></output></label></div>
+        <div class="meter violet"><input type="range" id="saver_night" name="saver_night" min="5" max="100" step="5">
+          <label for="saver_night"><i class="icon" aria-hidden="true">&#xF0594;</i>Sáng ban đêm<output></output></label></div>
+        <fieldset>
+          <legend>Hiện ảnh</legend>
+          <div class="choices">
+            <label><input type="radio" name="saver_photos" value="2"><span>Phong cảnh</span></label>
+            <label><input type="radio" name="saver_photos" value="1"><span>Album</span></label>
+            <label><input type="radio" name="saver_photos" value="0"><span>Không</span></label>
+          </div>
+        </fieldset>
+        <fieldset id="every">
+          <legend>Đổi ảnh sau</legend>
+          <div class="choices sizes">
+            <label><input type="radio" name="saver_every" value="30"><span>30 giây</span></label>
+            <label><input type="radio" name="saver_every" value="300"><span>5 phút</span></label>
+            <label><input type="radio" name="saver_every" value="1800"><span>30 phút</span></label>
+            <label><input type="radio" name="saver_every" value="3600"><span>1 giờ</span></label>
+          </div>
+        </fieldset>
+        <div id="scenery" hidden>
+          <p><b></b> Lấy từ picsum.photos, hai tiếng thêm một ảnh mới.</p>
+          <button type="button" id="renew"><i class="icon" aria-hidden="true">&#xF0450;</i>Thay bộ mới ngay</button>
+        </div>
+        <label class="field"><span>Slogan, để trống thì không hiện</span><input name="slogan" maxlength="60" autocomplete="off"></label>
+        <p>Đêm tính từ 22h đến 6h. Màn chờ không sáng hơn độ sáng đang dùng.</p>
+      </section>
+      <section class="group">
+        <h3>Ngôn ngữ</h3>
+        <div id="lang" role="group" aria-label="Ngôn ngữ / Language">
+          <button type="button" value="vi" lang="vi" aria-pressed="true">Tiếng Việt</button>
+          <button type="button" value="en" lang="en" aria-pressed="false">English</button>
+        </div>
+      </section>
+    </form>
+  </div></section>
+
+  <section class="band low"><div class="wide"><h2>Mạng</h2><dl id="network"></dl></div></section>
+  <section class="band deep"><div class="wide"><h2>Thiết bị</h2><dl id="device"></dl></div></section>
+  <p id="saved" role="alert"></p>
+</main>
+
+<dialog id="viewer" aria-label="Xem ảnh">
+  <div class="frame"><img id="big" alt=""></div>
+  <button type="button" id="choose" aria-pressed="false"><i class="icon" aria-hidden="true">&#xF04B9;</i><span></span></button>
+  <div class="actions"><button type="button" id="close">Đóng</button><button type="button" id="delete">Xóa khỏi panel</button></div>
+</dialog>
+
+<dialog id="song" class="sheet" aria-labelledby="song-title">
+  <form>
+    <h2 id="song-title">Mở nhạc</h2>
+    <label class="field"><span>Tên bài, ca sĩ</span><input type="search" name="query" maxlength="60" autocomplete="off" required></label>
+    <ul id="songs" class="found"></ul>
+    <p class="wrong" role="alert"></p>
+    <div class="actions"><button type="button" class="quiet">Đóng</button><button>Tìm</button></div>
+  </form>
+</dialog>
+
+<dialog id="reminder" class="sheet" aria-labelledby="reminder-title">
+  <form>
+    <h2 id="reminder-title">Thêm lời nhắc</h2>
+    <div class="choices">
+      <label><input type="radio" name="wake" value="" checked><span>Lời nhắc</span></label>
+      <label><input type="radio" name="wake" value="1"><span>Báo thức</span></label>
+    </div>
+    <label class="field"><span>Nội dung</span><input name="text" maxlength="100" autocomplete="off"></label>
+    <label class="field"><span>Giờ</span><input type="time" name="time" required></label>
+    <fieldset>
+      <legend>Lặp lại vào</legend>
+      <div class="choices days">
+        <label><input type="checkbox" name="days" value="1"><span>T2</span></label>
+        <label><input type="checkbox" name="days" value="2"><span>T3</span></label>
+        <label><input type="checkbox" name="days" value="4"><span>T4</span></label>
+        <label><input type="checkbox" name="days" value="8"><span>T5</span></label>
+        <label><input type="checkbox" name="days" value="16"><span>T6</span></label>
+        <label><input type="checkbox" name="days" value="32"><span>T7</span></label>
+        <label><input type="checkbox" name="days" value="64"><span>CN</span></label>
+      </div>
+    </fieldset>
+    <label class="field"><span>Ngày, bỏ trống là lần tới gần nhất</span><input type="date" name="date" max="2037-12-31"></label>
+    <p class="wrong" role="alert"></p>
+    <div class="actions"><button type="button" class="quiet">Đóng</button><button>Đặt</button></div>
+  </form>
+</dialog>
+
+<dialog id="timer" class="sheet" aria-labelledby="timer-title">
+  <form>
+    <h2 id="timer-title">Hẹn giờ</h2>
+    <div class="choices">
+      <label><input type="radio" name="preset" value="3"><span>3 phút</span></label>
+      <label><input type="radio" name="preset" value="5"><span>5 phút</span></label>
+      <label><input type="radio" name="preset" value="10"><span>10 phút</span></label>
+      <label><input type="radio" name="preset" value="15"><span>15 phút</span></label>
+      <label><input type="radio" name="preset" value="30"><span>30 phút</span></label>
+      <label><input type="radio" name="preset" value="60"><span>60 phút</span></label>
+    </div>
+    <label class="field"><span>Số phút</span><input type="number" name="minutes" min="1" max="180" step="1" inputmode="numeric" required></label>
+    <label class="field"><span>Tên, có thể bỏ trống</span><input name="name" maxlength="40" autocomplete="off"></label>
+    <p class="wrong" role="alert"></p>
+    <div class="actions"><button type="button" class="quiet">Đóng</button><button>Bắt đầu</button></div>
+  </form>
+</dialog>
+
+<dialog id="place" class="sheet" aria-labelledby="place-title">
+  <form>
+    <h2 id="place-title">Nơi xem thời tiết</h2>
+    <label class="field"><span>Tên nơi ở, gõ không dấu được</span><input type="search" name="name" maxlength="40" autocomplete="off" required></label>
+    <ul id="places" class="found"></ul>
+    <p class="wrong" role="alert"></p>
+    <div class="actions"><button type="button" class="quiet">Đóng</button><button>Tìm</button></div>
+  </form>
+</dialog>
+</body>
+</html>

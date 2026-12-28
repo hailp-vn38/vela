@@ -17,6 +17,8 @@ pub struct ModelToolCall {
     pub id: String,
     pub name: String,
     pub arguments: serde_json::Value,
+    /// Token đục của provider gắn với call; phải gửi lại nguyên vẹn cùng result.
+    pub signature: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

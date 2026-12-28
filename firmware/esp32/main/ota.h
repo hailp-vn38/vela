@@ -13,6 +13,9 @@
 
 class Ota {
 public:
+    // How often an idle device asks for a newer firmware
+    static constexpr int kUpdateCheckSeconds = 3600;
+
     Ota();
     ~Ota();
 

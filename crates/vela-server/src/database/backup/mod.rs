@@ -1,7 +1,7 @@
 //! Online Database Backup Export, Dry-run Inspection, and Key-Mapped Transactional Restore (ADR 0131).
 
 mod bundle;
-mod codec;
+pub(crate) mod codec;
 mod gateway_model_row;
 mod importer;
 mod inspector;

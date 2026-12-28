@@ -133,6 +133,15 @@ export function useKnowledgeWorkspace(validPath: (path: unknown, space: TreeSpac
     pane.tabs.splice(index, 1)
     if (pane.activeTabId === tabId) pane.activeTabId = (pane.tabs[index] ?? pane.tabs[index - 1]!).id
   }
+  /** Closes every tab and leaves only the pane that hosts Graph, empty. */
+  function closeAllTabs() {
+    const pane = graphPane.value
+    const tab = emptyTab()
+    pane.tabs = [tab]
+    pane.activeTabId = tab.id
+    panes.value = [pane]
+    focusedPaneId.value = pane.id
+  }
   function persist() {
     try {
       const stored = panes.value.map(pane => ({
@@ -157,6 +166,6 @@ export function useKnowledgeWorkspace(validPath: (path: unknown, space: TreeSpac
 
   return {
     panes, focusedPaneId, graphPaneId, focusedPane, graphPane, boundTab, wasRestored,
-    activeTab, addTab, splitRight, closePane, closeTab, persist,
+    activeTab, addTab, splitRight, closePane, closeTab, closeAllTabs, persist,
   }
 }

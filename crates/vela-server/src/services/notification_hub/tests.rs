@@ -652,3 +652,68 @@ jwt_secret = "notif-test-jwt-signing-secret-0123456789"
 
     server.abort();
 }
+
+async fn inbox_titles(db: &Database) -> Vec<String> {
+    sqlx::query_scalar("SELECT title FROM notifications_inbox ORDER BY created_at_ms, rowid")
+        .fetch_all(db.pool())
+        .await
+        .unwrap()
+}
+
+async fn eventually_titled(db: &Database, title: &str) {
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !inbox_titles(db).await.iter().any(|t| t == title) {
+        assert!(tokio::time::Instant::now() < deadline, "no '{title}'");
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
+#[tokio::test]
+async fn task_notifications_continue_after_the_feed_lags() {
+    use orchestrator::test_support::ScriptedGateway;
+    use orchestrator::{
+        AgentDefinition, AgentMode, CreateSchedule, Orchestrator, OrchestratorConfig,
+        ScheduleFilter, ScheduleStatus,
+    };
+    let (hub, _tg, _zalo, db) = setup_hub().await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = OrchestratorConfig::new(dir.path().join("store"));
+    config.runtime.event_capacity = 4;
+    config.scheduler_tick = std::time::Duration::from_millis(10);
+    let orch = Orchestrator::builder(config)
+        .gateway(ScriptedGateway::new())
+        .agents(vec![
+            AgentDefinition::new("root", "fake", "m").with_mode(AgentMode::Primary),
+        ])
+        .build()
+        .await
+        .unwrap();
+    let due_now = |title: &str| {
+        let mut req = CreateSchedule::reminder(title, "");
+        req.delay_seconds = Some(0);
+        req
+    };
+    let events = orch.tasks().subscribe_all();
+    for _ in 0..12 {
+        orch.schedules().create(due_now("flood")).await.unwrap();
+    }
+    let fired = ScheduleFilter {
+        status: Some(ScheduleStatus::Completed),
+        ..Default::default()
+    };
+    while orch.schedules().list(&fired).await.unwrap().len() < 12 {
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+
+    let stopping = tokio_util::sync::CancellationToken::new();
+    let forward = bridge::forward_task_events(&orch, events, &hub, stopping.clone());
+    let check = async {
+        // Runs after the forwarder has seen the lag and resubscribed.
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        orch.schedules().create(due_now("after")).await.unwrap();
+        eventually_titled(&db, "Nhắc nhở: after").await;
+        stopping.cancel();
+    };
+    tokio::join!(forward, check);
+    orch.shutdown().await.unwrap();
+}

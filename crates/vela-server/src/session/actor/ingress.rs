@@ -428,6 +428,18 @@ impl SessionActor {
                         };
                         self.vad.retain(&pcm);
                         if self.auto_speech_active {
+                            let samples = self.auto_utterance_samples + pcm.samples().len();
+                            if samples > self.max_utterance_samples {
+                                info!(
+                                    subsystem = "voice.vad",
+                                    event = "auto_utterance_capped",
+                                    generation = self.generation,
+                                    "utterance reached its maximum length; forcing its endpoint"
+                                );
+                                self.end_auto_utterance();
+                                return false;
+                            }
+                            self.auto_utterance_samples = samples;
                             // Ticket 10: retain the utterance PCM for Observe only when scoring is on.
                             self.observe_retain(pcm.samples());
                         }

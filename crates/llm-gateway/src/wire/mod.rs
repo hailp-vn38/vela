@@ -1,8 +1,14 @@
 mod anthropic;
 mod codex;
+mod codex_bootstrap;
+mod codex_request;
+mod codex_schema;
 mod gemini;
+mod gemini_identity;
+mod gemini_prompt;
 mod http;
 mod openai;
+mod session;
 #[cfg(test)]
 mod tests;
 
@@ -19,6 +25,8 @@ pub(crate) struct WireCtx<'a> {
     pub cfg: &'a CallOptions,
     pub detail_sink: &'a CallDetailSink,
     pub strict_completion: bool,
+    /// No other account of the binding is left for this call to move to.
+    pub last_account: bool,
 }
 
 #[async_trait::async_trait]

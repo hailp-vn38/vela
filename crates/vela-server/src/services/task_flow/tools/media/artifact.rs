@@ -1,33 +1,18 @@
 //! Tool `artifact_create`: lưu Artifact đa định dạng vào `ArtifactStore` của Task.
 
-use std::path::PathBuf;
-
 use crate::services::task_flow::artifact_kind::TaskArtifactKind;
 use orchestrator::{
     ArtifactInput, HostTool, ToolContext, ToolDescriptor, ToolEffect, ToolError, ToolOutcome,
 };
 use serde_json::{Value, json};
 
-use super::{mirror_artifact_to_dir, parse_role};
+use super::parse_role;
 use crate::services::task_flow::tools::{host_tool_err, host_tool_outcome};
 
 /// Công cụ `artifact_create`: cho phép Subagent lưu trữ bất kỳ loại Artifact nào
 /// (JSON data, CSV, HTML, Markdown, SVG, hoặc dữ liệu nhị phân mã hóa hex) vào `ArtifactStore`.
 #[derive(Debug, Clone, Default)]
-pub struct ArtifactCreateTool {
-    pub output_dir: Option<PathBuf>,
-}
-
-impl ArtifactCreateTool {
-    pub fn new() -> Self {
-        Self { output_dir: None }
-    }
-
-    pub fn with_output_dir(mut self, dir: impl Into<PathBuf>) -> Self {
-        self.output_dir = Some(dir.into());
-        self
-    }
-}
+pub struct ArtifactCreateTool;
 
 #[async_trait::async_trait]
 impl HostTool for ArtifactCreateTool {
@@ -99,8 +84,6 @@ impl HostTool for ArtifactCreateTool {
         };
 
         let kind = TaskArtifactKind::from_mime_and_name(mime_type, filename);
-        let mirrored_path =
-            mirror_artifact_to_dir(self.output_dir.as_ref(), filename, &payload_bytes);
         let artifact = ctx
             .artifacts()
             .put(ArtifactInput::from_bytes(
@@ -128,8 +111,7 @@ impl HostTool for ArtifactCreateTool {
                 "filename": artifact.name,
                 "mime_type": artifact.mime_type,
                 "size_bytes": artifact.size_bytes,
-                "sha256": artifact.sha256,
-                "path": mirrored_path
+                "sha256": artifact.sha256
             }),
         ))
     }

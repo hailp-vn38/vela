@@ -1,6 +1,8 @@
+pub mod backup;
 pub mod crawl;
 pub mod device;
 pub mod device_push;
+pub(crate) mod firmware;
 pub mod inference_api;
 pub mod llm_usage;
 pub mod memory;

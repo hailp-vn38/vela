@@ -11,7 +11,7 @@ use sqlx::{
 };
 use std::{path::PathBuf, str::FromStr, time::Duration};
 
-const SQLITE_SNAPSHOT_CONFIG_ONLY_USER_VERSION: i64 = 1;
+pub(crate) const SQLITE_SNAPSHOT_CONFIG_ONLY_USER_VERSION: i64 = 1;
 
 struct TempFileGuard {
     path: PathBuf,
@@ -116,6 +116,7 @@ pub(super) async fn export_sqlite_snapshot(
             "device_reminder_sync",
             "history_messages",
             "device_enrollments",
+            "device_firmware",
             "speaker_enrollment_samples",
             "speaker_enrollment_drafts",
             "speaker_quick_captures",

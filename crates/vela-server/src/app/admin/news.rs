@@ -22,6 +22,17 @@ struct ArticleListQuery {
 }
 
 #[derive(Deserialize)]
+struct ArticleDetailQuery {
+    /// `false` returns the original at once instead of waiting for a missing translation.
+    #[serde(default = "default_true")]
+    translate: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Deserialize)]
 struct TestFeedInput {
     rss_url: String,
 }
@@ -67,12 +78,18 @@ async fn list_articles(
 async fn article_detail(
     State(state): State<AppState>,
     Path(id): Path<i64>,
+    Query(query): Query<ArticleDetailQuery>,
     request: Request,
 ) -> Response {
     let Some(news) = state.news.as_ref() else {
         return unavailable(&request);
     };
-    match news.article(id).await {
+    let detail = if query.translate {
+        news.article(id).await
+    } else {
+        news.article_without_translating(id).await
+    };
+    match detail {
         Ok(detail) => Json(detail).into_response(),
         Err(error) => news_error(&request, error),
     }

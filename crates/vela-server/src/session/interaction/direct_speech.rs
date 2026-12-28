@@ -3,6 +3,8 @@
 pub enum SpeechOrigin {
     Llm,
     ToolDirect,
+    /// The sound a physical Device plays when a turn ends without an answer.
+    ErrorTone,
     ClientDirect,
     AdminDirect,
     Reminder {

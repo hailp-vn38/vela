@@ -11,6 +11,7 @@ pub(crate) mod admin_auth;
 pub(crate) mod autoflow_ledger;
 pub mod backup;
 pub mod crawl;
+pub(crate) mod device_firmware;
 pub(crate) mod device_presence;
 pub(crate) mod gateway_pins;
 pub mod history;
@@ -31,6 +32,9 @@ pub(crate) mod templates;
 pub(crate) mod wiki_conversations;
 #[cfg(test)]
 mod wiki_conversations_tests;
+pub(crate) mod wiki_reviews;
+#[cfg(test)]
+mod wiki_reviews_tests;
 
 pub use identity::{admission, device_enrollments};
 pub(crate) use identity::{agents, devices};

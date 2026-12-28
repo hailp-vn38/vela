@@ -116,6 +116,10 @@ impl super::ResidentRuntime for VadWorkerRuntime {
         self.core.work_pending()
     }
 
+    fn unload_ready(&self) -> bool {
+        self.core.unload_ready()
+    }
+
     /// Closes admission. A terminal event alone cannot acknowledge native destruction.
     fn shutdown_acknowledged(&self) -> bool {
         self.core.shutdown_acknowledged()

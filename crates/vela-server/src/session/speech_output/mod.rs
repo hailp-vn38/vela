@@ -19,6 +19,8 @@ use crate::{
 const PACED_FRAME_DURATION: Duration = Duration::from_millis(60);
 const PREBUFFER_PACKETS: usize = 5;
 const MAX_BUFFERED_PACKETS: usize = 32;
+/// 720 ms: enough to cover the first chunk of the next segment on the supported TTS models.
+const MIN_START_PACKETS: usize = 12;
 
 mod text;
 
@@ -67,6 +69,13 @@ pub struct SpeechOutput {
     pending_filtered_text: String,
     finish_requested: bool,
     max_pending: usize,
+    /// First-segment synthesis ahead of a decision to speak: nothing leaves until `release_hold`.
+    held: bool,
+    held_error: Option<SpeechOutputError>,
+    /// No capacity while held: the segment stays pending and starts again after the release.
+    held_start_refused: bool,
+    held_announcement: Option<String>,
+    segments_finished: usize,
 }
 
 struct SpeechSegment {
@@ -127,7 +136,36 @@ impl SpeechOutput {
             pending_filtered_text: String::new(),
             finish_requested: false,
             max_pending,
+            held: false,
+            held_error: None,
+            held_start_refused: false,
+            held_announcement: None,
+            segments_finished: 0,
         })
+    }
+
+    /// Synthesizes the first segment of what follows without announcing or playing it. `cancel`
+    /// drops it; `release_hold` lets it out.
+    pub(crate) fn hold(&mut self) {
+        self.held = true;
+    }
+
+    pub(crate) fn release_hold(&mut self) {
+        self.held = false;
+        self.held_start_refused = false;
+    }
+
+    /// Audio is encoded and waiting, or already on its way.
+    pub(crate) fn has_audio(&self) -> bool {
+        self.started || !self.packets.is_empty() || !self.segment_packets.is_empty()
+    }
+
+    /// Plays PCM the server made itself, without the TTS provider.
+    pub(crate) fn play_pcm(&mut self, pcm: PcmF32Mono) -> Result<(), SpeechOutputError> {
+        self.push_provider_pcm(pcm)?;
+        self.finish_segment();
+        self.finish_input = true;
+        Ok(())
     }
 
     pub fn with_worker(

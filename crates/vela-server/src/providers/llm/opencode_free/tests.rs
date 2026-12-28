@@ -117,6 +117,7 @@ fn fingerprint_tools_preserve_callers_and_never_dispatch_placeholders() {
             id: "call-1".into(),
             name: name.into(),
             arguments: serde_json::json!({}),
+            signature: None,
         }));
         assert_eq!(
             reject_placeholder_call(event, &placeholders).is_ok(),

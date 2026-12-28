@@ -384,8 +384,22 @@ fn released_events_remove_only_live_slots() {
     let _ = second_lease;
 }
 
+/// The slot is freed by the ending native thread, which may lag its terminal event a little.
+fn assert_reclaimed(runtime: &SlotRuntime<FakeKind>) {
+    let deadline = Instant::now() + EVENT_WAIT;
+    while !runtime.unload_ready() {
+        assert!(
+            Instant::now() < deadline,
+            "quarantined slot was not reclaimed"
+        );
+        thread::yield_now();
+    }
+    assert!(runtime.admit_voice().is_ok());
+    assert!(runtime.shutdown_acknowledged());
+}
+
 #[test]
-fn quarantine_keeps_capacity_and_late_released_event_cannot_reclaim_slot() {
+fn quarantine_keeps_capacity_until_the_native_thread_ends() {
     let (gate, entered, release) = Gate::new();
     let runtime = on_demand_with_config(
         FakeProvider {
@@ -410,17 +424,13 @@ fn quarantine_keeps_capacity_and_late_released_event_cannot_reclaim_slot() {
         runtime.admit_voice(),
         Err(crate::workers::ProviderAdmissionError::Capacity)
     ));
-    assert!(!runtime.shutdown_acknowledged());
+    assert!(!runtime.unload_ready());
     release.send(()).unwrap();
     assert!(matches!(
         next_event(&runtime, &mut events),
         FakeEvent::Closed(_)
     ));
-    assert!(matches!(
-        runtime.admit_voice(),
-        Err(crate::workers::ProviderAdmissionError::Capacity)
-    ));
-    assert!(!runtime.shutdown_acknowledged());
+    assert_reclaimed(&runtime);
 }
 
 #[test]
@@ -686,7 +696,7 @@ fn shutdown_closes_admission_before_releasing_retained_pool() {
 }
 
 #[test]
-fn command_after_quarantine_cannot_rearm_and_release_the_slot() {
+fn command_after_quarantine_cannot_rearm_the_slot() {
     let (settle_gate, entered, release) = Gate::new();
     let runtime = on_demand_with_config(
         FakeProvider {
@@ -722,11 +732,7 @@ fn command_after_quarantine_cannot_rearm_and_release_the_slot() {
         next_event(&runtime, &mut events),
         FakeEvent::Closed(_)
     ));
-    assert!(matches!(
-        runtime.admit_voice(),
-        Err(crate::workers::ProviderAdmissionError::Capacity)
-    ));
-    assert!(!runtime.shutdown_acknowledged());
+    assert_reclaimed(&runtime);
 }
 
 #[test]

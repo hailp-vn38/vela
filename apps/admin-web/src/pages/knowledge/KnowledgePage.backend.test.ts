@@ -1,5 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
+import { ApiError } from '@/api/errors'
 import { setLocale } from '@/composables/useI18n'
 import KnowledgePage from './KnowledgePage.vue'
 import { docPath, KNOWLEDGE_BACKEND_KEY, MemoryKnowledgeBackend, type KnowledgeBackend } from './knowledgeBackend'
@@ -215,4 +216,42 @@ it('imports a picked folder through the common backend without overwriting exist
   } finally {
     mounted.unmount()
   }
+})
+
+it('says what to do when the vault is empty', async () => {
+  const { wrapper } = mountKnowledgePage(new MemoryKnowledgeBackend())
+  try {
+    await flushPromises()
+    expect(wrapper.get('[data-knowledge-tree-empty]').text()).toContain('No Wiki pages yet')
+    await wrapper.findAll('.a-source-tab')[1].trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-knowledge-tree-empty]').text()).toContain('No source files yet')
+  } finally { wrapper.unmount() }
+})
+
+it('drops a Recent entry whose page is gone', async () => {
+  window.localStorage.setItem('voice-agent-knowledge-recent-v1', JSON.stringify([
+    { space: 'wiki', path: 'wiki/gone.md', id: 'wiki/gone.md', title: 'Gone' },
+  ]))
+  const { wrapper } = mountKnowledgePage(new MemoryKnowledgeBackend())
+  try {
+    await flushPromises()
+    await wrapper.get('button.a-recent-item').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.a-error').text()).toBe('This page or file is no longer in the vault.')
+    expect(wrapper.find('button.a-recent-item').exists()).toBe(false)
+  } finally { wrapper.unmount() }
+})
+
+it('reports a wiki that is off once, and not as an empty vault', async () => {
+  const backend = new MemoryKnowledgeBackend()
+  const off = async () => { throw new ApiError('API request failed: knowledge_unavailable', 503, 'knowledge_unavailable') }
+  Object.assign(backend, { tree: off, graph: off, status: off, search: off, sources: off })
+  const { wrapper } = mountKnowledgePage(backend)
+  try {
+    await flushPromises()
+    expect(wrapper.findAll('[role="alert"]').map(alert => alert.text()))
+      .toEqual(['The wiki is off or not ready. Check Wiki in System > Settings.'])
+    expect(wrapper.find('[data-knowledge-tree-empty]').exists()).toBe(false)
+  } finally { wrapper.unmount() }
 })

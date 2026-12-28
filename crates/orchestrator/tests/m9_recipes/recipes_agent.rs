@@ -84,6 +84,7 @@ impl TaskRecipe for RetryRecipe {
                 id: "read_input".into(),
                 name: "recipe_read".into(),
                 arguments: json!({}),
+                signature: None,
             }]),
             1 => RecipeDecision::ToolCalls(vec![ModelToolCall {
                 id: "analyze_input".into(),
@@ -93,6 +94,7 @@ impl TaskRecipe for RetryRecipe {
                     "description": "Analyze the recipe input",
                     "prompt": "Analyze the already-read input."
                 }),
+                signature: None,
             }]),
             _ => RecipeDecision::Complete("recipe complete".into()),
         }
@@ -173,6 +175,7 @@ impl TaskRecipe for TypedAgentStepRecipe {
                     "description": "Select a Wiki topic",
                     "prompt": "Use recipe_topic_selection_complete with domain and topic, then return its canonical JSON output as the entire final response."
                 }),
+                signature: None,
             }]);
         };
         if Self::accepted(last) {
@@ -198,6 +201,7 @@ impl TaskRecipe for TypedAgentStepRecipe {
                 "session_id": session_id,
                 "prompt": "Typed diagnosis: INVALID_AGENT_STEP_OUTPUT. Return one exact JSON object with string fields domain and topic, where topic is a lowercase kebab-case slug."
             }),
+            signature: None,
         }])
     }
 

@@ -70,19 +70,25 @@ fn cut_content(value: &mut Value, budget: usize) {
     let Some(Value::String(content)) = value.get_mut("content") else {
         return;
     };
+    let (cut, _) = json_prefix(content, budget);
+    content.truncate(cut);
+    content.push_str("\n...[truncated]");
+}
+
+/// The longest prefix of `text` whose JSON-escaped form fits in `budget` bytes:
+/// its byte length and its escaped length.
+pub(super) fn json_prefix(text: &str, budget: usize) -> (usize, usize) {
     let mut escaped_len = 0;
-    let mut cut = content.len();
-    for (index, character) in content.char_indices() {
-        escaped_len += match character {
+    for (index, character) in text.char_indices() {
+        let len = match character {
             '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
             c if c < ' ' => 6,
             c => c.len_utf8(),
         };
-        if escaped_len > budget {
-            cut = index;
-            break;
+        if escaped_len + len > budget {
+            return (index, escaped_len);
         }
+        escaped_len += len;
     }
-    content.truncate(cut);
-    content.push_str("\n...[truncated]");
+    (text.len(), escaped_len)
 }

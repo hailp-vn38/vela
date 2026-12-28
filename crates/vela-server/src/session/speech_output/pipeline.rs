@@ -66,6 +66,10 @@ impl SpeechOutput {
                             outcome: VoiceAdmissionOutcome::Refused,
                             waited_ms: 0,
                         });
+                    if self.held {
+                        self.held_start_refused = true;
+                        return Ok(());
+                    }
                     return Err(SpeechOutputError::Synthesis);
                 }
                 TtsStreamStart::Failed => return Err(SpeechOutputError::Synthesis),
@@ -147,6 +151,7 @@ impl SpeechOutput {
 
     pub(super) fn finish_segment(&mut self) {
         self.packets.append(&mut self.segment_packets);
+        self.segments_finished += 1;
     }
 
     pub(super) fn flush_downlink_tail(&mut self) -> Result<(), SpeechOutputError> {

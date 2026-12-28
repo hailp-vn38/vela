@@ -1,0 +1,263 @@
+{
+  "contents": [
+    {
+      "playlistPanelRenderer": {
+        "contents": [
+          {
+            "playlistPanelVideoRenderer": {
+              "title": {
+                "runs": [
+                  {
+                    "text": "Nơi Này Có Anh"
+                  }
+                ]
+              },
+              "longBylineText": {
+                "runs": [
+                  {
+                    "text": "Sơn Tùng M-TP",
+                    "navigationEndpoint": {
+                      "browseEndpoint": {
+                        "browseId": "UC3muIvzjhubNpJ4Pn_0kCQw",
+                        "browseEndpointContextSupportedConfigs": {
+                          "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "text": " • "
+                  },
+                  {
+                    "text": "Nơi Này Có Anh",
+                    "navigationEndpoint": {
+                      "browseEndpoint": {
+                        "browseId": "MPREb_wu5shzfVUs3",
+                        "browseEndpointContextSupportedConfigs": {
+                          "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "text": " • "
+                  },
+                  {
+                    "text": "2017"
+                  }
+                ]
+              },
+              "thumbnail": {
+                "thumbnails": [
+                  {
+                    "url": "https://yt3.googleusercontent.com/guPkUMfq6XoStEBVJwwWMD5dttVFgi0OXpzHZ0hvPD0kWxdVkrMbMCBNRDZlUy_N953vMI_r-6x1X_IEWQ=w60-h60-l90-rj",
+                    "width": 60,
+                    "height": 60
+                  },
+                  {
+                    "url": "https://yt3.googleusercontent.com/guPkUMfq6XoStEBVJwwWMD5dttVFgi0OXpzHZ0hvPD0kWxdVkrMbMCBNRDZlUy_N953vMI_r-6x1X_IEWQ=w120-h120-l90-rj",
+                    "width": 120,
+                    "height": 120
+                  },
+                  {
+                    "url": "https://yt3.googleusercontent.com/guPkUMfq6XoStEBVJwwWMD5dttVFgi0OXpzHZ0hvPD0kWxdVkrMbMCBNRDZlUy_N953vMI_r-6x1X_IEWQ=w180-h180-l90-rj",
+                    "width": 180,
+                    "height": 180
+                  },
+                  {
+                    "url": "https://yt3.googleusercontent.com/guPkUMfq6XoStEBVJwwWMD5dttVFgi0OXpzHZ0hvPD0kWxdVkrMbMCBNRDZlUy_N953vMI_r-6x1X_IEWQ=w226-h226-l90-rj",
+                    "width": 226,
+                    "height": 226
+                  },
+                  {
+                    "url": "https://yt3.googleusercontent.com/guPkUMfq6XoStEBVJwwWMD5dttVFgi0OXpzHZ0hvPD0kWxdVkrMbMCBNRDZlUy_N953vMI_r-6x1X_IEWQ=w302-h302-l90-rj",
+                    "width": 302,
+                    "height": 302
+                  },
+                  {
+                    "url": "https://yt3.googleusercontent.com/guPkUMfq6XoStEBVJwwWMD5dttVFgi0OXpzHZ0hvPD0kWxdVkrMbMCBNRDZlUy_N953vMI_r-6x1X_IEWQ=w544-h544-l90-rj",
+                    "width": 544,
+                    "height": 544
+                  }
+                ]
+              },
+              "lengthText": {
+                "runs": [
+                  {
+                    "text": "4:21"
+                  }
+                ]
+              },
+              "selected": true,
+              "navigationEndpoint": {
+                "watchEndpoint": {
+                  "videoId": "qHpE45b4INk",
+                  "playlistId": "RDAMVMqHpE45b4INk",
+                  "params": "OAHyAQIIAQ%3D%3D",
+                  "playlistSetVideoId": "56B44F6D10557CC6"
+                }
+              },
+              "videoId": "qHpE45b4INk",
+              "shortBylineText": {
+                "runs": [
+                  {
+                    "text": "Sơn Tùng M-TP"
+                  }
+                ]
+              },
+              "playlistSetVideoId": "56B44F6D10557CC6",
+              "canReorder": true,
+              "queueNavigationEndpoint": {
+                "queueAddEndpoint": {
+                  "queueTarget": {
+                    "videoId": "qHpE45b4INk"
+                  },
+                  "queueInsertPosition": "INSERT_AT_END",
+                  "params": "Q0FJJTNE"
+                }
+              }
+            }
+          },
+          {
+            "playlistPanelVideoRenderer": {
+              "title": {
+                "runs": [
+                  {
+                    "text": "Chúng Ta Của Hiện Tại"
+                  }
+                ]
+              },
+              "longBylineText": {
+                "runs": [
+                  {
+                    "text": "Sơn Tùng M-TP",
+                    "navigationEndpoint": {
+                      "browseEndpoint": {
+                        "browseId": "UC3muIvzjhubNpJ4Pn_0kCQw",
+                        "browseEndpointContextSupportedConfigs": {
+                          "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "text": " • "
+                  },
+                  {
+                    "text": "Chúng Ta Của Hiện Tại",
+                    "navigationEndpoint": {
+                      "browseEndpoint": {
+                        "browseId": "MPREb_zxR43A84eOG",
+                        "browseEndpointContextSupportedConfigs": {
+                          "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "text": " • "
+                  },
+                  {
+                    "text": "2020"
+                  }
+                ]
+              },
+              "thumbnail": {
+                "thumbnails": [
+                  {
+                    "url": "https://yt3.googleusercontent.com/R96C4cCNuVOuaKpo8AfoM2ienXSOY3rhljcOi2_7Cg1KnjyZ3hr1X_A5Z8G5vOg645yG6P8txcu1r5kI=w60-h60-l90-rj",
+                    "width": 60,
+                    "height": 60
+                  },
+                  {
+                    "url": "https://yt3.googleusercontent.com/R96C4cCNuVOuaKpo8AfoM2ienXSOY3rhljcOi2_7Cg1KnjyZ3hr1X_A5Z8G5vOg645yG6P8txcu1r5kI=w120-h120-l90-rj",
+                    "width": 120,
+                    "height": 120
+                  },
+                  {
+                    "url": "https://yt3.googleusercontent.com/R96C4cCNuVOuaKpo8AfoM2ienXSOY3rhljcOi2_7Cg1KnjyZ3hr1X_A5Z8G5vOg645yG6P8txcu1r5kI=w180-h180-l90-rj",
+                    "width": 180,
+                    "height": 180
+                  },
+                  {
+                    "url": "https://yt3.googleusercontent.com/R96C4cCNuVOuaKpo8AfoM2ienXSOY3rhljcOi2_7Cg1KnjyZ3hr1X_A5Z8G5vOg645yG6P8txcu1r5kI=w226-h226-l90-rj",
+                    "width": 226,
+                    "height": 226
+                  },
+                  {
+                    "url": "https://yt3.googleusercontent.com/R96C4cCNuVOuaKpo8AfoM2ienXSOY3rhljcOi2_7Cg1KnjyZ3hr1X_A5Z8G5vOg645yG6P8txcu1r5kI=w302-h302-l90-rj",
+                    "width": 302,
+                    "height": 302
+                  },
+                  {
+                    "url": "https://yt3.googleusercontent.com/R96C4cCNuVOuaKpo8AfoM2ienXSOY3rhljcOi2_7Cg1KnjyZ3hr1X_A5Z8G5vOg645yG6P8txcu1r5kI=w544-h544-l90-rj",
+                    "width": 544,
+                    "height": 544
+                  }
+                ]
+              },
+              "lengthText": {
+                "runs": [
+                  {
+                    "text": "5:02"
+                  }
+                ]
+              },
+              "selected": false,
+              "navigationEndpoint": {
+                "watchEndpoint": {
+                  "videoId": "bNp9pn0ni3I",
+                  "playlistId": "RDAMVMqHpE45b4INk",
+                  "params": "OAHyAQIIAQ%3D%3D",
+                  "playlistSetVideoId": "289F4A46DF0A30D2"
+                }
+              },
+              "videoId": "bNp9pn0ni3I",
+              "shortBylineText": {
+                "runs": [
+                  {
+                    "text": "Sơn Tùng M-TP"
+                  }
+                ]
+              },
+              "playlistSetVideoId": "289F4A46DF0A30D2",
+              "canReorder": true,
+              "queueNavigationEndpoint": {
+                "queueAddEndpoint": {
+                  "queueTarget": {
+                    "videoId": "bNp9pn0ni3I"
+                  },
+                  "queueInsertPosition": "INSERT_AT_END",
+                  "params": "Q0FJJTNE"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "tabRenderer": {
+        "endpoint": {
+          "browseEndpoint": {
+            "browseId": "MPLYt_wu5shzfVUs3-1",
+            "browseEndpointContextSupportedConfigs": {
+              "browseEndpointContextMusicConfig": {
+                "pageType": "MUSIC_PAGE_TYPE_TRACK_LYRICS"
+              }
+            }
+          }
+        },
+        "title": "Lời nhạc"
+      }
+    }
+  ]
+}

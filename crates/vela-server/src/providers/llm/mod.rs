@@ -252,117 +252,6 @@ impl LlmProvider for UnavailableLlm {
 
 pub(crate) use openai::provider::ConfiguredOpenAiLlm;
 
-/// Maps the OpenAI Responses stream used by the `openai` adapter, retaining usage
-/// metadata that the `llm` crate's tool-stream adapter drops.
-pub(crate) async fn stream_openai_structured_request(
-    client: &dyn llm::chat::ChatProvider,
-    request: LlmRequest,
-    adapter: &'static str,
-) -> Result<LlmEventStream, LlmError> {
-    use futures_util::{StreamExt, stream};
-    use std::collections::VecDeque;
-
-    let messages = request
-        .messages
-        .iter()
-        .filter(|message| !matches!(message, ChatMessage::System { .. }))
-        .map(to_llm_message)
-        .collect::<Vec<_>>();
-    let source = client
-        .chat_stream_struct(&messages)
-        .await
-        .map_err(|error| {
-            tracing::warn!(
-                event = "llm_provider_open_stream_failed",
-                adapter,
-                "OpenAI-compatible LLM stream could not be opened"
-            );
-            classify_openai_stream_error(error)
-        })?;
-
-    // `produced` tracks whether any text or tool call arrived: the `llm` crate drops `error`,
-    // `response.failed`, `response.incomplete` and reasoning events, so an upstream failure
-    // otherwise surfaces as an empty stream that finishes normally.
-    let events = stream::unfold(
-        (source, VecDeque::new(), false, false, false),
-        move |(mut source, mut pending, mut finished, mut produced, mut usage_reported)| async move {
-            loop {
-                if let Some(event) = pending.pop_front() {
-                    return Some((event, (source, pending, finished, produced, usage_reported)));
-                }
-                if finished {
-                    return None;
-                }
-                match source.next().await {
-                    Some(Ok(response)) => {
-                        for choice in response.choices {
-                            if let Some(text) = choice.delta.content
-                                && !text.is_empty()
-                            {
-                                produced = true;
-                                pending.push_back(Ok(LlmEvent::TextDelta(text)));
-                            }
-                            if let Some(calls) = choice.delta.tool_calls {
-                                produced |= !calls.is_empty();
-                                for call in calls {
-                                    let parsed = serde_json::from_str(&call.function.arguments)
-                                        .map(|arguments| {
-                                            LlmEvent::ToolCall(ToolCall {
-                                                id: call.id,
-                                                name: call.function.name,
-                                                arguments,
-                                            })
-                                        })
-                                        .map_err(|_| LlmError::Failed);
-                                    pending.push_back(parsed);
-                                }
-                            }
-                        }
-                        if let Some(usage) = response.usage {
-                            usage_reported = true;
-                            pending.push_back(Ok(LlmEvent::Usage(TokenUsage {
-                                input_tokens: u64::from(usage.prompt_tokens),
-                                output_tokens: u64::from(usage.completion_tokens),
-                                cached_input_tokens: usage
-                                    .prompt_tokens_details
-                                    .and_then(|details| details.cached_tokens)
-                                    .map(u64::from),
-                                reasoning_tokens: usage
-                                    .completion_tokens_details
-                                    .and_then(|details| details.reasoning_tokens)
-                                    .map(u64::from),
-                            })));
-                        }
-                    }
-                    Some(Err(_)) => {
-                        tracing::warn!(
-                            event = "llm_provider_stream_chunk_failed",
-                            "OpenAI-compatible LLM stream chunk failed"
-                        );
-                        pending.push_back(Err(LlmError::Failed));
-                        finished = true;
-                    }
-                    None if !produced => {
-                        tracing::warn!(
-                            event = "llm_provider_stream_empty",
-                            adapter,
-                            usage_reported,
-                            "OpenAI-compatible LLM stream ended without text or tool call"
-                        );
-                        pending.push_back(Err(LlmError::Rejected));
-                        finished = true;
-                    }
-                    None => {
-                        pending.push_back(Ok(LlmEvent::Finished));
-                        finished = true;
-                    }
-                }
-            }
-        },
-    );
-    Ok(Box::pin(events))
-}
-
 pub(crate) async fn stream_openai_request(
     client: &dyn llm::chat::ChatProvider,
     request: LlmRequest,
@@ -443,6 +332,7 @@ fn adapt_stream_chunk(
                         id: tool_call.id,
                         name,
                         arguments,
+                        signature: None,
                     })
                 })
                 .map_err(|_| LlmError::Failed);

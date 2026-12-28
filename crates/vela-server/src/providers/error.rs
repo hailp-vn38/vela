@@ -4,6 +4,10 @@ use thiserror::Error;
 pub enum AsrError {
     #[error("ASR provider failed: {0}")]
     Failed(String),
+    /// Only this utterance failed. A reset makes the session usable again, so the shared worker
+    /// pool stays healthy.
+    #[error("ASR utterance failed: {0}")]
+    Utterance(String),
 }
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]

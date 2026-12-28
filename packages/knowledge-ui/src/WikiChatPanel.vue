@@ -381,7 +381,7 @@ function conversationListErrorText(code: string): string {
           <div v-if="message.status === 'failed' || message.status === 'interrupted'" class="wiki-chat-error" role="alert">
             <AlertCircle :size="14" class="shrink-0" aria-hidden="true" />
             <span>{{ message.status === 'interrupted' ? t('knowledgeV3.chatInterrupted') : errorText(message.errorCode) }}</span>
-            <a v-if="message.status === 'failed' && message.errorCode === 'wiki_chat_not_configured'" href="/jobs/settings/providers">
+            <a v-if="message.status === 'failed' && message.errorCode === 'wiki_chat_not_configured'" href="/knowledge/settings">
               {{ t('knowledgeV3.chatOpenSettings') }}
             </a>
             <button v-else-if="allowRetry && !readOnly && message.id === latestMessageId && message.errorCode !== 'wiki_conversation_full'" type="button" @click="emit('retry', message.id)">{{ t('knowledgeV3.chatRetry') }}</button>

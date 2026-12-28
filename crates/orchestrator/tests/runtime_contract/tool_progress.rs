@@ -45,6 +45,7 @@ impl ModelGateway for ProgressGateway {
                     id: "p".into(),
                     name: "progress_tool".into(),
                     arguments: serde_json::json!({}),
+                    signature: None,
                 }]
             } else {
                 vec![]

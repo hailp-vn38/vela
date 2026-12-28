@@ -1,0 +1,77 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu màn lời nhắc</title>
+<!-- Chạm một dải để mở, kéo dọc khi có nhiều. Xuất ảnh: ?s kèm n=<số lời nhắc>, gio=<giờ hiện tại>, mo=<dải đang mở>, bo=<dải vừa bỏ>, keo=<px đã kéo>, dai (lời nhắc dài), tat (đã tắt từ đánh thức). -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+@font-face{font-family:M;src:url(../../fonts/Montserrat-Medium.ttf)}
+*{box-sizing:border-box;margin:0}body{font:500 16px/1.4 M,sans-serif;color:#333;background:#fff;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px}
+body.shot{padding:0;display:block}.shot #tip{display:none}.shot #fit{border-radius:0;width:720px;height:720px}
+#fit{width:min(96vw,88vh,720px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:16px;touch-action:none}
+#p{position:absolute;left:0;top:0;width:720px;height:720px;transform-origin:0 0;overflow:hidden;user-select:none}
+svg{display:block}text{font-family:M;font-weight:500}.i{font-family:"Material Design Icons";font-weight:400}[data-b]{cursor:pointer}button{font:inherit;padding:6px 12px}
+</style><div id="fit"><div id="p"></div></div><div id="tip">Chạm một dải để mở, kéo dọc để xem thêm. <button id="n">Tới gần giờ nhắc</button></div><span class="i" style="position:absolute;opacity:0">&#xF009A;</span>
+<script>
+const P=document.getElementById('p'),Q=new URLSearchParams(location.search),shot=Q.has('s');if(shot)document.body.classList.add('shot');
+let K=1;const size=()=>{K=document.getElementById('fit').clientWidth/720;P.style.transform=`scale(${K})`};new ResizeObserver(size).observe(document.getElementById('fit'));size();
+const INK='#1a1530',CREAM='#fff3e2',two=v=>String(v).padStart(2,'0'),mix=(a,b,t)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.substr(i,2),16)*(1-t)+parseInt(b.substr(i,2),16)*t).toString(16).padStart(2,'0')).join('');
+// Màu theo buổi của giờ nhắc: nền, màu vòng trong cùng, chữ
+const PART=h=>h<5||h>=22?['#30286b','#4a3f96',CREAM]:h<10?['#ffe9a8','#ffcf62',INK]:h<15?['#8fd3ff','#5fb2ea',INK]:h<19?['#ffc15a','#ee8c3c',INK]:['#b73d63','#8d2b57',CREAM];
+const DAY=1440,DOW=['CN','T2','T3','T4','T5','T6','T7'],[H,MI]=(Q.get('gio')||'17:13').split(':').map(Number);let now=H*60+MI; // phút tính từ 0 giờ ngày 22/12/2026
+const LONG='Gọi cho mẹ hỏi chuyến xe về quê cuối tuần này';
+const ALL=[[18*60,Q.has('dai')?LONG:'Uống thuốc'],[20*60+30,'Gọi cho mẹ'],[DAY+7*60,'Mang ô đi làm'],[3*DAY+14*60,'Họp phụ huynh'],[4*DAY+9*60,'Đóng tiền điện'],[5*DAY+19*60,'Sinh nhật Lan'],[7*DAY+22*60+30,'Khóa van nước']];
+let L=(Q.has('gio')&&H>=22?[[23*60+30,'Khóa cửa'],...ALL.slice(2)]:ALL).slice(0,+(Q.get('n')??4)).map(([at,text],id)=>({at,text,id,gone:false}));
+let open=Q.has('mo')?+Q.get('mo'):-1,scroll=+(Q.get('keo')||0);if(Q.has('bo'))L[+Q.get('bo')].gone=true;
+const clock=t=>two((t%DAY)/60|0)+':'+two(t%60),day=t=>{const n=t/DAY|0;if(!n)return'';if(n==1)return'Mai';const d=new Date(2026,11,22+n);return n<7?DOW[d.getDay()]+' '+d.getDate()+'/'+(d.getMonth()+1):d.getDate()+'/'+(d.getMonth()+1)};
+const left=t=>{const d=t-now;return d<1?'đến giờ rồi':d<60?`còn ${d} phút`:d<600?`còn ${d/60|0} giờ${d%60?' '+d%60+' phút':''}`:''};
+const cv=document.createElement('canvas').getContext('2d'),wid=(t,z)=>{cv.font=`500 ${z}px M`;return cv.measureText(t).width*(z>60?.97:1)};
+function wrap(t,z,w){const o=[''];for(const s of t.split(' ')){const n=o[o.length-1]?o[o.length-1]+' '+s:s;if(wid(n,z)>w&&o[o.length-1])o.push(s);else o[o.length-1]=n}return o}
+function fit(t,w,h,sizes){for(const z of sizes){const l=wrap(t,z,w);if(l.length*z*1.02<=h&&l.every(s=>wid(s,z)<=w))return[z,l]}const z=sizes.at(-1),n=Math.max(1,h/z/1.02|0),l=wrap(t,z,w);if(l.length>n){l.length=n;l[n-1]+='…'}return[z,l]}
+const cut=(t,z,w)=>{if(wid(t,z)<=w)return t;while(wid(t+'…',z)>w)t=t.slice(0,-1);return t.trim()+'…'};
+const tx=(t,x,y,z,c,o='')=>`<text x="${x}" y="${y}" font-size="${z}" fill="${c}" ${z>60?`letter-spacing="${-z*.03}"`:''} ${o}>${t}</text>`,ic=(c,x,y,z,f,o='')=>`<text class="i" x="${x}" y="${y}" font-size="${z}" fill="${f}" ${o}>&#x${c};</text>`;
+const btn=(k,x,y,w,bg,c,t)=>`<g data-b="${k}"><rect x="${x}" y="${y}" width="${w}" height="88" rx="30" fill="${bg}"/>${tx(t,x+w/2,y+55,30,c,'text-anchor="middle"')}</g>`;
+// ---- Chiều cao từng dải: chưa mở gì thì dải đầu cao nhất; mở dải nào thì dải đó cao lên, dải đầu co lại
+const ROW=112;
+function heights(){const n=L.length;if(open==0)return L.map((_,i)=>i?ROW:n==1?720:496);
+ if(open>0)return L.map((_,i)=>i==0?92+ROW-8:i==open?300:ROW);
+ const r=n>4?104:ROW,rest=(n-1)*(n>4?r:n==4?116:140);return L.map((_,i)=>i?(n>4?r:n==4?116:140):n>4?372:720-rest)}
+let cur=heights();
+function draw(){
+ const night=(now%DAY)/60>=22||(now%DAY)/60<5;let s='',y=-scroll,hc=null;
+ if(!L.length){P.innerHTML=empty(night);return}
+ let prev='';L.forEach((r,i)=>{const h=cur[i];let [bg,deep,ink]=PART((r.at%DAY)/60);if(bg==prev){bg=mix(bg,deep,.28);prev=''}else prev=bg;
+  let sub=mix(ink,bg,.25),bell=ink;if(night){const c=ink==INK?bg:'#a99cf0';ink=c;bg=mix(bg,'#000000',i?.88:1);deep=mix(deep,'#000000',.78);sub=mix(c,'#000000',.32);bell=sub}
+  if(r.gone){bg=night?'#121212':'#4a4558';ink=CREAM;sub='#c9c2d3'}
+  const top=i==0,big=top&&open<1||i==open,Y=v=>v;let g=`<rect width="720" height="${h+1}" fill="${bg}"/>`;
+  if(r.gone)g+=tx('Đã bỏ',34,(top?92:0)+(h-(top?92:0))/2+10,28,sub)+tx(cut(r.text,34,300),150,(top?92:0)+(h-(top?92:0))/2+12,34,ink)+`<g data-b="undo${i}"><rect x="486" y="${(top?92:0)+(h-(top?92:0))/2-36}" width="210" height="72" rx="26" fill="${CREAM}"/>${tx('Hoàn tác',591,(top?92:0)+(h-(top?92:0))/2+11,30,INK,'text-anchor="middle"')}</g>`;
+  else if(big){const act=i==open,hz=h-(act?112:0),d=r.at-now,up=Math.max(0,Math.min(1,1-d/60)),bz=top?250:190,bx=top?560:600,by=hz+bz*(.18-.6*up); // chuông mọc trong giờ cuối
+   const rr=top?[330,235,150]:[220,150];rr.forEach((q,j)=>g+=`<circle cx="${bx}" cy="${by}" r="${q+(L.length==1&&top?70:0)}" fill="${mix(bg,deep,(j+1)/rr.length*.85)}"/>`);
+   g+=ic('F009A',bx-bz/2,by+bz*.38,bz,bell,`transform="rotate(${-14*up} ${bx} ${by-bz*.4})"`);
+   if(act)g+=`<rect y="${hz}" width="720" height="${h-hz+1}" fill="${mix(bg,deep,.55)}"/>`+btn('late'+i,24,hz+12,328,ink,night?'#000000':ink==INK?bg:INK,'Lùi 15 phút')+btn('drop'+i,368,hz+12,328,bg,ink,'Bỏ nhắc');
+   const y0=top?96:14,a=[day(r.at),clock(r.at)].filter(Boolean).join(', '),l=left(r.at);g+=tx(a,36,y0+44,44,ink)+tx(l,36+wid(a,44)+18,y0+44,28,sub);
+   const room=hz-y0-64,w=up>.3||r.text.length>24?(r.text.length>24?620-190*Math.max(up,.35):420):460,[z,ls]=fit(r.text,w,room-6,L.length==1?[150,120,100,84,68,56,48]:[112,96,84,68,56,48,40]);
+   ls.forEach((t,j)=>g+=tx(t,z>80?32:35,y0+64+z*.9+j*z*1.02,z,ink));
+  }else{const c=top?92+(h-92)/2-8:h/2,d=day(r.at),dw=d?wid(d,26)+20:0;g+=tx(clock(r.at),34,c+15,44,ink)+tx(cut(r.text,34,686-184-dw),184,c+13,34,ink)+(d?tx(d,686,c+12,26,sub,'text-anchor="end"'):'')}
+  s+=`<svg y="${y}" width="720" height="${h+.5}" data-b="band${i}">${g}</svg>`;if(y<=46&&y+h>46)hc=[bg,ink,sub];y+=h});
+ const [bg,ink,sub]=hc||['#000','#fff','#fff'];
+ if(y<720)s+=`<rect y="${y}" width="720" height="${720-y}" fill="${night?'#000000':INK}"/>`;
+ if(scroll>0)s+=`<rect width="720" height="96" fill="${bg}"/>`;
+ s+=head(ink,sub,L.filter(r=>!r.gone).length);
+ P.innerHTML=`<svg width="720" height="720">${s}</svg>`}
+const head=(ink,sub,n)=>`<g data-b="back"><rect width="86" height="92" opacity="0"/>${ic('F0141',34,66,40,ink)}</g>`+tx('Lời nhắc',92,61,30,ink)+(n>1?tx(n+' việc',92+wid('Lời nhắc',30)+16,61,24,sub):'')+(Q.has('tat')?ic('F036C',644,66,40,ink):'');
+function empty(night){const bg=night?'#000000':'#ffc15a',ink=night?'#ffc15a':INK,r=night?['#0d0805','#180f08','#26170b']:['#fab24e','#f5a043','#ee8c3c'],sub=night?'#a8682c':'#4a3530';
+ return`<svg width="720" height="720"><rect width="720" height="720" fill="${bg}"/>${[430,310,200].map((q,i)=>`<circle cx="540" cy="700" r="${q}" fill="${r[i]}"/>`).join('')}${ic('F009A',408,800,264,night?'#a8682c':INK)}${head(ink,ink,0)}`
+ +['Chưa có','gì phải nhớ'].map((t,i)=>tx(t,34,196+i*92,88,ink)).join('')+tx(Q.has('tat')?'Chạm micro rồi nói':'Nói “Alexa” rồi bảo',38,356,30,sub)+['“7 giờ sáng mai','nhắc mình mang ô”'].map((t,i)=>tx(t,38,404+i*44,36,ink)).join('')+'</svg>'}
+document.fonts.load('500 40px M','ốữ').then(()=>document.fonts.ready).then(draw);draw();
+// ---- Chạm thử
+let raf=0;const go=()=>{cancelAnimationFrame(raf);const t=heights(),step=()=>{let d=0;cur=t.map((h,i)=>{const c=cur[i]??0,n=Math.abs(h-c)<1?h:c+(h-c)*.28;d+=Math.abs(h-n);return n});scroll=Math.max(0,Math.min(scroll,t.reduce((a,b)=>a+b,0)-720));draw();if(d)raf=requestAnimationFrame(step)};step()};
+const drop=r=>{const i=L.indexOf(r);if(i<0||!r.gone)return;L.splice(i,1);cur.splice(i,1);open=-1;go()};
+function act(k){const i=+k.slice(-1),r=L[i];
+ if(k.startsWith('band')){if(!r.gone){open=open==i?-1:i;go()}}
+ else if(k.startsWith('late')){r.at+=15;L.sort((a,b)=>a.at-b.at);open=L.indexOf(r);cur=heights();draw()}
+ else if(k.startsWith('drop')){r.gone=true;open=-1;go();r.t=setTimeout(()=>drop(r),5000)}
+ else if(k.startsWith('undo')){r.gone=false;clearTimeout(r.t);go()}else if(k=='back'){open=-1;go()}}
+let g=null;const py=e=>(e.clientY-P.getBoundingClientRect().y)/K;
+P.onpointerdown=e=>{const b=e.target.closest('[data-b]');g={y:py(e),s:scroll,b:b&&b.dataset.b,m:0};P.setPointerCapture(e.pointerId)};
+P.onpointermove=e=>{if(!g)return;const d=py(e)-g.y;if(Math.abs(d)>12)g.m=1;if(g.m){scroll=Math.max(0,Math.min(g.s-d,Math.max(0,cur.reduce((a,b)=>a+b,0)-720)));draw()}};
+P.onpointerup=P.onpointercancel=()=>{if(g&&!g.m&&g.b)act(g.b);g=null};
+document.getElementById('n').onclick=()=>{if(L[0]){now=Math.min(L[0].at,now+10);draw()}};
+</script></html>

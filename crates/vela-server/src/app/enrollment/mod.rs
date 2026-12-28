@@ -1,5 +1,5 @@
 //! Enrollment Session is control-plane transport, separate from the Voice Session actor.
-pub(super) mod ota;
+pub(in crate::app) mod ota;
 mod socket;
 
 use super::AppState;

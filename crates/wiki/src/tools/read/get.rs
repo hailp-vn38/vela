@@ -1,12 +1,15 @@
 use crate::tools::paths::{read_path, str_arg, usize_arg};
+use crate::tools::result::json_prefix;
 use crate::tools::{ReadBudget, ToolError, ToolResult};
 use crate::{Scope, TreeNode, Wiki};
 use serde_json::{Value, json};
 
 const DEFAULT_MAX_BYTES: usize = 65_536;
+/// Room `wiki_get` keeps for the header, footer and metadata around the lines (paths excepted).
+const GET_OVERHEAD_CHARS: usize = 512;
 
 /// Up to `max_lines` lines from `from_line` (1-indexed), optionally numbered.
-fn window(text: &str, from_line: Option<usize>, max_lines: usize, numbered: bool) -> String {
+fn window(text: &str, from_line: Option<usize>, max_lines: usize, numbered: bool) -> Vec<String> {
     let start = from_line.unwrap_or(1).max(1) - 1;
     text.lines()
         .enumerate()
@@ -19,8 +22,29 @@ fn window(text: &str, from_line: Option<usize>, max_lines: usize, numbered: bool
                 line.to_owned()
             }
         })
-        .collect::<Vec<_>>()
-        .join("\n")
+        .collect()
+}
+
+/// The leading lines that fit in `room`, how many they are, and whether text was left out.
+/// A first line too long on its own is cut, so a read always moves forward.
+fn fit(lines: &[String], room: usize) -> (String, usize, bool) {
+    let mut body = String::new();
+    let mut used = 0;
+    for (index, line) in lines.iter().enumerate() {
+        let (end, len) = json_prefix(line, room.saturating_sub(used));
+        if end < line.len() {
+            if index > 0 {
+                return (body, index, true);
+            }
+            return (format!("{}...[truncated]", &line[..end]), 1, true);
+        }
+        if index > 0 {
+            body.push('\n');
+        }
+        body.push_str(line);
+        used += len + 2;
+    }
+    (body, lines.len(), false)
 }
 
 pub(in crate::tools) fn get(
@@ -33,17 +57,32 @@ pub(in crate::tools) fn get(
     let lines = page.content.lines().count();
     let max_lines = usize_arg(args, "max_lines").unwrap_or(budget.default_lines);
     let numbered = args.get("line_numbers").and_then(Value::as_bool) == Some(true);
-    let body = window(
-        &page.content,
-        usize_arg(args, "from_line"),
-        max_lines,
-        numbered,
-    );
-    Ok(ToolResult::new(
+    let first = usize_arg(args, "from_line").unwrap_or(1).max(1);
+    let wanted = window(&page.content, Some(first), max_lines, numbered);
+    let room = budget
+        .max_window_chars
+        .saturating_sub(GET_OVERHEAD_CHARS + 2 * page.path.len());
+    let (body, shown, cut) = fit(&wanted, room);
+    let next = first.saturating_add(shown);
+    // The ingest prompt tells the agent to keep reading while this footer is present.
+    let footer = if shown > 0 && next <= lines {
+        format!(
+            "\n\n… [Đã đọc dòng {first}-{} trên tổng {lines} dòng; đọc tiếp với from_line={next}]",
+            next - 1
+        )
+    } else {
+        String::new()
+    };
+    let mut result = ToolResult::new(
         "wiki_get",
-        format!("FILE: {} (total_lines: {lines})\n\n{body}", page.path),
+        format!(
+            "FILE: {} (total_lines: {lines})\n\n{body}{footer}",
+            page.path
+        ),
         json!({"rel_path": page.path, "revision": page.revision.0, "line_count": lines}),
-    ))
+    );
+    result.truncated = cut;
+    Ok(result)
 }
 
 pub(in crate::tools) fn multi_get(
@@ -64,7 +103,7 @@ pub(in crate::tools) fn multi_get(
         let body = if skipped {
             format!("[skipped: larger than {max_bytes} bytes]")
         } else {
-            window(&page.content, None, max_lines, numbered)
+            window(&page.content, None, max_lines, numbered).join("\n")
         };
         sections.push(format!("FILE: {}\n\n{body}", page.path));
     }

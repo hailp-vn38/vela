@@ -50,6 +50,28 @@ impl SessionStore {
         Ok(row.as_ref().map(map_task))
     }
 
+    /// Up to `limit` Tasks that finished before `before_ms`, oldest first. The newest `keep_per_key`
+    /// Tasks of each `dedupe_key` are left out.
+    pub(crate) async fn expired_task_ids(
+        &self,
+        before_ms: i64,
+        keep_per_key: u32,
+        limit: u32,
+    ) -> Result<Vec<String>, OrchestratorError> {
+        sqlx::query_scalar(&format!(
+            "SELECT id FROM (SELECT id, status, dedupe_key, finished_at, ROW_NUMBER() OVER \
+             (PARTITION BY dedupe_key ORDER BY created_at DESC, id DESC) AS newest FROM tasks) \
+             WHERE status NOT IN {ACTIVE} AND finished_at < ?1 \
+             AND (dedupe_key IS NULL OR newest > ?2) ORDER BY finished_at LIMIT ?3"
+        ))
+        .bind(before_ms)
+        .bind(keep_per_key)
+        .bind(limit)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(db("list expired tasks"))
+    }
+
     /// Every unfinished Task of every scope, oldest first (startup recovery).
     pub(crate) async fn list_active_tasks(&self) -> Result<Vec<Task>, OrchestratorError> {
         let rows = sqlx::query(&format!(

@@ -56,7 +56,7 @@ export type KnowledgePage = {
   id: string
   title: string
   body: string
-  revision: number
+  revision: number | string
   status?: string
   source_ref?: string | null
   path?: string
@@ -236,7 +236,7 @@ class MemoryAdminKnowledgeBackend implements AdminKnowledgeBackend {
     }))
     const notes = [...files.values()].map(file => ({
       type: 'file' as const, space, path: file.path ?? '', name: (file.path ?? '').split('/').at(-1) ?? '', editable: true,
-      ...(space === 'wiki' ? { id: (file as KnowledgePage).id, revision: (file as KnowledgePage).revision } : {}),
+      ...(space === 'wiki' ? { id: (file as KnowledgePage).id, revision: Number((file as KnowledgePage).revision) } : {}),
     }))
     const items = [...folders, ...notes]
     this.lastTrees.set(space, items)
@@ -499,13 +499,13 @@ export abstract class VaultKnowledgeBackend implements KnowledgeBackend, AdminKn
     let result: unknown
     switch (change.type) {
       case 'write': result = await this.admin.apply({ type: 'write', path: path!, body: change.content,
-        expect: change.expect == null ? undefined : change.path.scope === 'raw' ? change.expect : Number(change.expect) }); break
+        expect: change.expect ?? undefined }); break
       case 'patch': {
         const current = await this.admin.read(path!, change.path.scope)
         const currentRevision = 'revision' in current ? current.revision : current.sha256
         const expect = change.expect ?? String(currentRevision)
         result = await this.admin.apply({ type: 'write', path: path!, body: await editContent('body' in current ? current.body : '', change.edits),
-          expect: change.path.scope === 'raw' ? expect : Number(expect) }); break
+          expect }); break
       }
       case 'move': result = await this.admin.apply({ type: 'move', from: adminPath(change.from), to: adminPath(change.to) }); break
       case 'delete': result = await this.admin.apply({ type: 'delete', path: path! }); break

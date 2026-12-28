@@ -34,7 +34,7 @@ pub struct ConvertedPdfDoc {
     pub total_pdf_pages: Option<u32>,
 }
 
-/// Trạng thái dùng chung giữa `AnydocInspectPdfTool` và `AnydocSaveToSourcesTool`.
+/// Trạng thái dùng chung giữa `AnydocInspectPdfTool` và `add_to_sources`.
 pub struct SharedPdfState {
     pub engine: Wiki,
     pub on_source_saved: OnSourceSaved,

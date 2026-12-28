@@ -41,6 +41,7 @@ fn weather_call() -> ToolCall {
         id: "call_1".into(),
         name: "get_weather".into(),
         arguments: json!({"city": "Hanoi"}),
+        signature: None,
     }
 }
 

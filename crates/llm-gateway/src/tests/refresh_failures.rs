@@ -122,3 +122,75 @@ async fn account_parked_by_an_earlier_outage_heals_on_the_next_pass() {
     hub.acquire_lease(&GatewayBinding::Account(key))
         .expect("lease after heal");
 }
+
+#[tokio::test]
+async fn a_rejected_call_during_an_outage_leaves_the_account_able_to_heal() {
+    let (hub, fakes, db) = test_hub_with_fakes().await;
+    let fake = fakes.get(&GatewayVendor::Anthropic).expect("anthropic");
+    let key = login_expiring_anthropic(&hub, fake).await;
+    fake.set_next_refresh_error(Some(GatewayError::OAuthExchangeFailed(
+        "connection refused".to_owned(),
+    )));
+
+    hub.leases()
+        .run(&GatewayBinding::Account(key.clone()), |_| async {
+            Err::<(), _>(AttemptFailure {
+                kind: FailureKind::Unauthorized,
+                committed: false,
+                detail: None,
+            })
+        })
+        .await
+        .expect_err("the call itself fails");
+    assert_eq!(stored_status(&db, &key).await.0, "active");
+
+    fake.set_next_refresh_error(None);
+    // A call that was queued behind the failed refresh does not repeat it.
+    let rejected = hub.leases().records.read().unwrap().accounts[&key]
+        .bundle
+        .as_ref()
+        .unwrap()
+        .access_token
+        .clone();
+    assert!(matches!(
+        hub.leases()
+            .try_refresh_on_unauthorized(&key, &rejected)
+            .await,
+        crate::leases::CallRefresh::Failed
+    ));
+    hub.clear_cooldown(&key).await.expect("clear cooldown");
+    assert_eq!(hub.proactive_refresh_expiring(300).await.expect("pass"), 1);
+    hub.acquire_lease(&GatewayBinding::Account(key))
+        .expect("no new login is needed");
+}
+
+#[tokio::test]
+async fn a_refresh_outlives_the_caller_that_started_it() {
+    let (hub, fakes, db) = test_hub_with_fakes().await;
+    let fake = fakes.get(&GatewayVendor::Anthropic).expect("anthropic");
+    let key = login_expiring_anthropic(&hub, fake).await;
+    let stored = |db: SqlitePool, key: String| async move {
+        sqlx::query_scalar::<_, String>(
+            "SELECT credential_json FROM llm_gateway_accounts WHERE account_key = ?",
+        )
+        .bind(key)
+        .fetch_one(&db)
+        .await
+        .expect("credential")
+    };
+    let before = stored(db.clone(), key.clone()).await;
+
+    // Poll once, so the exchange has started, then drop the caller.
+    {
+        let refresh = hub.refresh_account_now(&key);
+        tokio::pin!(refresh);
+        assert!(futures_util::poll!(refresh.as_mut()).is_pending());
+    }
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        while stored(db.clone(), key.clone()).await == before {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the rotated credential reaches SQLite");
+}

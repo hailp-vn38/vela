@@ -27,12 +27,8 @@ async fn video_create_auto_merges_multiple_clips_into_primary_mp4_and_video_conc
         ),
     });
 
-    let vid_tool = VideoCreateTool::new(backend)
-        .with_output_dir(dir.path().join("videos"))
-        .into_host_tool();
-    let concat_tool = VideoConcatTool::with_default_backend()
-        .with_output_dir(dir.path().join("videos"))
-        .into_host_tool();
+    let vid_tool = VideoCreateTool::new(backend).into_host_tool();
+    let concat_tool = VideoConcatTool::with_default_backend().into_host_tool();
 
     let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(

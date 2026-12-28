@@ -169,6 +169,7 @@ fn then_transcribe(gw: &ScriptedGateway, language: Option<&str>) {
                 id: "asr".into(),
                 name: "asr_transcribe".into(),
                 arguments: args,
+                signature: None,
             }],
             usage: None,
         }

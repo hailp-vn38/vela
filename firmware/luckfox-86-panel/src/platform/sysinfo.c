@@ -1,4 +1,5 @@
 #include "sysinfo.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,6 +7,7 @@
 #include <arpa/inet.h>
 #include <ifaddrs.h>
 #include <netinet/in.h>
+#include <sys/statvfs.h>
 
 void sysinfo_init(void)
 {
@@ -25,50 +27,6 @@ void sysinfo_init(void)
     tzset();
 }
 
-int sysinfo_wifi_link(char *ssid, int len, int *dbm, float *tx_mbit)
-{
-#ifdef APP_SIM
-    if (ssid) snprintf(ssid, (size_t)len, "MyWiFi");
-    if (dbm) *dbm = -57;
-    if (tx_mbit) *tx_mbit = 39;
-    return 1;
-#else
-    /* /proc/net/wireless của driver AIC8800 không có dòng wlan0, nên hỏi `iw` (có sẵn trên bo) */
-    static char c_ssid[40];
-    static int c_dbm, c_ok;
-    static float c_tx;
-    static time_t c_at;
-    time_t now = time(NULL);
-    if (now - c_at >= 3 || now < c_at) {
-        c_at = now; c_ok = 0; c_dbm = 0; c_tx = 0; c_ssid[0] = 0;
-        FILE *p = popen("iw dev wlan0 link 2>/dev/null", "r");
-        if (p) {
-            char line[160];
-            while (fgets(line, sizeof(line), p)) {
-                char *q;
-                if (!strncmp(line, "Connected", 9)) c_ok = 1;
-                else if ((q = strstr(line, "SSID: "))) { snprintf(c_ssid, sizeof(c_ssid), "%s", q + 6); c_ssid[strcspn(c_ssid, "\r\n")] = 0; }
-                else if ((q = strstr(line, "signal: "))) c_dbm = atoi(q + 8);
-                else if ((q = strstr(line, "tx bitrate: "))) c_tx = (float)atof(q + 12);
-            }
-            pclose(p);
-        }
-    }
-    if (ssid) snprintf(ssid, (size_t)len, "%s", c_ok ? c_ssid : "");
-    if (dbm) *dbm = c_ok ? c_dbm : 0;
-    if (tx_mbit) *tx_mbit = c_ok ? c_tx : 0;
-    return c_ok;
-#endif
-}
-
-int sysinfo_wifi_level(void)
-{
-    int dbm = 0;
-    if (!sysinfo_wifi_link(NULL, 0, &dbm, NULL)) return -1;
-    if (dbm == 0) return 2;
-    return dbm > -60 ? 3 : dbm > -70 ? 2 : dbm > -80 ? 1 : 0;
-}
-
 int sysinfo_ip(const char *ifname, char *out, int len)
 {
     struct ifaddrs *ifa, *i;
@@ -83,4 +41,35 @@ int sysinfo_ip(const char *ifname, char *out, int len)
     }
     freeifaddrs(ifa);
     return ok;
+}
+
+int sysinfo_uptime(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int)t.tv_sec;
+}
+
+int sysinfo_free_mb(void)
+{
+#ifdef APP_BOARD
+    FILE *f = fopen("/proc/meminfo", "r");
+    char line[96];
+    int kb = 0;
+    if (!f) return 0;
+    while (fgets(line, sizeof(line), f) && sscanf(line, "MemAvailable: %d", &kb) != 1) {}
+    fclose(f);
+    return kb / 1024;
+#else
+    return 41;
+#endif
+}
+
+int sysinfo_disk_mb(int *total)
+{
+    struct statvfs v;
+    *total = 0;
+    if (statvfs("/", &v)) return 0;
+    *total = (int)((uint64_t)v.f_blocks * v.f_frsize >> 20);
+    return (int)((uint64_t)v.f_bavail * v.f_frsize >> 20);
 }

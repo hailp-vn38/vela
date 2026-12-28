@@ -74,6 +74,7 @@ const RESERVED_IDS = new Set([
   'reminder_planner',
   'wiki_root',
   'wiki_ingestor',
+  'wiki_reviewer',
   'wiki_curator',
   'subagent',
   'skill',

@@ -6,7 +6,7 @@ pub(crate) mod openai_responses;
 pub(crate) mod speech;
 
 use crate::{
-    providers::llm::{GenerationOverrides, LlmEvent, LlmRequest, ToolDefinition},
+    providers::llm::{GenerationOverrides, LlmEvent, LlmRequest, ToolCall, ToolDefinition},
     services::inference_api::InferenceError,
 };
 use serde_json::{Value, json};
@@ -113,6 +113,21 @@ pub(super) fn parse_arguments(raw: &str) -> Option<Value> {
     } else {
         serde_json::from_str(raw).ok()
     }
+}
+
+/// Puts a call's signature on its wire object, in the field Google's OpenAI-compatible API uses.
+/// Clients that keep unknown fields send it back with the tool result.
+pub(super) fn attach_signature(object: &mut Value, call: &ToolCall) {
+    if let Some(signature) = &call.signature {
+        object["extra_content"] = json!({"google": {"thought_signature": signature}});
+    }
+}
+
+pub(super) fn signature_of(object: &Value) -> Option<String> {
+    object
+        .pointer("/extra_content/google/thought_signature")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }
 
 /// Generation overrides from the flat fields both formats share. A `max_tokens` pair carries the

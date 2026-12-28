@@ -1,0 +1,86 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu chuyển màn</title>
+<!-- Mở bằng trình duyệt rồi chạm vào các ô. Đứng hình để soi: ?den=<màn>&k=<0..1>, thêm &ve cho chiều quay lại, &kieu=no|truot|mo|cat. -->
+<style>
+@font-face{font-family:M;src:url(../../fonts/Montserrat-Medium.ttf)}
+*{box-sizing:border-box;margin:0}body{background:#fff;font:500 16px/1.5 M,sans-serif;color:#1a1530;min-height:100vh;display:flex;flex-wrap:wrap;gap:32px;align-items:center;justify-content:center;padding:20px}
+#fit{width:min(92vw,92vh,720px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:16px;touch-action:none;background:#1a1530;flex:none}
+@media(min-width:760px){#fit{width:min(calc(100vw - 372px),92vh,720px)}}
+canvas{width:100%;height:100%;display:block;cursor:pointer}
+#finger{position:absolute;width:9%;height:9%;margin:-4.5%;border-radius:50%;background:#fff;opacity:0;pointer-events:none;transition:opacity .15s}#finger.on{opacity:.6}
+aside{width:300px}h1{font-size:24px;line-height:1.25;margin-bottom:8px}p{margin-bottom:20px}h2{font-size:14px;margin-bottom:8px}
+.b{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}button{font:inherit;color:inherit;background:#ece9f5;border:0;border-radius:12px;padding:10px 16px;cursor:pointer}button[aria-pressed=true]{background:#33265f;color:#fff}button:focus-visible{outline:3px solid #a78bff;outline-offset:2px}#why{min-height:96px}
+</style>
+<div id="fit"><canvas id="c" width="720" height="720"></canvas><div id="finger"></div></div>
+<aside><h1>Mặt trời nở</h1><p>Chạm một ô để mở, chạm mũi tên góc trái để về. Kéo ngang để đổi ba màn chính.</p>
+<h2>Hiệu ứng</h2><div class="b" id="kind"></div><p id="why"></p>
+<h2>Tốc độ</h2><div class="b" id="speed"></div>
+<div class="b"><button id="sleep">Vào màn chờ</button><button id="auto" aria-pressed="false">Tự chạy</button></div></aside>
+<script>
+const $=i=>document.getElementById(i),Q=new URLSearchParams(location.search),g=$('c').getContext('2d');
+// ---- các màn: ảnh, hai màu vòng [ngoài, trong], vùng chạm [x, y, w, h, màn đích]
+const BACK=[0,0,110,110,null];
+const S={
+ ung_dung:{img:'43-ung-dung',hit:[[15,15,164,329,'nhac'],[190,15,164,329,'thoi_tiet'],[365,15,164,329,'lich'],[540,15,164,329,'loi_nhac'],[16,360,222,308,'hen_gio'],[482,360,222,308,'cai_dat']]},
+ chinh:{img:'01-chinh-chieu-mua',hit:[[24,424,394,272,'nhac'],[432,424,264,129,'loi_nhac'],[432,567,264,129,'hen_gio'],[424,0,196,84,'thoi_tiet'],[624,0,96,84,'cai_dat'],[30,264,440,56,'lich']]},
+ ghim:{img:'44-ghim',hit:[[367,529,329,155,'nhac']]},
+ nhac:{img:'08-nhac',ring:['#8f2730','#c23a3f'],hit:[BACK]},
+ thoi_tiet:{img:'53-thoi-tiet-dang-mua',ring:['#5b9cc7','#8fd3ff'],hit:[BACK]},
+ lich:{img:'70-lich-hom-nay',ring:['#c9623a','#ff8d5c'],hit:[BACK]},
+ loi_nhac:{img:'62-loi-nhac',ring:['#d9943a','#ffc15a'],hit:[BACK]},
+ hen_gio:{img:'56-dang-dem',ring:['#4b9c80','#7fe0b8'],hit:[BACK]},
+ cai_dat:{img:'09-cai-dat',ring:['#7259c9','#a78bff'],hit:[BACK,[476,408,220,136,'server']]},
+ cho:{img:'26-cho-chieu',ring:['#6b3275','#d9654f'],hit:[]},
+ server:{img:'22-server',ring:['#7259c9','#a78bff'],hit:[BACK]}};
+const HOME=['ghim','chinh','ung_dung'];
+// ---- đường cong nhanh chậm, giống lv_bezier3
+const bez=(x1,y1,x2,y2)=>x=>{if(x<=0)return 0;if(x>=1)return 1;const f=(a,b,t)=>3*a*t*(1-t)**2+3*b*t*t*(1-t)+t**3;let a=0,b=1;for(let i=0;i<20;i++){const m=(a+b)/2;f(x1,x2,m)<x?a=m:b=m}return f(y1,y2,a)};
+const OPEN=bez(.4,0,.2,1),CLOSE=bez(.4,0,.6,1),RING=90;
+// ---- vẽ một khung. under: màn nằm dưới, over: màn nở ra; k: 0 = chỉ thấy under, 1 = chỉ thấy over
+const disc=(x,y,r)=>{g.beginPath();g.arc(x,y,Math.max(r,0),0,7)};
+const FX={
+ no:{name:'Mặt trời nở',open:650,close:500,why:'Đề xuất. Màn mới nở ra từ chỗ chạm, quay lại thì thu về đúng chỗ đó. Hai vòng lấy màu của ứng dụng, giống quầng mặt trời ở các màn.',
+  draw(under,over,k,o,ring){const far=Math.hypot(Math.max(o.x,720-o.x),Math.max(o.y,720-o.y)),r=k*(far+2*RING),w=Math.min(RING,r*.3);
+   g.drawImage(under,0,0);if(k<=0)return;
+   g.fillStyle=ring[0];disc(o.x,o.y,r);g.fill();g.fillStyle=ring[1];disc(o.x,o.y,r-w);g.fill();
+   g.save();disc(o.x,o.y,r-2*w);g.clip();g.drawImage(over,0,0);g.restore()}},
+ truot:{name:'Trượt lên',open:320,close:260,why:'Nhẹ nhất, driver đã có sẵn hàm ghép. Nhưng dễ lẫn với sóng báo lỗi cũng dâng từ đáy, và không cho biết màn mở từ ô nào.',
+  draw(under,over,k){g.drawImage(under,0,0);g.drawImage(over,0,Math.round(720*(1-k)))}},
+ mo:{name:'Mờ dần',open:250,close:250,why:'Phải trộn màu cả màn ở mỗi khung nên nặng nhất. Giữa chừng hai màn chữ chồng lên nhau, khó nhìn.',
+  draw(under,over,k){g.drawImage(under,0,0);g.globalAlpha=k;g.drawImage(over,0,0);g.globalAlpha=1}},
+ cat:{name:'Không có',open:0,close:0,why:'Firmware hiện nay: màn mới thay ngay màn cũ.',draw(under,over,k){g.drawImage(k<1?under:over,0,0)}}};
+// ---- trạng thái
+let kind=FX[Q.get('kieu')]?Q.get('kieu'):'no',slow=1,page=1,stack=[],busy=false,auto=false,rest_on=false;   // stack: [{id, x, y}], rỗng = đang ở ba màn chính
+const now=()=>stack.length?stack.at(-1).id:HOME[page],im=id=>S[id].el;
+function rest(dx=0){if(rest_on){g.drawImage(im('cho'),0,0);return}if(stack.length){g.drawImage(im(now()),0,0);return}HOME.forEach((h,i)=>g.drawImage(im(h),Math.round((i-page)*720+dx),0))}
+const run=(ms,step)=>new Promise(done=>{busy=true;const t0=performance.now();const f=t=>{const p=ms?Math.min(1,Math.max(0,(t-t0)/(ms*slow))):1;step(p);if(p<1)requestAnimationFrame(f);else{busy=false;done()}};requestAnimationFrame(f)});
+async function open(id,x,y){const from=im(now()),fx=FX[kind];await run(fx.open,p=>fx.draw(from,im(id),OPEN(p),{x,y},S[id].ring));stack.push({id,x,y});rest()}
+async function back(){const o=stack.pop(),to=im(now()),fx=FX[kind];await run(fx.close,p=>fx.draw(to,im(o.id),1-CLOSE(p),o,S[o.id].ring));rest()}
+// màn chờ: màn đang mở thu về mặt trời của nó; chạm thì nở lại từ chỗ chạm
+async function sleep(){if(busy||rest_on)return;const fx=FX[kind];await run(fx.open?1100:0,p=>fx.draw(im('cho'),im(now()),1-CLOSE(p),{x:500,y:470},S.cho.ring));rest_on=true;rest()}
+async function wake(x,y){const fx=FX[kind];rest_on=false;await run(fx.open?650:0,p=>fx.draw(im('cho'),im(now()),OPEN(p),{x,y},S.cho.ring));rest()}
+function tap(x,y){if(rest_on&&!busy)return wake(x,y);const h=S[now()].hit.find(h=>x>=h[0]&&x<h[0]+h[2]&&y>=h[1]&&y<h[1]+h[3]);if(!h||busy)return;return h[4]?open(h[4],x,y):back()}
+async function turn(to,dx=0){to=Math.max(0,Math.min(2,to));const from=dx,end=(page-to)*720;await run(280,p=>rest(from+(end-from)*OPEN(p)));page=to;rest()}
+// ---- chạm và kéo
+let d=null;const at=e=>{const b=$('c').getBoundingClientRect();return[(e.clientX-b.left)*720/b.width,(e.clientY-b.top)*720/b.height]};
+$('c').onpointerdown=e=>{if(busy)return;setAuto(false);const[x,y]=at(e);d={x,y,t:e.timeStamp,dx:0,move:false};$('c').setPointerCapture(e.pointerId)};
+$('c').onpointermove=e=>{if(!d||busy||stack.length||rest_on)return;d.dx=at(e)[0]-d.x;if(Math.abs(d.dx)>12)d.move=true;if(d.move){if(page==0&&d.dx>0||page==2&&d.dx<0)d.dx/=3;rest(d.dx)}};
+$('c').onpointerup=$('c').onpointercancel=e=>{if(!d)return;const q=d;d=null;if(busy)return;if(!q.move){if(e.type=='pointerup')tap(q.x,q.y);return}const v=q.dx/(e.timeStamp-q.t);turn(page-(q.dx>180||v>.5?1:q.dx<-180||v<-.5?-1:0),q.dx)};
+// ---- tự chạy: chạm thử lần lượt
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const TOUR=[[220,560],[50,50],[560,490],[50,50],[560,630],[50,50],'>',[270,180],[50,50],[450,180],[50,50],[590,520],[580,470],[50,50],[50,50],'<','z',[250,250]];
+let turnId=0;
+function setAuto(on){auto=on;$('auto').setAttribute('aria-pressed',on);$('auto').textContent=on?'Dừng':'Tự chạy';if(on)tour(++turnId);else turnId++}
+async function tour(id){while(busy)await wait(50);if(id!=turnId)return;stack=[];rest_on=false;page=1;rest();
+ for(let i=0;id==turnId;i=(i+1)%TOUR.length){await wait(700);if(id!=turnId)return;const s=TOUR[i];if(s=='z'){await sleep();continue}if(s=='<'||s=='>'){await turn(page+(s=='<'?-1:1));continue}
+  const f=$('finger');f.style.left=s[0]/7.2+'%';f.style.top=s[1]/7.2+'%';f.classList.add('on');await wait(220);f.classList.remove('on');if(id!=turnId)return;await tap(...s)}}
+$('auto').onclick=()=>setAuto(!auto);$('sleep').onclick=()=>{setAuto(false);sleep()};
+// ---- nút chọn
+function choices(box,list,get,set){$(box).innerHTML='';list.forEach(([v,n])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{set(v);sync()};b.v=v;$(box).append(b)});const sync=()=>[...$(box).children].forEach(b=>b.setAttribute('aria-pressed',b.v==get()));sync()}
+const why=()=>$('why').textContent=FX[kind].why;why();
+choices('kind',Object.entries(FX).map(([k,f])=>[k,f.name]),()=>kind,v=>{kind=v;why()});
+choices('speed',[[1,'Thật'],[5,'Chậm 5 lần']],()=>slow,v=>slow=v);
+// ---- nạp ảnh rồi vẽ
+Promise.all(Object.values(S).map(s=>{s.el=new Image();s.el.src=`anh/${s.img}.png`;return s.el.decode()})).then(()=>{rest();
+ const to=Q.get('den');if(S[to]?.ring&&Q.has('k')){const h=S.chinh.hit.find(h=>h[4]==to)||[360,360,0,0],k=+Q.get('k');FX[kind].draw(im('chinh'),im(to),Q.has('ve')?1-CLOSE(k):OPEN(k),{x:h[0]+h[2]/2,y:h[1]+h[3]/2},S[to].ring)}
+}).catch(()=>$('why').textContent='Không nạp được ảnh trong thư mục anh/. Hãy mở file này ngay tại docs/giao-dien.');
+</script></html>

@@ -461,6 +461,7 @@ async fn chat_tool_call_round_trip_sends_the_tool_result_back() {
         id: "call_1".into(),
         name: "get_weather".into(),
         arguments: json!({"city": "Hanoi"}),
+        signature: None,
     };
     let (h, fake) = harness_with(vec![
         Outcome::Events(vec![LlmEvent::ToolCall(call.clone()), LlmEvent::Finished]),

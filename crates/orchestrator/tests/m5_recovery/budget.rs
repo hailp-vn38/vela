@@ -222,6 +222,7 @@ async fn assert_random_fault_job(short_budget: bool) {
                         id: format!("w{step}"),
                         name: "work_chunk".into(),
                         arguments: json!({"text":format!("chunk-{step}")}),
+                        signature: None,
                     }],
                     usage: None,
                 }

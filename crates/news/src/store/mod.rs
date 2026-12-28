@@ -1,4 +1,8 @@
 mod defaults;
+mod detail;
+mod headlines;
+
+pub use headlines::{Headline, HeadlineTopic, Headlines};
 
 use std::{path::Path, sync::Mutex, time::Duration};
 
@@ -7,7 +11,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::{NewsError, NewsSettings, NewsSettingsPatch};
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 4;
+const DEFAULT_RETENTION_DAYS: u32 = 90;
+const DAY_SECONDS: i64 = 24 * 60 * 60;
 const PAGE_SIZE: usize = 20;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -41,6 +47,10 @@ pub struct NewsSource {
     pub fetch_detail: bool,
     pub content_selector: Option<String>,
     pub created_at: i64,
+    /// Articles whose full content is stored.
+    pub details_ready: usize,
+    /// Articles whose content was requested, whatever the outcome.
+    pub details_attempted: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -98,6 +108,10 @@ pub struct ArticleSummary {
     pub published_at: Option<String>,
     pub discovered_at: i64,
     pub image_url: Option<String>,
+    /// `pending`, `ready`, `partial`, `failed`, or `summary_only` when the source has no detail.
+    pub detail_status: String,
+    /// Why the last fetch failed: `blocked`, `timeout`, `empty`, `failed` or `http_<status>`.
+    pub detail_error: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -106,6 +120,10 @@ pub struct ArticleDetail {
     pub article: ArticleSummary,
     pub markdown: String,
     pub markdown_translated_lang: Option<String>,
+    /// The Markdown is the original and a translation can still be requested.
+    pub translation_pending: bool,
+    /// Summary written by the LLM in the target language, as Markdown.
+    pub ai_summary: Option<String>,
 }
 
 pub(crate) struct ArticleMetadata {
@@ -114,6 +132,7 @@ pub(crate) struct ArticleMetadata {
     pub translate: String,
     pub fetch_detail: bool,
     pub content_selector: Option<String>,
+    pub ai_summary: Option<String>,
 }
 
 pub(crate) struct CachedArticleDetail {
@@ -192,12 +211,21 @@ impl Store {
         if version == 0 {
             let transaction = connection.transaction()?;
             transaction.execute_batch(SCHEMA)?;
+            transaction.execute_batch(DELETED_ARTICLES_SCHEMA)?;
+            transaction.execute_batch(detail::STATUS_SCHEMA)?;
             defaults::seed(&transaction, now)?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
-        } else if version == 1 {
+        } else if version < SCHEMA_VERSION {
             let transaction = connection.transaction()?;
-            transaction.execute_batch("ALTER TABLE articles ADD COLUMN image_url TEXT;")?;
+            if version == 1 {
+                transaction.execute_batch("ALTER TABLE articles ADD COLUMN image_url TEXT;")?;
+            }
+            if version < 3 {
+                transaction.execute_batch(DELETED_ARTICLES_SCHEMA)?;
+            }
+            transaction.execute_batch(detail::STATUS_SCHEMA)?;
+            transaction.execute_batch(detail::STATUS_FROM_CACHE)?;
             transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
             transaction.commit()?;
         }
@@ -269,11 +297,7 @@ impl Store {
 
     pub(crate) fn sources(&self) -> Result<Vec<NewsSource>, NewsError> {
         let connection = self.connection.lock().expect("news database lock poisoned");
-        let mut statement = connection.prepare(
-            "SELECT id, name, rss_url, topic_id, language, enabled, translate,
-                    fetch_detail, content_selector, created_at
-             FROM sources ORDER BY name, id",
-        )?;
+        let mut statement = connection.prepare(&format!("{SELECT_SOURCES} ORDER BY name, id"))?;
         let rows = statement.query_map([], map_source)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(Into::into)
     }
@@ -385,6 +409,9 @@ impl Store {
         if let Some(llm_provider) = patch.llm_provider {
             settings.llm_provider = llm_provider.trim().to_owned();
         }
+        if let Some(retention_days) = patch.retention_days {
+            settings.retention_days = retention_days;
+        }
         validate_settings(&settings)?;
         let transaction = connection.transaction()?;
         write_settings(&transaction, &settings)?;
@@ -415,11 +442,13 @@ impl Store {
             params![query.topic, query.source, q, target_language],
             |row| row.get(0),
         )?;
-        let mut statement = connection.prepare(
+        let mut statement = connection.prepare(&format!(
             "SELECT a.id, a.source_id, s.name, t.slug, a.url_canon, a.title,
                     CASE WHEN a.title_translated_lang = ?4 THEN COALESCE(a.title_translated, a.title)
                          ELSE a.title END,
-                    a.summary, a.published_at, a.discovered_at, a.image_url
+                    a.summary, a.published_at, a.discovered_at, a.image_url,
+                    CASE WHEN s.fetch_detail THEN a.detail_status ELSE 'summary_only' END,
+                    a.detail_error
              FROM articles a
              JOIN sources s ON s.id = a.source_id
              JOIN topics t ON t.id = s.topic_id
@@ -427,9 +456,9 @@ impl Store {
                AND (?2 IS NULL OR s.id = ?2)
                AND (?3 IS NULL OR a.title LIKE '%' || ?3 || '%'
                     OR (a.title_translated_lang = ?4 AND a.title_translated LIKE '%' || ?3 || '%'))
-             ORDER BY COALESCE(a.published_at, '') DESC, a.discovered_at DESC, a.id DESC
-             LIMIT ?5 OFFSET ?6",
-        )?;
+             ORDER BY {NEWEST_FIRST}
+             LIMIT ?5 OFFSET ?6"
+        ))?;
         let rows = statement.query_map(
             params![
                 query.topic,
@@ -461,7 +490,10 @@ impl Store {
                         CASE WHEN a.title_translated_lang = ?2 THEN COALESCE(a.title_translated, a.title)
                              ELSE a.title END,
                         a.summary, a.published_at, a.discovered_at, a.image_url,
-                        s.language, s.translate, s.fetch_detail, s.content_selector
+                        CASE WHEN s.fetch_detail THEN a.detail_status ELSE 'summary_only' END,
+                        a.detail_error,
+                        s.language, s.translate, s.fetch_detail, s.content_selector,
+                        CASE WHEN a.ai_summary_lang = ?2 THEN a.ai_summary END
                  FROM articles a
                  JOIN sources s ON s.id = a.source_id
                  JOIN topics t ON t.id = s.topic_id
@@ -470,10 +502,11 @@ impl Store {
                 |row| {
                     Ok(ArticleMetadata {
                         article: map_article(row)?,
-                        language: row.get(11)?,
-                        translate: row.get(12)?,
-                        fetch_detail: row.get(13)?,
-                        content_selector: row.get(14)?,
+                        language: row.get(13)?,
+                        translate: row.get(14)?,
+                        fetch_detail: row.get(15)?,
+                        content_selector: row.get(16)?,
+                        ai_summary: row.get(17)?,
                     })
                 },
             )
@@ -504,26 +537,6 @@ impl Store {
             .map_err(Into::into)
     }
 
-    pub(crate) fn save_article_detail(
-        &self,
-        id: i64,
-        markdown: &str,
-        fetched_at: i64,
-    ) -> Result<(), NewsError> {
-        let connection = self.connection.lock().expect("news database lock poisoned");
-        connection.execute(
-            "INSERT INTO article_details (article_id, markdown, fetched_at)
-             VALUES (?1, ?2, ?3)
-             ON CONFLICT(article_id) DO UPDATE SET
-                markdown = excluded.markdown,
-                markdown_translated = NULL,
-                markdown_translated_lang = NULL,
-                fetched_at = excluded.fetched_at",
-            params![id, markdown, fetched_at],
-        )?;
-        Ok(())
-    }
-
     pub(crate) fn save_article_translation(
         &self,
         id: i64,
@@ -552,6 +565,14 @@ impl Store {
         article: ArticleInsert,
     ) -> Result<bool, NewsError> {
         let connection = self.connection.lock().expect("news database lock poisoned");
+        let deleted: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM deleted_articles WHERE url_canon = ?1)",
+            [&article.url],
+            |row| row.get(0),
+        )?;
+        if deleted {
+            return Ok(false);
+        }
         let (_, inserted) = insert_article(&connection, article)?;
         Ok(inserted)
     }
@@ -632,7 +653,7 @@ impl Store {
              WHERE s.enabled = 1 AND s.translate = 'auto'
                AND lower(s.language) != lower(?1)
                AND (a.title_translated IS NULL OR COALESCE(a.title_translated_lang, '') != ?1)
-             ORDER BY a.id",
+             ORDER BY a.id DESC",
         )?;
         let rows = statement.query_map([target_language], |row| {
             Ok(PendingTitle {
@@ -658,17 +679,32 @@ impl Store {
     }
 
     pub(crate) fn prune(&self, now: i64) -> Result<(), NewsError> {
-        let seven_days_ago = now.saturating_sub(7 * 24 * 60 * 60);
-        let ninety_days_ago = now.saturating_sub(90 * 24 * 60 * 60);
-        let connection = self.connection.lock().expect("news database lock poisoned");
-        connection.execute(
+        let mut connection = self.connection.lock().expect("news database lock poisoned");
+        let retention_days = read_settings(&connection)?.retention_days;
+        let cutoff = now.saturating_sub(i64::from(retention_days) * DAY_SECONDS);
+        let transaction = connection.transaction()?;
+        transaction.execute(
             "DELETE FROM article_details WHERE fetched_at < ?1",
-            [seven_days_ago],
+            [now.saturating_sub(7 * DAY_SECONDS)],
         )?;
-        connection.execute(
-            "DELETE FROM articles WHERE discovered_at < ?1",
-            [ninety_days_ago],
+        transaction.execute(
+            "UPDATE articles SET detail_status = 'pending'
+             WHERE detail_status IN ('ready', 'partial')
+               AND id NOT IN (SELECT article_id FROM article_details)",
+            [],
         )?;
+        // Feeds still list recently deleted articles; remember them so they are not added again.
+        transaction.execute(
+            "INSERT OR REPLACE INTO deleted_articles (url_canon, deleted_at)
+             SELECT url_canon, ?1 FROM articles WHERE discovered_at < ?2",
+            [now, cutoff],
+        )?;
+        transaction.execute("DELETE FROM articles WHERE discovered_at < ?1", [cutoff])?;
+        transaction.execute(
+            "DELETE FROM deleted_articles WHERE deleted_at < ?1",
+            [now.saturating_sub(90 * DAY_SECONDS)],
+        )?;
+        transaction.commit()?;
         Ok(())
     }
 }
@@ -725,6 +761,21 @@ fn topic_by_id(connection: &Connection, id: i64) -> Result<NewsTopic, NewsError>
         .ok_or_else(|| NewsError::NotFound(format!("topic {id}")))
 }
 
+/// When an article came out, in Unix seconds: feeds mix time zones, and some give no time at all.
+const PUBLISHED_AT: &str =
+    "MIN(COALESCE(unixepoch(a.published_at), a.discovered_at), a.discovered_at)";
+const NEWEST_FIRST: &str =
+    "MIN(COALESCE(unixepoch(a.published_at), a.discovered_at), a.discovered_at) DESC, a.id DESC";
+
+const SELECT_SOURCES: &str = "
+SELECT id, name, rss_url, topic_id, language, enabled, translate,
+       fetch_detail, content_selector, created_at,
+       (SELECT COUNT(*) FROM articles a
+        WHERE a.source_id = sources.id AND a.detail_status = 'ready'),
+       (SELECT COUNT(*) FROM articles a
+        WHERE a.source_id = sources.id AND a.detail_status != 'pending')
+FROM sources";
+
 fn map_source(row: &rusqlite::Row<'_>) -> rusqlite::Result<NewsSource> {
     Ok(NewsSource {
         id: row.get(0)?,
@@ -737,17 +788,14 @@ fn map_source(row: &rusqlite::Row<'_>) -> rusqlite::Result<NewsSource> {
         fetch_detail: row.get(7)?,
         content_selector: row.get(8)?,
         created_at: row.get(9)?,
+        details_ready: row.get::<_, i64>(10)? as usize,
+        details_attempted: row.get::<_, i64>(11)? as usize,
     })
 }
 
 fn source_by_id(connection: &Connection, id: i64) -> Result<NewsSource, NewsError> {
     connection
-        .query_row(
-            "SELECT id, name, rss_url, topic_id, language, enabled, translate,
-                    fetch_detail, content_selector, created_at FROM sources WHERE id = ?1",
-            [id],
-            map_source,
-        )
+        .query_row(&format!("{SELECT_SOURCES} WHERE id = ?1"), [id], map_source)
         .optional()?
         .ok_or_else(|| NewsError::NotFound(format!("source {id}")))
 }
@@ -765,6 +813,8 @@ fn map_article(row: &rusqlite::Row<'_>) -> rusqlite::Result<ArticleSummary> {
         published_at: row.get(8)?,
         discovered_at: row.get(9)?,
         image_url: row.get(10)?,
+        detail_status: row.get(11)?,
+        detail_error: row.get(12)?,
     })
 }
 
@@ -827,6 +877,15 @@ fn read_settings(connection: &Connection) -> Result<NewsSettings, NewsError> {
             )
             .optional()?
             .unwrap_or_default(),
+        // Same for the retention: keep the default until the user picks one.
+        retention_days: connection
+            .query_row(
+                "SELECT CAST(value AS INTEGER) FROM settings WHERE key = 'retention_days'",
+                [],
+                |row| row.get(0),
+            )
+            .optional()?
+            .unwrap_or(DEFAULT_RETENTION_DAYS),
     })
 }
 
@@ -839,6 +898,7 @@ fn write_settings(connection: &Connection, settings: &NewsSettings) -> Result<()
         ("target_language", settings.target_language.clone()),
         ("llm_enabled", settings.llm_enabled.to_string()),
         ("llm_provider", settings.llm_provider.clone()),
+        ("retention_days", settings.retention_days.to_string()),
     ] {
         connection.execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2)
@@ -875,8 +935,20 @@ fn validate_settings(settings: &NewsSettings) -> Result<(), NewsError> {
             "target_language is required".into(),
         ));
     }
+    if !matches!(settings.retention_days, 1..=7 | DEFAULT_RETENTION_DAYS) {
+        return Err(NewsError::InvalidInput(
+            "retention_days must be 1 to 7, or 90".into(),
+        ));
+    }
     Ok(())
 }
+
+const DELETED_ARTICLES_SCHEMA: &str = "
+CREATE TABLE deleted_articles (
+    url_canon TEXT PRIMARY KEY,
+    deleted_at INTEGER NOT NULL
+);
+";
 
 const SCHEMA: &str = "
 CREATE TABLE topics (

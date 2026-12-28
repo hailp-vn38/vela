@@ -289,6 +289,7 @@ void Application::Run() {
                 protocol_->CloseAudioChannel();
             }
             TryOpenWakeSession();
+            StartUpdateCheck();
             auto display = Board::GetInstance().GetDisplay();
             display->UpdateStatusBar();
 
@@ -541,6 +542,50 @@ void Application::CheckNewVersion() {
                 break;
             }
         }
+    }
+}
+
+void Application::StartUpdateCheck() {
+    seconds_since_update_check_++;
+    if (seconds_since_update_check_ < Ota::kUpdateCheckSeconds ||
+        update_check_task_handle_ != nullptr || GetDeviceState() != kDeviceStateIdle) {
+        return;
+    }
+    seconds_since_update_check_ = 0;
+    xTaskCreate(
+        [](void* arg) {
+            Application* app = static_cast<Application*>(arg);
+            app->UpdateCheckTask();
+            app->update_check_task_handle_ = nullptr;
+            vTaskDelete(NULL);
+        },
+        "update_check", 4096 * 2, this, 2, &update_check_task_handle_);
+}
+
+void Application::UpdateCheckTask() {
+    Ota ota;
+    if (!ota.CheckVersion()) {
+        return;
+    }
+    // The boot check may have given up before the server answered
+    ota.MarkCurrentVersionValid();
+    clock_utc_offset_ms_ = ota.ClockUtcOffsetMs();
+    if (ota.HasNewVersion()) {
+        Schedule([this, url = ota.GetFirmwareUrl(), version = ota.GetFirmwareVersion()]() {
+            InstallUpdate(url, version);
+        });
+    }
+}
+
+// Runs on the main task, so no conversation can start under the upgrade
+void Application::InstallUpdate(const std::string& url, const std::string& version) {
+    if (GetDeviceState() != kDeviceStateIdle || (protocol_ && protocol_->IsAudioChannelOpened())) {
+        seconds_since_update_check_ = Ota::kUpdateCheckSeconds - 60;  // Busy: ask again in a minute
+        return;
+    }
+    if (!UpgradeFirmware(url, version)) {
+        SetDeviceState(kDeviceStateIdle);
+        DismissAlert();
     }
 }
 
@@ -799,6 +844,7 @@ void Application::InitializePushChannel() {
         push_channel_.reset();
         return;
     }
+    clock_utc_offset_ms_ = ota_->ClockUtcOffsetMs();
     if (push_channel_ == nullptr) {
         push_channel_ = std::make_unique<DevicePushChannel>(
             [this](const wake_signal::Accepted& signal) {
@@ -813,7 +859,7 @@ void Application::InitializePushChannel() {
                 struct timeval tv;
                 gettimeofday(&tv, nullptr);
                 int64_t local_ms = static_cast<int64_t>(tv.tv_sec) * 1000 + tv.tv_usec / 1000;
-                return local_ms - ota_->ClockUtcOffsetMs();
+                return local_ms - clock_utc_offset_ms_;
             });
     }
     Schedule([this]() { UpdatePushChannel(); });

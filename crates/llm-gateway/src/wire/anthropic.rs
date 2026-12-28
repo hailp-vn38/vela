@@ -37,6 +37,7 @@ fn emit_anthropic_tool_call(
         },
         name,
         arguments,
+        signature: None,
     })));
     true
 }

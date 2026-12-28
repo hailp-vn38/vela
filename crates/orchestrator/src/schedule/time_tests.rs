@@ -9,25 +9,32 @@ fn ms(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> i64 {
 
 #[test]
 fn cron_next_due_follows_timezone() {
-    let hcm = parse_timezone("Asia/Ho_Chi_Minh").unwrap();
+    let hcm = "Asia/Ho_Chi_Minh";
     // 2026-01-01 00:00 UTC is 07:00 in Ho Chi Minh, so 08:00 local is 01:00 UTC the same day.
-    let (clean, next) = next_cron_ms("0 8 * * *", hcm, ms(2026, 1, 1, 0, 0)).unwrap();
-    assert_eq!(clean, "0 8 * * *");
+    let next = next_cron_ms("0 8 * * *", hcm, ms(2026, 1, 1, 0, 0)).unwrap();
     assert_eq!(next, ms(2026, 1, 1, 1, 0));
     // After 08:00 local the next fire is the following day.
-    let (_, next) = next_cron_ms("0 8 * * *", hcm, ms(2026, 1, 1, 1, 0)).unwrap();
+    let next = next_cron_ms("0 8 * * *", hcm, ms(2026, 1, 1, 1, 0)).unwrap();
     assert_eq!(next, ms(2026, 1, 2, 1, 0));
-    let utc = parse_timezone("UTC").unwrap();
-    let (_, next) = next_cron_ms("0 8 * * *", utc, ms(2026, 1, 1, 0, 0)).unwrap();
+    let utc = "UTC";
+    let next = next_cron_ms("0 8 * * *", utc, ms(2026, 1, 1, 0, 0)).unwrap();
     assert_eq!(next, ms(2026, 1, 1, 8, 0));
 }
 
 #[test]
+fn cron_monday_is_monday() {
+    // 2026-01-01 is a Thursday.
+    let next = next_cron_ms("0 8 * * 1", "UTC", ms(2026, 1, 1, 0, 0)).unwrap();
+    assert_eq!(next, ms(2026, 1, 5, 8, 0));
+}
+
+#[test]
 fn cron_accepts_six_fields_and_rejects_garbage() {
-    let utc = parse_timezone("UTC").unwrap();
+    let utc = "UTC";
     assert!(next_cron_ms("30 0 8 * * *", utc, 0).is_ok());
     assert!(next_cron_ms("* *", utc, 0).is_err());
     assert!(next_cron_ms("61 * * * *", utc, 0).is_err());
+    assert!(next_cron_ms("0 8 * * *", "Mars/Base", 0).is_err());
     assert!(parse_timezone("Mars/Base").is_err());
 }
 

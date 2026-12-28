@@ -1,0 +1,56 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu vuốt xuống mở cài đặt nhanh</title>
+<!-- Đã làm vào firmware: src/ui/shell/quick.c. Xuất ảnh: ?s kèm m=0|1|2 (màn chính, nhạc, hẹn giờ) và o=0..100 (phần đã kéo xuống) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<style>
+@font-face{font-family:M;src:url(../../fonts/Montserrat-Medium.ttf)}
+*{box-sizing:border-box;margin:0}body{font:500 16px/1.4 M,sans-serif;color:#333;background:#fff;display:flex;flex-direction:column;align-items:center;gap:12px;padding:12px}
+body.shot{padding:0;display:block}.shot #tip,.shot #nav{display:none}.shot #fit{border-radius:0;width:720px;height:720px}
+#fit{width:min(96vw,82vh,720px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:16px;touch-action:none}
+#p{position:absolute;left:0;top:0;width:720px;height:720px;transform-origin:0 0;overflow:hidden;user-select:none;font-size:24px;line-height:1.2;color:#fff3e2;background-image:url(anh/f1-nen.jpg);background-size:2160px 720px}
+#sheet{position:absolute;left:0;top:0;width:720px;height:620px;background:#1a1530}#sheet svg{position:absolute;left:0;top:619px;display:block}
+#hint{position:absolute;left:300px;top:8px;width:120px;height:5px;border-radius:3px;background:#fff3e2;opacity:.45}
+.a{position:absolute;white-space:nowrap}i{line-height:1;display:block}i::before{font-size:inherit!important;line-height:1!important}
+.t{position:absolute;border-radius:28px;overflow:hidden}[data-b]{cursor:pointer}
+#nav{display:flex;gap:8px}#nav button{font:inherit;padding:8px 16px;border:0;border-radius:20px;background:#e8e4f2;cursor:pointer}#nav .on{background:#1a1530;color:#fff3e2}#tip{max-width:720px;text-align:center}
+</style>
+<div id="fit"><div id="p"><div id="hint"></div><div id="sheet"></div></div></div>
+<div id="nav"><button>Màn chính</button><button>Nhạc</button><button>Hẹn giờ</button></div><div id="tip"></div>
+<script>
+const $=i=>document.getElementById(i),P=$('p'),F=$('fit'),Q=new URLSearchParams(location.search);if(Q.has('s'))document.body.classList.add('shot');
+let K=1;const size=()=>{K=F.clientWidth/720;P.style.transform=`scale(${K})`};new ResizeObserver(size).observe(F);size();
+const D='#1a1530',W='#fff3e2',OFF='#30294f',H=640,EDGE=32;              // H: tấm cài đặt kể cả mép sóng
+const I=(n,s)=>`<i class="mdi mdi-${n}" style="font-size:${s}px"></i>`;
+const S={vol:35,bri:80,wake:1,quiet:0};let m=+Q.get('m')||0,y=(+Q.get('o')||0)/100*H;
+const tile=(b,i,ic,a,t,on)=>`<div class="t" data-b="${b}" style="left:${24+i%2*342}px;top:${124+(i>>1)*128}px;width:330px;height:116px;background:${on||OFF};color:${on?D:W}"><div class="a" style="left:22px;top:34px">${I(ic,48)}</div><div class="a" style="left:88px;top:21px;font-size:22px;line-height:28px;opacity:.85">${a}</div><div class="a" style="left:88px;top:50px;font-size:30px;line-height:40px">${t}</div></div>`;
+const meter=(b,top,ic,name,c)=>{const f=k=>`<div style="position:absolute;left:0;top:0;width:672px;height:108px;color:${k}"><div class="a" style="left:22px;top:30px">${I(ic,48)}</div><div class="a" style="left:88px;top:36px;font-size:30px;line-height:36px">${name}</div><div class="a" style="right:26px;top:26px;font-size:46px;line-height:56px;letter-spacing:-1px">${S[b]}%</div></div>`;
+ return `<div class="t" data-k="${b}" style="left:24px;top:${top}px;width:672px;height:108px;background:${OFF}">${f(W)}<div style="position:absolute;left:0;top:0;bottom:0;width:${S[b]}%;background:${c};overflow:hidden">${f(D)}</div></div>`};
+const wave=`<svg width="720" height="21"><path fill="${D}" d="M0 0V8${'q15 13 30 0t30 0'.repeat(12)}V0z"/></svg>`;
+function draw(){
+ P.style.backgroundPositionX=-720*m+'px';[...$('nav').children].forEach((b,i)=>b.className=i==m?'on':'');
+ $('sheet').innerHTML=`<div class="a" style="left:28px;top:24px;font-size:60px;line-height:72px;letter-spacing:-2px">17:20</div><div class="a" style="left:206px;top:52px;font-size:24px;line-height:30px;opacity:.85">Thứ hai, 28 tháng 12</div>
+ <div class="t" data-b="all" style="right:24px;top:24px;width:80px;height:80px;border-radius:40px;background:${OFF}"><div class="a" style="left:20px;top:20px">${I('cog',40)}</div></div>`
+ +tile('wifi',0,'wifi','Wi-Fi','Nhà mình','#8fd3ff')+tile('wake',1,S.wake?'microphone':'microphone-off','Gọi bằng "Alexa"',S.wake?'Bật':'Tắt',S.wake&&'#8fd3ff')
+ +tile('quiet',2,'moon-waning-crescent','Không làm phiền',S.quiet?'Đến 06:00':'Tắt',S.quiet&&'#a78bff')+tile('rest',3,'weather-night','Màn hình','Nghỉ ngay',0)
+ +meter('vol',384,'volume-high','Âm lượng','#8fd3ff')+meter('bri',504,'brightness-6','Độ sáng','#ffc15a')+wave;
+ move()}
+const move=()=>{$('sheet').style.transform=`translateY(${y-H}px)`};
+const say=t=>$('tip').textContent=t,IDLE=()=>say(m?'Đặt chuột sát mép trên rồi kéo xuống.':'Ở màn chính kéo xuống từ đâu cũng được.');
+let run;function go(to){cancelAnimationFrame(run);const a=y,t0=performance.now(),d=Math.max(120,Math.abs(to-a)/H*260);(function f(t){const k=Math.min(1,(t-t0)/d);y=a+(to-a)*(1-(1-k)**3);move();if(k<1)run=requestAnimationFrame(f);else if(!to)IDLE();else say('Vuốt lên, hoặc chạm phần còn hở bên dưới, để đóng.')})(t0)}
+let g=null;const pt=e=>{const r=F.getBoundingClientRect();return[(e.clientX-r.left)/K,(e.clientY-r.top)/K]};
+F.onpointerdown=e=>{cancelAnimationFrame(run);const[x,py]=pt(e),b=e.target.closest('[data-b]'),k=e.target.closest('[data-k]');F.setPointerCapture(e.pointerId);
+ g={x,py,y0:y,open:y>0,b:b&&b.dataset.b,k:k&&k.dataset.k,v0:k&&S[k.dataset.k],mode:'',last:py,t:performance.now(),v:0}};
+F.onpointermove=e=>{if(!g)return;const[x,py]=pt(e),dx=x-g.x,dy=py-g.py;
+ if(!g.mode&&Math.hypot(dx,dy)>10){const ver=Math.abs(dy)>Math.abs(dx);
+  g.mode=g.k&&!ver?'level':ver&&(g.open?true:dy>0&&(m==0||g.py<EDGE))?'pull':'none'}
+ if(g.mode=='level'){S[g.k]=Math.max(g.k=='bri'?5:0,Math.min(100,Math.round((g.v0+dx/6.72)/5)*5));draw()}
+ if(g.mode=='pull'){const t=performance.now();g.v=.6*g.v+.4*(py-g.last)/Math.max(1,t-g.t);g.last=py;g.t=t;y=Math.max(0,Math.min(H,g.open?g.y0+dy:g.py<EDGE?py:dy));move()}};   // kéo từ mép trên thì mép tấm nằm ngay dưới ngón tay
+F.onpointerup=F.onpointercancel=()=>{if(!g)return;const a=g;g=null;
+ if(a.mode=='pull')return go(Math.abs(a.v)>.4?(a.v>0?H:0):y>(a.open?H*.75:H*.25)?H:0);
+ if(a.mode)return;
+ if(!a.open)return;
+ if(a.py>y||a.b=='rest')return go(0);
+ if(a.b=='wake'||a.b=='quiet'){S[a.b]^=1;draw()}
+ if(a.b=='all')say('Mở màn Cài đặt đủ tám nhóm.');if(a.b=='wifi')say('Mở màn chọn Wi-Fi.')};
+[...$('nav').children].forEach((b,i)=>b.onclick=()=>{m=i;y=0;draw();IDLE()});
+draw();IDLE();
+</script></html>

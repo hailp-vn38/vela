@@ -8,6 +8,7 @@ async fn a_cold_switch_prepares_outside_actor_and_commits_only_at_normal_writer_
         id: "cold-switch".into(),
         name: SWITCH_TEMPLATE_TOOL_NAME.into(),
         arguments: serde_json::json!({"template":"cold"}),
+        signature: None,
     });
     assert_eq!(actor.profile_revision(), 1);
     assert!(actor.template_prepare.is_some());
@@ -38,6 +39,7 @@ async fn abort_discards_cold_switch_preparation_and_every_late_lease() {
         id: "cold-switch".into(),
         name: SWITCH_TEMPLATE_TOOL_NAME.into(),
         arguments: serde_json::json!({"template":"cold"}),
+        signature: None,
     });
     actor.interrupt_active_turn();
     actor.drain_template_preparation();
@@ -77,6 +79,7 @@ async fn managed_switch_keeps_old_profile_until_exact_vad_cleanup_acknowledgemen
         id: "close-gate-switch".into(),
         name: SWITCH_TEMPLATE_TOOL_NAME.into(),
         arguments: serde_json::json!({"template":"cold"}),
+        signature: None,
     });
     let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(1);
     while actor.pending_actions.switch_template_after_turn.is_none() {
@@ -150,6 +153,7 @@ async fn abort_while_native_switch_build_is_blocked_cannot_commit_late_completio
         id: "held-switch".into(),
         name: SWITCH_TEMPLATE_TOOL_NAME.into(),
         arguments: serde_json::json!({"template":"cold"}),
+        signature: None,
     });
     entered_rx.recv().await.unwrap();
     actor.interrupt_active_turn();

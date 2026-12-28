@@ -51,10 +51,26 @@ pub struct ServerTime {
     pub timestamp: i64,
     pub timezone_offset: i16,
 }
-#[derive(Debug, Serialize)]
+/// The release a Device should install; empty strings when there is none.
+#[derive(Debug, Default, Serialize)]
 pub struct Firmware {
-    pub version: &'static str,
-    pub url: &'static str,
+    pub version: String,
+    /// The ESP32 application image. The panel reads `files` instead.
+    pub url: String,
+    /// The number 1 makes ESP32 firmware install without comparing versions; `true` does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub force: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub build_id: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<FirmwareFile>,
+}
+#[derive(Debug, Serialize)]
+pub struct FirmwareFile {
+    pub kind: &'static str,
+    pub url: String,
+    pub size: u64,
+    pub sha256: String,
 }
 #[derive(Debug, Serialize)]
 pub struct OtaWebsocket {

@@ -34,6 +34,13 @@ pub enum PageError {
     Blocked,
     #[error("page source capability is not supported")]
     Unsupported,
+    /// The page source itself cannot serve pages now; says nothing about this page.
+    #[error("page source is not available: {0}")]
+    Unavailable(String),
+    #[error("page has no text")]
+    Empty,
+    #[error("page timed out")]
+    Timeout,
     #[error("page source failed: {0}")]
     Failed(String),
 }

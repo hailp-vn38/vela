@@ -188,6 +188,41 @@ fn stale_revision_conflicts_and_leaves_the_file_unchanged() {
 }
 
 #[test]
+fn creating_never_replaces_an_existing_document() {
+    let dir = TempDir::new().unwrap();
+    let wiki = open(dir.path());
+    wiki.files().create("wiki/a.md", "v1").unwrap();
+    assert!(matches!(
+        wiki.files().create("wiki/a.md", "v2"),
+        Err(WikiError::AlreadyExists(_))
+    ));
+    assert_eq!(wiki.files().read("wiki/a.md").unwrap().content, "v1");
+
+    let source = |body: &str| WriteTopicSource {
+        topic_folder: "ai/notes".into(),
+        file_stem: Some("daily".into()),
+        title: "Daily".into(),
+        raw_body: body.into(),
+        body_heading: None,
+        tags: vec![],
+        extra_frontmatter: vec![],
+        header_bullets: vec![],
+        preview_chars: None,
+    };
+    let save = |body: &str| {
+        wiki.files()
+            .write_new_topic_source(source(body))
+            .unwrap()
+            .path
+    };
+    assert_eq!(save("one"), "sources/ai/notes/daily.md");
+    assert_eq!(save("two"), "sources/ai/notes/daily-2.md");
+    assert_eq!(save("two"), "sources/ai/notes/daily-2.md");
+    let first = wiki.files().read("sources/ai/notes/daily.md").unwrap();
+    assert!(first.content.contains("one"));
+}
+
+#[test]
 fn every_write_move_and_delete_emits_one_event() {
     let dir = TempDir::new().unwrap();
     let wiki = open(dir.path());

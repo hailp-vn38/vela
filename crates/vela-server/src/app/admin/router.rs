@@ -2,7 +2,7 @@
 
 use super::{
     AppState, MAX_ASR_TEST_BODY, agents, auth, authenticate, background, deletion, devices,
-    history, inference_api, knowledge, llm_gateway, mcp, models, news, notifications,
+    firmware, history, inference_api, knowledge, llm_gateway, mcp, models, news, notifications,
     provider_defaults, providers, request_id, speakers, system, system_settings, templates,
     transport,
 };
@@ -30,6 +30,7 @@ pub(in crate::app) fn router(state: AppState) -> Router<AppState> {
         .merge(admin_stream_routes(state.clone()))
         .merge(super::crawl::routes())
         .merge(news::routes())
+        .merge(firmware::routes())
         .merge(models::routes())
         .merge(provider_defaults::routes())
         .merge(system_settings::routes())
@@ -84,7 +85,6 @@ fn knowledge_routes(gate: Arc<super::super::KnowledgeWriteGate>) -> Router<AppSt
             "/knowledge/sources/{id}/analyze",
             axum::routing::post(knowledge::processing::analyze),
         )
-        .route("/knowledge/reviews", get(knowledge::processing::reviews))
         .route(
             "/knowledge/quarantined-sources",
             get(knowledge::processing::quarantined_sources),
@@ -92,18 +92,6 @@ fn knowledge_routes(gate: Arc<super::super::KnowledgeWriteGate>) -> Router<AppSt
         .route(
             "/knowledge/quarantined-sources/release",
             axum::routing::post(knowledge::processing::release_quarantined_source),
-        )
-        .route(
-            "/knowledge/reviews/{id}",
-            get(knowledge::processing::review),
-        )
-        .route(
-            "/knowledge/reviews/{id}/approve",
-            axum::routing::post(knowledge::processing::approve),
-        )
-        .route(
-            "/knowledge/reviews/{id}/reject",
-            axum::routing::post(knowledge::processing::reject),
         )
         .route("/knowledge/tree", get(knowledge::knowledge_tree))
         .route(

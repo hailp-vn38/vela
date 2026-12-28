@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu theme Thành phố tương lai</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
+<!-- Mẫu nền cho ba màn vuốt ngang. Trong firmware: scene.c, pano.c và glass.c. Chụp một cảnh đúng 720x720: ?s=1&canh=ngay|mua|chieu|dem&man=ghim|chinh|ungdung|toancanh (toàn cảnh: 2160x720), &x=<vị trí> để chụp lúc đang vuốt, &trong để bỏ các ô, &nen để chỉ còn nền. -->
+<style>
+@font-face{font-family:Montserrat;font-weight:500;src:url(../../fonts/Montserrat-Medium.ttf)}
+body{margin:24px;background:#fff;color:#333;font:16px/1.4 sans-serif}
+#ctl{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;max-width:1464px;margin:0 auto 16px}
+#all{display:grid;grid-template-columns:1fr 1fr;gap:24px;max-width:1464px;margin:0 auto}
+#all.one{max-width:720px;grid-template-columns:1fr}.one figure:not(.on){display:none}
+#all.rong{grid-template-columns:1fr}.rong .fit{aspect-ratio:3;cursor:default}
+figure{margin:0}figcaption{margin-top:8px}
+.fit{aspect-ratio:1;position:relative;overflow:hidden;border-radius:14px;cursor:grab;touch-action:pan-y}
+.shot{margin:0;overflow:hidden}.shot #ctl,.shot figcaption{display:none}.shot #all{display:block;max-width:none}.shot .fit{width:720px;height:720px;aspect-ratio:auto;border-radius:0}
+.p{position:absolute;left:0;top:0;width:720px;height:720px;transform-origin:0 0;font:500 28px/1.25 Montserrat,sans-serif;user-select:none;overflow:hidden}
+.rong .p{width:2160px}.shot .rong .fit{width:2160px}.trong .g>*{display:none!important}.trong .g>.luon{display:block!important}.nen .g>.a{display:none!important}.trong:not(.nen) .g>.net,.trong:not(.nen) .g>.cog{display:flex!important}
+.t3{position:absolute;left:0;top:0;width:2160px;height:720px}.muot{transition:transform .28s cubic-bezier(.2,.8,.3,1)}.g{position:absolute;top:0;width:720px;height:720px;overflow:hidden}.r{position:absolute;border-radius:28px;overflow:hidden;font-size:24px}
+.dots{left:0;right:0;top:704px;display:flex;gap:10px;justify-content:center}.dots b{width:8px;height:8px;border-radius:4px;background:#fff3e2;opacity:.35}.dots b.on{width:26px;opacity:.95}.rong .dots,.nen .dots{display:none}
+.p *{box-sizing:border-box}.a{position:absolute}.p i{line-height:1}
+.net{left:40px;top:20px;display:flex;gap:12px;align-items:center;font-size:24px}.net i{font-size:34px}
+.cog{right:12px;top:0;width:84px;height:84px;display:flex;align-items:center;justify-content:center;font-size:42px}
+.deg{right:108px;top:16px;font-size:24px;line-height:50px;white-space:nowrap}.deg b{font-weight:500;font-size:42px;margin-right:10px;vertical-align:-4px}
+.time{left:32px;top:72px;font-size:206px;line-height:200px;letter-spacing:-9px;white-space:nowrap}
+.date{left:40px;top:274px;font-size:30px;line-height:38px;white-space:nowrap}.date span{font-size:24px;margin-left:14px}
+.tiles{left:24px;right:24px;top:424px;height:272px;display:flex;gap:14px}
+.mus{flex:1;border-radius:28px;overflow:hidden;position:relative}
+.mus .t{left:26px;top:24px;width:230px;font-size:42px;line-height:50px}.mus .s{left:26px;bottom:26px;font-size:24px}
+.side{width:264px;display:flex;flex-direction:column;gap:14px}
+.q{flex:1;border-radius:28px;position:relative;overflow:hidden;padding:0 22px;display:flex;flex-direction:column;justify-content:center;line-height:32px;font-size:24px}
+.q b{font-weight:500;font-size:50px;line-height:56px}.q>*{position:relative}.q u{position:absolute;left:0;top:0;bottom:0;width:79%;background:color-mix(in srgb,var(--m) 26%,transparent)}
+/* Ô kính: làm mờ và tối nền phía sau, pha chút màu riêng --m của ô, viền sáng mảnh. .bat: ô đang bật, đặc màu hơn */
+.kinh{--m:#fff;background:linear-gradient(color-mix(in srgb,var(--m) 20%,transparent),color-mix(in srgb,var(--m) 8%,transparent)),#12182658;backdrop-filter:blur(12px) brightness(.72) saturate(1.35);color:#fff}
+.kinh.r::after,.mus.kinh::after,.q.kinh::after{content:'';position:absolute;inset:0;border-radius:28px;border:2px solid #ffffff38;border-top-color:#ffffff66;pointer-events:none}
+.mo{filter:blur(12px) brightness(.72) saturate(1.35)}
+.kinh.bat{background:color-mix(in srgb,var(--m) 80%,transparent);color:#1a1530}.mau{color:color-mix(in srgb,var(--m) 78%,#fff)}.day{background:color-mix(in srgb,var(--m) 80%,transparent)}
+.rain{animation:fall 1s linear infinite}@keyframes fall{to{transform:translate(-26px,120px)}}.shot .rain{animation:none}.nen .rain{display:none}
+@media (prefers-reduced-motion:reduce){.rain{animation:none}}
+</style></head><body>
+<div id="ctl"><label><input type="checkbox" id="o" checked> Hiện các ô và dãy nhà</label><label>Màn <select id="man"><option value="ghim">Ghim</option><option value="chinh" selected>Chính</option><option value="ungdung">Ứng dụng</option><option value="toancanh">Toàn cảnh</option></select></label><span>Kéo ngang để đổi màn. Chạm một cảnh để xem đúng cỡ, chạm lại để quay về.</span></div>
+<div id="all"></div>
+<script>
+/* Ảnh nền thanh-pho/<cảnh>.jpg do thanh-pho-dung.html dựng. d: thềm giữa hai dãy nhà */
+const S={
+ngay:{ten:'Ngày nắng',t:'09:40',c:27,w:'Trời nắng',ink:'#ffffff',d:'#16294a'},
+mua:{ten:'Ngày mưa',t:'14:20',c:21,w:'Mưa nhỏ',ink:'#ffffff',d:'#161d24',rain:1},
+chieu:{ten:'Chiều',t:'17:42',c:23,w:'Trời quang',ink:'#fff3e2',d:'#1c1428'},
+dem:{ten:'Đêm',t:'23:05',c:16,w:'Trời quang',ink:'#e6e4ff',d:'#07070f'}};
+const ten=c=>Object.keys(S).find(k=>S[k]==c);
+const scene=c=>`<image href="thanh-pho/${ten(c)}.jpg" x="-720" width="2160" height="720"/>`;
+function mua(){let s='<g class="rain" stroke="#e3eeee" stroke-width="3" stroke-linecap="round" opacity=".5">';for(let i=0;i<54;i++){const x=(i*131)%760,y=(i%7)*120-120+(i*37)%90;s+=`<path d="M${x} ${y}l-5 23"/>`}return `<svg class="a luon" style="left:0;top:0" width="720" height="720" aria-hidden="true">${s}</g></svg>`}
+const DIA=`<svg class="a" style="right:-96px;top:-4px" width="280" height="280" aria-hidden="true"><g transform="translate(140 140)"><circle r="138" fill="#1a1530"/>${[121,105,88].map(r=>`<circle r="${r}" fill="none" stroke="#3a3158" stroke-width="2.5"/>`).join('')}<circle r="69" fill="#ffc15a"/><path d="M-69 0A69 69 0 0 0 69 0Q34 -28 0 0T-69 0Z" fill="#c23a3f"/><circle r="10" fill="#1a1530"/></g></svg>`;
+/* Ô của màn ghim và nhà của màn ứng dụng: chép vị trí, màu từ ba-man.html */
+const D='#1a1530',I=(n,z)=>`<i class="mdi mdi-${n}" style="font-size:${z}px"></i>`;
+const at=(c,r,w=1,h=1)=>`left:${24+c*171.67}px;top:${22+r*169}px;width:${w*171.67-14.67}px;height:${h*169-14}px;`;
+const cot=(c,v,m,ic)=>`<div class="r kinh" style="${at(c,0,1,4)}--m:${m}"><div class="a day" style="left:0;right:0;bottom:0;height:${v}%"></div><div class="a" style="left:0;right:0;top:24px;text-align:center;font-size:46px">${v}%</div><div class="a" style="left:0;right:0;bottom:26px;text-align:center;color:${D}">${I(ic,56)}</div></div>`;
+const ghim=()=>cot(0,60,'#8fd3ff','volume-high')+cot(1,80,'#ffc15a','brightness-6')+[5,10,15,30].map((m,i)=>`<div class="r kinh" style="${at(2+i%2,i>>1)}--m:#7fe0b8"><div class="a mau" style="left:20px;top:8px;font-size:80px;line-height:96px;letter-spacing:-3px">${m}</div><div class="a" style="left:22px;bottom:18px">phút</div></div>`).join('')
+ +`<div class="r kinh bat" style="${at(2,2)}--m:#8fd3ff"><div class="a" style="left:20px;top:20px">${I('microphone',52)}</div><div class="a" style="left:22px;bottom:18px">Alexa</div></div><div class="r" style="${at(3,2)}background:#12182652;border:3px dashed #ffffff73;color:#ffffffd9;display:flex;align-items:center;justify-content:center">${I('plus',56)}</div>`
+ +`<div class="r kinh" style="${at(2,3,2)}--m:#ff5a60"><div class="a" style="left:22px;top:22px;font-size:28px">Đêm trên vịnh</div><div class="a" style="left:20px;bottom:18px;display:flex;gap:34px">${I('pause',60)}${I('skip-next',60)}</div></div>`;
+const NHA=[['Nhạc','music','#ff5a60','Đêm trên vịnh','gable'],['Thời tiết','weather-pouring','#8fd3ff','','step'],['Lịch','calendar-month','#ff8d5c','14/11 âm','gable'],['Lời nhắc','bell','#ffc15a','18:00','arch'],['Hẹn giờ','timer-sand','#7fe0b8','07:52','shed'],['Tin tức','newspaper-variant','#fff3e2','12 tin mới','gable'],['Cài đặt','cog','#a78bff','','step']];
+const MAI={gable:(x,y,w)=>`M${x-8} ${y}L${x+w/2} ${y-66}L${x+w+8} ${y}Z`,step:(x,y,w)=>`M${x} ${y}V${y-22}H${x+w*.198}V${y-44}H${x+w*.369}V${y-66}H${x+w*.631}V${y-44}H${x+w*.802}V${y-22}H${x+w}V${y}Z`,arch:(x,y,w)=>`M${x} ${y}A${w/2} 66 0 0 1 ${x+w} ${y}Z`,shed:(x,y,w)=>`M${x-8} ${y}V${y-24}L${x+w+8} ${y-66}V${y}Z`};
+function pho(k){let s='',hinh='',chu='',id='nha-'+ten(k);NHA.forEach(([n,ic,bg,live,m],i)=>{const q=i>3?1:0,c=q?i-4:i,w=q?222:164,l=q?22:14,x=q?16+c*233:15+c*175,y=[92,424][q]+[0,-14,8,-6][c]*(q?-1:1),b=q?668:344;if(i==1)live=`${k.c}° ${k.w}`;
+ const mai=MAI[m](x,y,w),than=`M${x} ${y}H${x+w}V${b}H${x}Z`;
+ hinh+=mai+than;s+=`<path d="${mai}${than}" fill="#121826" opacity=".35"/><path d="${than}" fill="${bg}" opacity=".15"/>`;
+ s+=`<path d="${mai}" fill="${bg}" opacity=".5"/><path d="${mai}" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="2"/><path d="M${x+1} ${y}V${b}M${x+w-1} ${y}V${b}" stroke="#fff" stroke-opacity=".22" stroke-width="2"/>`;
+ chu+=`<div class="a" style="left:${x}px;top:${y}px;width:${w}px;height:${b-y}px;--m:${bg};color:#fff;white-space:nowrap"><div class="a mau" style="left:${l-2}px;top:14px">${I(ic,92)}</div><div class="a" style="left:${l}px;bottom:${live?50:22}px;font-size:32px">${n}</div>${live?`<div class="a" style="left:${l}px;bottom:20px;width:${w-l}px;overflow:hidden;text-overflow:ellipsis;font-size:22px;opacity:.9">${live}</div>`:''}</div>`});
+ return `<svg class="a" style="left:0;top:0" width="720" height="720" aria-hidden="true"><clipPath id="${id}"><path d="${hinh}"/></clipPath><g clip-path="url(#${id})"><image class="mo" href="thanh-pho/${ten(k)}.jpg" x="-1440" width="2160" height="720"/></g>${s}<rect y="343" width="720" height="10" fill="${k.d}"/><rect y="668" width="720" height="10" fill="${k.d}"/></svg>`+chu}
+const man=c=>`<div class="p" style="color:${c.ink}"><div class="t3"><svg class="a" style="left:0;top:0" width="2160" height="720" viewBox="-720 0 2160 720" aria-hidden="true">${scene(c)}</svg>
+<div class="g" style="left:0">${ghim()}</div><div class="g" style="left:1440px">${pho(c)}</div><div class="g" style="left:720px">${c.rain?mua():''}
+<div class="a luon net"><i class="mdi mdi-wifi"></i>Nhà mình</div><div class="a luon deg"><b>${c.c}°</b>${c.w}</div><div class="a luon cog"><i class="mdi mdi-cog-outline"></i></div>
+<div class="a luon time">${c.t}</div><div class="a luon date">Thứ ba, 22 tháng 12<span>14/11 âm</span></div>
+<div class="a tiles"><div class="mus kinh" style="--m:#ff5a60">${DIA}<div class="a t">Đêm trên vịnh</div><div class="a s">Sóng Đêm</div></div>
+<div class="side"><div class="q kinh" style="--m:#ffc15a"><b class="mau">18:00</b><span>Uống thuốc</span></div><div class="q kinh" style="--m:#7fe0b8"><u></u><b>07:52</b><span>Luộc trứng</span></div></div></div></div></div><div class="a dots"><b></b><b></b><b></b></div></div>`;
+const Q=new URLSearchParams(location.search),shot=Q.has('s'),all=document.getElementById('all');
+const TEN=['ghim','chinh','ungdung','toancanh'],TAM=[],sel=document.getElementById('man');let trang=Math.max(0,TEN.indexOf(Q.get('man')||'chinh'));
+const rong=()=>trang==3,di=n=>{trang=n;sel.value=TEN[trang];all.classList.toggle('rong',rong());TAM.forEach(g=>g(rong()?0:trang*720,!shot))};sel.onchange=()=>di(TEN.indexOf(sel.value));
+for(const [k,c] of Object.entries(S)){if(shot&&k!=(Q.get('canh')||'ngay'))continue;
+ const f=document.createElement('figure');f.innerHTML=`<div class="fit">${man(c)}</div><figcaption>${c.ten}</figcaption>`;all.append(f);
+ const fit=f.firstChild,p=fit.firstChild,t=p.firstChild;new ResizeObserver(()=>p.style.transform=`scale(${fit.clientWidth/p.offsetWidth})`).observe(fit);
+ TAM.push((x,muot)=>{t.classList.toggle('muot',!!muot);t.style.transform=`translateX(${-x}px)`;p.querySelectorAll('.dots b').forEach((b,i)=>b.classList.toggle('on',i==Math.round(x/720)))});
+ let x0=null,dx=0;
+ fit.onpointerdown=e=>{x0=e.clientX;dx=0;fit.setPointerCapture(e.pointerId)};
+ fit.onpointermove=e=>{if(x0==null||rong())return;dx=(e.clientX-x0)*720/fit.clientWidth;if(Math.abs(dx)>12)TAM.forEach(g=>g(Math.max(0,Math.min(1440,trang*720-dx))))};
+ fit.onpointerup=fit.onpointercancel=e=>{if(x0==null)return;x0=null;if(Math.abs(dx)>12){di(Math.max(0,Math.min(2,trang-(dx>180?1:dx<-180?-1:0))));return}if(e.type=='pointerup'&&!shot){f.classList.toggle('on');all.classList.toggle('one')}}}
+di(trang);if(Q.has('x'))TAM[0](+Q.get('x'));
+document.body.classList.toggle('shot',shot);all.classList.toggle('nen',Q.has('nen'));
+const o=document.getElementById('o'),set=()=>all.classList.toggle('trong',!o.checked);if(Q.has('trong')||Q.has('nen'))o.checked=false;o.onchange=set;set();
+</script></body></html>

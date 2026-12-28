@@ -190,7 +190,7 @@
 
 .news-run-status[data-status='done']::before { background: #319263; }
 .news-run-status[data-status='running']::before { background: #4b8de1; }
-.news-run-status[data-status='aborted']::before { background: var(--destructive); }
+.news-run-status[data-status='aborted']::before { background: var(--danger); }
 
 .news-feed {
   container: news-feed / inline-size;
@@ -375,6 +375,19 @@
 .news-translated {
   color: color-mix(in oklab, var(--primary) 65%, var(--foreground));
   font-weight: 650;
+}
+
+.news-detail-status[data-status='ready'] {
+  color: color-mix(in oklab, #2f8f6b 70%, var(--foreground));
+  font-weight: 650;
+}
+
+.news-detail-status[data-status='partial'] {
+  color: color-mix(in oklab, #c27a1a 70%, var(--foreground));
+}
+
+.news-detail-status[data-status='failed'] {
+  color: var(--danger);
 }
 
 .news-story-arrow {

@@ -1,6 +1,8 @@
 //! The one path a facade call takes to the wire: check the binding, lease an account, check the
 //! lease's vendor, then run one wire call on that account.
 
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use llm_types::{LlmEventStream, LlmOutput, LlmRequest};
 
@@ -72,10 +74,13 @@ impl Gateway {
         self.ensure_bound_vendor(binding, opts.bound_vendor)
             .map_err(|_| refused_before_lease())?;
         let wire = adapter_for(opts.bound_vendor);
+        let mut tried = HashSet::new();
         self.leases
             .run(binding, |lease| {
                 let endpoint = opts.endpoint_for(lease.vendor).to_owned();
                 let detail_sink = new_call_detail_sink();
+                tried.insert(lease.account_key.clone());
+                let last_account = !self.leases.has_account_besides(binding, &tried);
                 async move {
                     if lease.vendor != opts.bound_vendor {
                         return Err(AttemptFailure {
@@ -94,6 +99,7 @@ impl Gateway {
                         cfg: opts,
                         detail_sink: &detail_sink,
                         strict_completion,
+                        last_account,
                     };
                     op.run(wire, &ctx)
                         .await

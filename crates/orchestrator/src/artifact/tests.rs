@@ -47,6 +47,7 @@ async fn setup() -> (
         id: "call-1".into(),
         name: "writer".into(),
         arguments: serde_json::json!({}),
+        signature: None,
     }];
     let inv = store
         .commit_tool_calls(&run_id, "", &calls)

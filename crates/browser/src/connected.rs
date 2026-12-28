@@ -71,9 +71,16 @@ impl ConnectedBrowser {
             .header(HOST, self.host_header())
             .send()
             .await
-            .map_err(|_| BrowserError::Unavailable("browser discovery failed".into()))?
-            .error_for_status()
-            .map_err(|_| BrowserError::Unavailable("browser discovery failed".into()))?;
+            .and_then(|response| response.error_for_status())
+            .map_err(|error| {
+                tracing::warn!(
+                    host = self.endpoint.host_str(),
+                    port = self.endpoint.port_or_known_default(),
+                    error = ?error.without_url(),
+                    "browser discovery failed"
+                );
+                BrowserError::Unavailable("browser discovery failed".into())
+            })?;
         let discovery: Value = response
             .json()
             .await
@@ -95,10 +102,13 @@ impl ConnectedBrowser {
 
         cleanup_browser_contexts(&connection).await?;
         let capabilities = probe_capabilities(&connection).await;
-        *state = Some(ConnectedState {
-            connection: Arc::clone(&connection),
-            capabilities,
-        });
+        // Lightpanda allows one browser context per connection, so each session keeps its own.
+        if !capabilities.lp {
+            *state = Some(ConnectedState {
+                connection: Arc::clone(&connection),
+                capabilities,
+            });
+        }
         Ok((connection, capabilities))
     }
 

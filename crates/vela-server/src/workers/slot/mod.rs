@@ -148,6 +148,21 @@ struct Slot<C> {
     phase: SlotPhase,
     _permit: Option<Arc<ProviderCapacityPermit>>,
     supervised_deadlines: bool,
+    /// The native thread has ended; only its terminal event is still on the way.
+    finished: bool,
+}
+
+/// Runs when a native thread ends. Quarantine means cleanup was not acknowledged in time, not that
+/// the worker is lost: once its thread is gone the slot and its permit are free again.
+fn settle_finished_slot<K: WorkerKind>(state: &Mutex<State<K>>, lease: SlotLease) {
+    let mut state = state.lock().expect("worker runtime state poisoned");
+    match state.slots.get_mut(&lease) {
+        Some(slot) if slot.phase == SlotPhase::Quarantined => {
+            state.slots.remove(&lease);
+        }
+        Some(slot) => slot.finished = true,
+        None => {}
+    }
 }
 
 impl<K: WorkerKind> Clone for SlotRuntime<K> {
@@ -306,11 +321,14 @@ impl<K: WorkerKind> SlotRuntime<K> {
                 phase: SlotPhase::Active,
                 _permit: permit,
                 supervised_deadlines: options.supervised_deadlines,
+                finished: false,
             },
         );
 
         let provider = Arc::clone(&self.provider);
         let events = self.events_tx.clone();
+        // Weak: the state owns this thread's command sender, whose drop is what ends the thread.
+        let slots = Arc::downgrade(&self.state);
         let pool = self.pool.clone();
         let completed = options.completed;
         let spawned = state.threads.execute(K::THREAD_NAME, move |busy_guard| {
@@ -368,6 +386,10 @@ impl<K: WorkerKind> SlotRuntime<K> {
                 Termination::Silent => None,
             };
             drop(thread_permit);
+            // Before reporting idle: closing joins idle threads while it holds the state lock.
+            if let Some(slots) = slots.upgrade() {
+                settle_finished_slot(&slots, lease);
+            }
             busy_guard.finish();
             if let Some(event) = deferred {
                 let _ = events.send(event);
@@ -430,7 +452,7 @@ impl<K: WorkerKind> SlotRuntime<K> {
                 mpsc::TrySendError::Full(_) => SlotError::QueueFull,
                 mpsc::TrySendError::Disconnected(_) => SlotError::UnknownLease,
             })?;
-        // I2: a quarantined slot keeps its permit until the process exits. The command still
+        // I2: a quarantined slot keeps its permit until its native thread ends. The command still
         // reaches the native thread so it can clean up, but no deadline may replace quarantine.
         if let Transition::Arm(purpose) = transition
             && slot.phase != SlotPhase::Quarantined
@@ -449,15 +471,20 @@ impl<K: WorkerKind> SlotRuntime<K> {
     }
 
     pub(in crate::workers) fn quarantine(&self, lease: SlotLease) {
-        if let Some(slot) = self
-            .state
-            .lock()
-            .expect("worker runtime state poisoned")
-            .slots
-            .get_mut(&lease)
-        {
-            slot.phase = SlotPhase::Quarantined;
+        let mut state = self.state.lock().expect("worker runtime state poisoned");
+        match state.slots.get_mut(&lease) {
+            Some(slot) if slot.finished => {
+                state.slots.remove(&lease);
+            }
+            Some(slot) => slot.phase = SlotPhase::Quarantined,
+            None => {}
         }
+    }
+
+    /// Whether unloading could succeed now, without closing admission.
+    pub(in crate::workers) fn unload_ready(&self) -> bool {
+        let state = self.state.lock().expect("worker runtime state poisoned");
+        state.slots.is_empty() && self.admission.active_work() == 0
     }
 
     pub(in crate::workers) fn attach_supervisor(&self, waker: &Arc<SupervisorWaker>) {
@@ -503,7 +530,7 @@ impl<K: WorkerKind> SlotRuntime<K> {
             let SlotPhase::Pending { deadline, purpose } = slot.phase else {
                 continue;
             };
-            if !slot.supervised_deadlines || deadline > now {
+            if !slot.supervised_deadlines || slot.finished || deadline > now {
                 continue;
             }
             slot.phase = SlotPhase::Quarantined;

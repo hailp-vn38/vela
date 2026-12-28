@@ -61,6 +61,7 @@ impl DirectRoute {
             self.key.expose(),
             model,
             &request,
+            responses::Truncated::Fail,
         )
         .await
     }

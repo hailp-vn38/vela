@@ -58,7 +58,7 @@ Credential dạng ciphertext gắn khóa tự nhiên theo [ADR 0083](../adr/0083
 
 ### Knowledge và hội thoại Wiki
 
-`wiki_conversations`, `wiki_conversation_messages` (0142). Các bảng Knowledge thế hệ trước (`knowledge_processing_settings`, `knowledge_proposals`, `knowledge_draft_resolutions`, `job_step_knowledge`) được tạo ở 0123–0131; xem mục 3.
+`wiki_conversations`, `wiki_conversation_messages` (0142). Bảng Knowledge thế hệ trước: xem mục 3.
 
 ### Web crawl
 
@@ -70,7 +70,7 @@ Credential dạng ciphertext gắn khóa tự nhiên theo [ADR 0083](../adr/0083
 
 ## 3. Bảng kế thừa (runtime Job cũ)
 
-Migration 0105–0135 tạo các bảng của engine Job/plugin cũ: `background_settings`, `jobs`, `job_steps`, `job_events`, `job_artifacts`, `job_agent_runs`, `job_agent_sessions`, `job_agent_messages`, `job_instruction_snapshots`, `job_*_provider_pins`, `plugin_installations`, `plugin_configs`, `plugin_config_versions`, `job_plugin_config_pins`, `core_plugin_settings`, `knowledge_*`. [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md) thay runtime này bằng `TaskManager`. Khi rà soát mã, nhiều bảng không còn được tham chiếu trong `src/` (chỉ `jobs` và `background_settings` còn xuất hiện). Chúng còn trong schema vì migration chỉ đi tiến. Đừng xóa bảng thủ công; việc dọn cần một migration mới.
+Migration `0005_drop_legacy_job_tables` xóa 17 bảng của engine Job/plugin/Knowledge cũ (`job_*`, `plugin_*`, `core_plugin_settings`, `knowledge_proposals`, `knowledge_draft_resolutions`) mà [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md) đã thay bằng orchestrator. Bảng `jobs` còn trong schema nhưng không còn được dùng; `background_settings` và `knowledge_processing_settings` vẫn được đọc.
 
 ## 4. Quy ước và ràng buộc
 

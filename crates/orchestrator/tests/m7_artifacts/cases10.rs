@@ -121,6 +121,7 @@ pub async fn submit_with_artifacts_commits_turn_artifacts_and_enforces_subagent_
                     "description": "process uploaded audio",
                     "prompt": format!("Process uploaded audio {art_id}"),
                 }),
+                signature: None,
             }],
             usage: None,
         }
@@ -142,6 +143,7 @@ pub async fn submit_with_artifacts_commits_turn_artifacts_and_enforces_subagent_
                 id: "call-consume".into(),
                 name: "consume_artifact".into(),
                 arguments: json!({ "artifact_id": art_id }),
+                signature: None,
             }],
             usage: None,
         }

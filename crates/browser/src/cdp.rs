@@ -135,8 +135,13 @@ impl CdpConnection {
         });
 
         let reader_state = Arc::clone(&state);
+        let mut reader_shutdown = shutdown_rx;
         tokio::spawn(async move {
-            while let Some(frame) = stream.next().await {
+            // Stopping with the writer releases the socket; the browser would keep it otherwise.
+            while let Some(frame) = tokio::select! {
+                _ = reader_shutdown.changed() => None,
+                frame = stream.next() => frame,
+            } {
                 match frame {
                     Ok(Message::Text(text)) => {
                         if let Ok(value) = serde_json::from_str::<Value>(&text) {

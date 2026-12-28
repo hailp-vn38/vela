@@ -33,6 +33,8 @@ pub struct DeviceServices {
     pub presence: Arc<crate::services::device::presence::DevicePresence>,
     /// Present only when `[device_push]` is enabled.
     pub push: Option<Arc<crate::services::device_push::DevicePush>>,
+    /// Uploaded firmware releases; `None` without a database file to keep them next to.
+    pub(crate) firmware: Option<Arc<crate::services::firmware::FirmwareStore>>,
     /// Independent from transcript capture: pending enrollment correctness never depends on this
     /// task, but terminal retention must remain bounded when enrollment is enabled.
     pub enrollment_cleaner: Option<Arc<EnrollmentCleaner>>,

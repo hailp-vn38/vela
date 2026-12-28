@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64_STANDARD};
 use futures_util::stream::poll_fn;
@@ -9,18 +9,20 @@ use llm_types::{
     ChatMessage, LlmError, LlmEvent, LlmEventStream, LlmOutput, LlmRequest, TokenUsage, ToolCall,
 };
 
+use super::gemini_identity::{envelope_identity, session_id};
+use super::gemini_prompt::{is_prompt_refusal, move_system_to_contents, system_instruction};
 use super::http::{
-    CallDetailSink, apply_lease_headers, drain_next_sse_line, record_call_detail,
+    CallDetailSink, RETRY_SECOND, apply_lease_headers, drain_next_sse_line, record_call_detail,
     summarize_error_body,
 };
 use crate::{
-    FailureKind, GatewayLease, clock::unix_seconds, gateway::CallOptions,
-    vendors::gemini::ANTIGRAVITY_USER_AGENT,
+    FailureKind, GatewayLease, gateway::CallOptions, vendors::gemini::ANTIGRAVITY_USER_AGENT,
 };
 
-const DAILY_CLOUDCODE_BASE: &str = "https://daily-cloudcode-pa.googleapis.com/v1internal";
-const PROD_CLOUDCODE_BASE: &str = "https://cloudcode-pa.googleapis.com/v1internal";
-const DEFAULT_FALLBACK_PROJECT: &str = "bamboo-precept-lgxtn";
+const MAX_OUTPUT_TOKENS: u32 = 64_000;
+const MAX_RETRIES: u32 = 3;
+/// Longest `retry-after` worth waiting for on the same account.
+const MAX_RETRY_AFTER_SECS: u64 = 10;
 
 pub(crate) fn resolve_gemini_model_and_thinking(
     raw_model: &str,
@@ -95,26 +97,27 @@ fn build_v1internal_url(endpoint_base: &str, action: &str, sse: bool) -> String 
     }
 }
 
-fn candidate_endpoint_bases(endpoint_base: &str) -> Vec<String> {
-    let trimmed = endpoint_base.trim_end_matches('/');
-    if trimmed.starts_with("https://daily-cloudcode-pa.googleapis.com") {
-        vec![
-            DAILY_CLOUDCODE_BASE.to_owned(),
-            PROD_CLOUDCODE_BASE.to_owned(),
-        ]
-    } else {
-        vec![trimmed.to_owned()]
-    }
-}
-
-fn project_id_for_lease(lease: &GatewayLease) -> String {
-    lease
+/// The account's Cloud Code project. Google answers a project the account does not own with a
+/// delayed 429 that carries no detail, so a call without one is refused before it is sent.
+fn require_project_id<'a>(
+    lease: &'a GatewayLease,
+    err_slot: &CallDetailSink,
+) -> Result<&'a str, FailureKind> {
+    let project = lease
         .account_context_id
         .as_deref()
         .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or(DEFAULT_FALLBACK_PROJECT)
-        .to_owned()
+        .filter(|s| !s.is_empty());
+    project.ok_or_else(|| {
+        record_call_detail(
+            err_slot,
+            format!(
+                "Gemini account '{}' has no Code Assist project; sign in to Antigravity once with this Google account, then log in again here",
+                lease.account_key
+            ),
+        );
+        FailureKind::Rejected
+    })
 }
 
 fn apply_gemini_headers(
@@ -143,12 +146,48 @@ fn normalize_tool_parameters(params: &Value) -> Value {
         {
             cloned.insert("properties".to_owned(), json!({}));
         }
-        return Value::Object(cloned);
+        let mut schema = Value::Object(cloned);
+        convert_nullable_types(&mut schema);
+        return schema;
     }
     json!({
         "type": "object",
         "properties": {},
     })
+}
+
+/// Gemini's `type` holds one type, so `["T", "null"]` is sent as `T` with `nullable`.
+fn convert_nullable_types(schema: &mut Value) {
+    let Some(obj) = schema.as_object_mut() else {
+        return;
+    };
+    let single_type = match obj.get("type").and_then(Value::as_array).map(Vec::as_slice) {
+        Some([kind, null] | [null, kind]) if null == "null" => Some(kind.clone()),
+        _ => None,
+    };
+    if let Some(kind) = single_type {
+        obj.insert("type".to_owned(), kind);
+        obj.insert("nullable".to_owned(), json!(true));
+    }
+    if let Some(properties) = obj.get_mut("properties").and_then(Value::as_object_mut) {
+        properties.values_mut().for_each(convert_nullable_types);
+    }
+    if let Some(items) = obj.get_mut("items") {
+        convert_nullable_types(items);
+    }
+}
+
+fn is_gemini4_model(model: &str) -> bool {
+    model.starts_with("gemini-4") || model.starts_with("gemini-helium")
+}
+
+/// Gemini 4 rejects a user turn that has a tool result but does not end with one.
+fn move_function_responses_last(contents: &mut [Value]) {
+    for content in contents {
+        if let Some(parts) = content.get_mut("parts").and_then(Value::as_array_mut) {
+            parts.sort_by_key(|part| part.get("functionResponse").is_some());
+        }
+    }
 }
 
 fn push_or_merge_parts(contents: &mut Vec<Value>, role: &str, mut parts: Vec<Value>) {
@@ -170,20 +209,19 @@ fn push_or_merge_parts(contents: &mut Vec<Value>, role: &str, mut parts: Vec<Val
 
 fn build_gemini_envelope(
     lease: &GatewayLease,
+    project: &str,
     config: &CallOptions,
     request: &LlmRequest,
     override_contents: Option<Vec<Value>>,
 ) -> Value {
-    let mut system_parts: Vec<Value> = Vec::new();
+    let mut system_texts: Vec<&str> = Vec::new();
     let mut contents: Vec<Value> = Vec::new();
     let mut tool_id_to_name: HashMap<String, String> = HashMap::new();
 
     for msg in &request.messages {
         match msg {
             ChatMessage::System { content } => {
-                if !content.trim().is_empty() {
-                    system_parts.push(json!({ "text": content }));
-                }
+                system_texts.push(content);
             }
             ChatMessage::User { content } => {
                 push_or_merge_parts(&mut contents, "user", vec![json!({ "text": content })]);
@@ -214,13 +252,17 @@ fn build_gemini_envelope(
                             .unwrap_or_else(|| json!({})),
                         _ => json!({}),
                     };
-                    parts.push(json!({
+                    let mut part = json!({
                         "functionCall": {
                             "id": call_id,
                             "name": name,
                             "args": args,
                         }
-                    }));
+                    });
+                    if let Some(signature) = &c.signature {
+                        part["thoughtSignature"] = json!(signature);
+                    }
+                    parts.push(part);
                 }
                 push_or_merge_parts(&mut contents, "model", parts);
             }
@@ -261,27 +303,31 @@ fn build_gemini_envelope(
         }));
     }
 
-    let session_num =
-        (uuid::Uuid::new_v4().as_u128() % 9_000_000_000_000_000_000) + 1_000_000_000_000_000_000;
-    let mut inner_req = json!({
-        "sessionId": format!("-{session_num}"),
-        "contents": contents,
-    });
-
-    if !system_parts.is_empty() {
-        inner_req["systemInstruction"] = json!({
-            "role": "user",
-            "parts": system_parts,
-        });
-    }
-
     let (model, thinking_level) =
         resolve_gemini_model_and_thinking(&config.model, config.reasoning_effort.as_deref());
+    let gemini4 = is_gemini4_model(&model);
+    if gemini4 {
+        move_function_responses_last(&mut contents);
+    }
+
+    let session_id = session_id(&lease.account_key, &request.messages);
+    let identity = envelope_identity(&session_id, &model, contents.len());
+    let mut inner_req = json!({
+        "sessionId": session_id,
+        "contents": contents,
+        "labels": identity.labels,
+        "systemInstruction": system_instruction(system_texts.into_iter()),
+    });
+
     let mut generation_config = serde_json::Map::new();
     if let Some(max_tokens) = config.max_tokens {
-        generation_config.insert("maxOutputTokens".to_owned(), json!(max_tokens));
+        generation_config.insert(
+            "maxOutputTokens".to_owned(),
+            json!(max_tokens.min(MAX_OUTPUT_TOKENS)),
+        );
     }
-    if let Some(pct) = config.temperature_percent {
+    // Gemini 4 rejects sampling parameters.
+    if let Some(pct) = config.temperature_percent.filter(|_| !gemini4) {
         generation_config.insert(
             "temperature".to_owned(),
             json!((f32::from(pct) / 100.0).clamp(0.0, 2.0)),
@@ -323,18 +369,11 @@ fn build_gemini_envelope(
         }
     }
 
-    let now_ms = unix_seconds().unwrap_or(0).saturating_mul(1000);
-    let project = project_id_for_lease(lease);
-
     json!({
         "project": project,
         "model": model,
         "userAgent": "antigravity",
-        "requestId": format!(
-            "agent/{}/{now_ms}/{}/1",
-            uuid::Uuid::new_v4(),
-            uuid::Uuid::new_v4()
-        ),
+        "requestId": identity.request_id,
         "request": inner_req,
     })
 }
@@ -345,6 +384,21 @@ fn gemini_wire_error(status: u16, retry_after_secs: Option<u64>) -> FailureKind 
     super::classify_gemini_status(status, retry_after_secs)
 }
 
+/// Wait before resending after `status`, or `None` when it is not worth resending. A 429 is never
+/// resent here: the pool moves on to another account.
+fn retry_delay(status: u16, retry_after_secs: Option<u64>, retry: u32) -> Option<Duration> {
+    if retry > MAX_RETRIES || !matches!(status, 500 | 502 | 503) {
+        return None;
+    }
+    match retry_after_secs.filter(|secs| *secs > 0) {
+        Some(secs) if secs > MAX_RETRY_AFTER_SECS => None,
+        Some(secs) => Some(RETRY_SECOND * secs as u32),
+        None => Some(RETRY_SECOND * 2u32.pow(retry)),
+    }
+}
+
+/// Sends the envelope, resending it after a transient failure. A refused prompt is sent once more
+/// with the caller's system text in the first user turn.
 async fn send_gemini_request(
     http: &reqwest::Client,
     endpoint_base: &str,
@@ -354,24 +408,19 @@ async fn send_gemini_request(
     body: &Value,
     err_slot: &CallDetailSink,
 ) -> Result<reqwest::Response, FailureKind> {
-    let bases = candidate_endpoint_bases(endpoint_base);
     let model = body.get("model").and_then(Value::as_str).unwrap_or("");
-    let has_project = lease
-        .account_context_id
-        .as_deref()
-        .is_some_and(|s| !s.trim().is_empty());
-    let mut last_err = FailureKind::Fatal;
-
-    for (idx, base) in bases.iter().enumerate() {
-        let url = build_v1internal_url(base, action, sse);
+    let url = build_v1internal_url(endpoint_base, action, sse);
+    let mut moved: Option<Value> = None;
+    let mut retry = 0;
+    loop {
+        retry += 1;
         let mut req_builder = apply_gemini_headers(http.post(&url), lease);
         if sse {
             req_builder = req_builder.header("Accept", "text/event-stream");
-        } else {
-            req_builder = req_builder.header("Accept", "application/json");
         }
-        let resp = match req_builder.json(body).send().await {
-            Ok(r) => r,
+        let envelope = moved.as_ref().unwrap_or(body);
+        let resp = match req_builder.json(envelope).send().await {
+            Ok(resp) => resp,
             Err(e) => {
                 record_call_detail(
                     err_slot,
@@ -391,7 +440,11 @@ async fn send_gemini_request(
                     connect = e.is_connect(),
                     "Gemini gateway request could not be sent"
                 );
-                last_err = FailureKind::Fatal;
+                // A timeout already used up the caller's patience.
+                if e.is_timeout() || retry > MAX_RETRIES {
+                    return Err(FailureKind::Fatal);
+                }
+                tokio::time::sleep(RETRY_SECOND * 3).await;
                 continue;
             }
         };
@@ -405,16 +458,18 @@ async fn send_gemini_request(
             .get("retry-after")
             .and_then(|h| h.to_str().ok())
             .and_then(|s| s.trim().parse::<u64>().ok());
-        let summary = summarize_error_body(&resp.text().await.unwrap_or_default());
-        let project_hint = if has_project {
-            ""
+        let text = resp.text().await.unwrap_or_default();
+        let prompt_refused = is_prompt_refusal(code, &text);
+        let summary = summarize_error_body(&text);
+        let hint = if prompt_refused {
+            "; the prompt was refused, this is not the account's quota"
         } else {
-            "; account has no Code Assist project, so it may be unverified or ineligible for Antigravity"
+            ""
         };
         record_call_detail(
             err_slot,
             format!(
-                "Gemini HTTP {code} on account '{}' (model '{}'): {summary}{project_hint}",
+                "Gemini HTTP {code} on account '{}' (model '{}'): {summary}{hint}",
                 lease.account_key, model
             ),
         );
@@ -423,18 +478,25 @@ async fn send_gemini_request(
             account_key = %lease.account_key,
             model,
             status = code,
-            has_project,
+            retry,
+            prompt_refused,
             detail = %summary,
             "Gemini gateway upstream rejected the request"
         );
-        last_err = gemini_wire_error(code, retry_after);
-        if idx + 1 < bases.len() && matches!(code, 400 | 403 | 404 | 502 | 503) {
-            continue;
+        if prompt_refused {
+            if moved.is_none() {
+                moved = move_system_to_contents(body);
+                if moved.is_some() {
+                    continue;
+                }
+            }
+            return Err(FailureKind::Rejected);
         }
-        return Err(last_err);
+        match retry_delay(code, retry_after, retry) {
+            Some(delay) => tokio::time::sleep(delay).await,
+            None => return Err(gemini_wire_error(code, retry_after)),
+        }
     }
-
-    Err(last_err)
 }
 
 fn for_each_visible_part(val: &Value, mut on_part: impl FnMut(&Value)) {
@@ -485,6 +547,10 @@ fn emit_gemini_response_parts(
                     id,
                     name: name.to_owned(),
                     arguments,
+                    signature: part
+                        .get("thoughtSignature")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
                 })));
             }
         }
@@ -516,7 +582,8 @@ pub(crate) async fn open_sse_stream(
     err_slot: &CallDetailSink,
     strict_completion: bool,
 ) -> Result<LlmEventStream, FailureKind> {
-    let body = build_gemini_envelope(lease, config, request, None);
+    let project = require_project_id(lease, err_slot)?;
+    let body = build_gemini_envelope(lease, project, config, request, None);
     let mut resp = send_gemini_request(
         http,
         endpoint_base,
@@ -649,7 +716,8 @@ pub(crate) async fn execute_vision(
         ]
     })];
     let dummy_req = LlmRequest::text_turn(prompt.to_owned());
-    let body = build_gemini_envelope(lease, config, &dummy_req, Some(vision_contents));
+    let project = require_project_id(lease, err_slot)?;
+    let body = build_gemini_envelope(lease, project, config, &dummy_req, Some(vision_contents));
     let resp = send_gemini_request(
         http,
         endpoint_base,
@@ -688,3 +756,7 @@ fn has_finish_reason(value: &Value) -> bool {
             })
         })
 }
+
+#[cfg(test)]
+#[path = "gemini_tests.rs"]
+mod tests;

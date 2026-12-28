@@ -109,3 +109,14 @@ async fn news_page_source_rejects_internal_final_urls_before_reading_page_status
     assert!(!calls.contains(&FakeCall::PageStatus));
     assert_eq!(calls.last(), Some(&FakeCall::Close));
 }
+
+#[tokio::test]
+async fn news_page_source_blames_the_browser_when_no_session_opens() {
+    let browser = FakeBrowser::new();
+    browser.set_open_error(browser::BrowserError::Protocol("context refused".into()));
+
+    assert!(matches!(
+        source(&browser).open("https://198.51.100.7/article").await,
+        Err(PageError::Unavailable(_))
+    ));
+}

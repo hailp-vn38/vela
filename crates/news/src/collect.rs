@@ -60,6 +60,7 @@ pub(crate) async fn collect(
         && let Some(llm) = news.ports().llm.as_ref()
     {
         let pending = news.store().pending_titles(&settings.target_language)?;
+        let mut failed_in_a_row = 0;
         for batch in pending.chunks(TITLE_TRANSLATION_BATCH_SIZE) {
             if cancellation.is_cancelled() {
                 return Ok(false);
@@ -74,10 +75,18 @@ pub(crate) async fn collect(
                 ) => result,
             };
             let translated = match translated {
-                Ok(translated) => translated,
+                Ok(translated) => {
+                    failed_in_a_row = 0;
+                    translated
+                }
                 Err(error) => {
                     stats.errors.push(format!("title translation: {error}"));
-                    break;
+                    // One bad answer costs its own batch; two in a row mean the LLM is down.
+                    failed_in_a_row += 1;
+                    if failed_in_a_row == 2 {
+                        break;
+                    }
+                    continue;
                 }
             };
             for (title, translated) in batch.iter().zip(translated) {

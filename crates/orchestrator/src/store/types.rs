@@ -87,6 +87,7 @@ pub(crate) struct StoredToolCall {
     pub id: String,
     pub name: String,
     pub arguments: serde_json::Value,
+    pub signature: Option<String>,
 }
 
 /// Transcript dùng để dựng model context (user/assistant/tool theo thứ tự `sequence`).

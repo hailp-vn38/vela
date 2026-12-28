@@ -33,6 +33,7 @@ fn flush_pending_tools(
                 },
                 name,
                 arguments,
+                signature: None,
             })));
         }
     }

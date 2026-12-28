@@ -88,7 +88,7 @@ pub(in crate::app::admin) async fn knowledge_import_source(
         preview_chars: Some(400),
     };
     let saved = blocking(&wiki, move |wiki| {
-        let saved = wiki.files().write_topic_source(write_req)?;
+        let saved = wiki.files().write_new_topic_source(write_req)?;
         let page = wiki.files().read(&saved.path)?;
         Ok((saved, page))
     })

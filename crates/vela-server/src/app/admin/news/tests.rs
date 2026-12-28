@@ -186,6 +186,21 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
         .unwrap();
     assert_eq!(detail["markdown"], "# Rust News\n\nA story about Rust.\n");
     assert_eq!(pages.opened_urls(), ["https://example.com/rust-story"]);
+    assert_eq!(detail["detail_status"], "partial");
+    let original: Value = client
+        .get(format!(
+            "{base}/api/admin/news/articles/{article_id}?translate=false"
+        ))
+        .bearer_auth(&token)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(original["translation_pending"], false);
     let missing = client
         .get(format!("{base}/api/admin/news/articles/999999"))
         .bearer_auth(&token)
@@ -341,6 +356,7 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
             target_language: Some("vi".into()),
             llm_enabled: Some(false),
             llm_provider: None,
+            retention_days: Some(3),
         })
         .send()
         .await
@@ -353,6 +369,7 @@ jwt_secret = "news-test-jwt-signing-secret-0123456789"
     assert_eq!(updated_settings["timezone"], "UTC");
     assert_eq!(updated_settings["target_language"], "vi");
     assert_eq!(updated_settings["llm_provider"], "");
+    assert_eq!(updated_settings["retention_days"], 3);
 
     let providers: Value = client
         .get(format!("{base}/api/admin/news/llm-providers"))

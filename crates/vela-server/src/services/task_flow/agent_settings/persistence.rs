@@ -28,6 +28,10 @@ const REQUIRED_SKILL_MAX_BYTES: usize = 1024 * 1024;
 /// ones that came from the libraries.
 const OLD_DEFAULT_PROMPTS: &[(&str, &str)] = &[
     (
+        "wiki_reviewer",
+        "74c9737f40fa887ca1a58eb8c4a115d2e1a148651d7b98dcfaef58171f15c120",
+    ),
+    (
         "wiki_ingestor",
         "21e00cf28da2c2cf6f1bd4b68a376be335479a21ee06a73fc41437824a703a40",
     ),

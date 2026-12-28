@@ -2,6 +2,8 @@ use super::*;
 
 impl LlmGatewayHub {
     pub(super) async fn persist_discovered_context_id(&self, account_key: &str, context_id: &str) {
+        // A refresh that rotates the token meanwhile must not be overwritten with the old one.
+        let _refresh = self.leases.refresh_lock_for(account_key).lock_owned().await;
         let (vendor, updated_bundle) = {
             let guard = self
                 .leases

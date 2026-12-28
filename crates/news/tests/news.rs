@@ -139,6 +139,7 @@ fn settings_update_and_defaults_survive_reopen() {
             target_language: Some("fr".into()),
             llm_enabled: Some(false),
             llm_provider: Some("backup".into()),
+            retention_days: Some(7),
         })
         .unwrap();
     assert_eq!(updated.timezone, "Europe/Paris");
@@ -149,6 +150,57 @@ fn settings_update_and_defaults_survive_reopen() {
 
     let reopened = open(&directory, false);
     assert_eq!(reopened.settings().unwrap(), updated);
+}
+
+#[test]
+fn version_two_database_upgrades_with_the_default_retention() {
+    let directory = tempfile::tempdir().unwrap();
+    drop(open(&directory, false));
+    let connection = rusqlite::Connection::open(directory.path().join("news/news.sqlite")).unwrap();
+    connection
+        .execute_batch(
+            "DROP TABLE deleted_articles;
+             ALTER TABLE articles DROP COLUMN detail_status;
+             ALTER TABLE articles DROP COLUMN detail_error;
+             ALTER TABLE articles DROP COLUMN detail_attempts;
+             ALTER TABLE articles DROP COLUMN ai_summary;
+             ALTER TABLE articles DROP COLUMN ai_summary_lang;
+             INSERT INTO articles (source_id, url_canon, title, discovered_at)
+             VALUES (1, 'https://example.com/a', 'Long', 0), (1, 'https://example.com/b', 'Short', 0),
+                    (1, 'https://example.com/c', 'Unread', 0);
+             INSERT INTO article_details (article_id, markdown, fetched_at)
+             SELECT id, CASE title WHEN 'Long' THEN printf('%.*c', 1500, 'x') ELSE 'x' END, 0
+             FROM articles WHERE title != 'Unread';
+             PRAGMA user_version = 2;",
+        )
+        .unwrap();
+    drop(connection);
+
+    let news = open(&directory, false);
+    assert_eq!(news.settings().unwrap().retention_days, 90);
+    let mut statuses = news
+        .articles(&ArticleQuery::default())
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|article| (article.title, article.detail_status))
+        .collect::<Vec<_>>();
+    statuses.sort();
+    assert_eq!(
+        statuses,
+        [
+            ("Long", "ready"),
+            ("Short", "partial"),
+            ("Unread", "pending")
+        ]
+        .map(|(title, status)| (title.to_owned(), status.to_owned()))
+    );
+    news.update_settings(NewsSettingsPatch {
+        retention_days: Some(1),
+        ..NewsSettingsPatch::default()
+    })
+    .unwrap();
+    assert_eq!(news.settings().unwrap().retention_days, 1);
 }
 
 #[test]

@@ -98,7 +98,7 @@ onMounted(load)
             <input v-model.number="form.interval_min" class="admin-input h-10 w-full" type="number" min="1" max="1440" required>
           </label>
         </div>
-        <p v-if="errorLabel" role="alert" class="text-sm text-destructive">{{ errorLabel }}</p>
+        <p v-if="errorLabel" role="alert" class="text-sm text-danger">{{ errorLabel }}</p>
         <p v-else-if="saved" role="status" class="text-sm text-emerald-600">{{ t('knowledgeSync.saved') }}</p>
         <div class="flex flex-wrap justify-end gap-2 border-t border-border pt-4">
           <Button v-if="form.auto || status.type !== 'disabled'" type="button" variant="outline" size="sm" :disabled="busy" @click="disable">

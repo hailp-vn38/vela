@@ -86,18 +86,18 @@ async fn hand_over(
     event: LlmRuntimeEvent,
     identity: &WorkerIdentity,
     watchdog: &Watchdog,
-) -> Result<(), LlmRuntimeEvent> {
+) -> Result<(), Box<LlmRuntimeEvent>> {
     match tokio::time::timeout_at(watchdog.max_total_at(), route.send(event)).await {
         Ok(Ok(())) => Ok(()),
-        Ok(Err(_session_gone)) => Err(LlmRuntimeEvent::Cancelled {
+        Ok(Err(_session_gone)) => Err(Box::new(LlmRuntimeEvent::Cancelled {
             identity: identity.clone(),
-        }),
-        Err(_deadline) => Err(failed(
+        })),
+        Err(_deadline) => Err(Box::new(failed(
             identity,
             LlmFailureReason::TimedOut,
             Phase::Stream,
             watchdog.started_at(),
-        )),
+        ))),
     }
 }
 
@@ -162,7 +162,7 @@ pub(super) async fn run_operation(
                     text,
                 };
                 if let Err(terminal) = hand_over(&route, event, &identity, &watchdog).await {
-                    return terminal;
+                    return *terminal;
                 }
                 note_progress(&mut watchdog, &mut ttft_ms);
             }
@@ -172,7 +172,7 @@ pub(super) async fn run_operation(
                     call,
                 };
                 if let Err(terminal) = hand_over(&route, event, &identity, &watchdog).await {
-                    return terminal;
+                    return *terminal;
                 }
                 tool_calls = tool_calls.saturating_add(1);
                 note_progress(&mut watchdog, &mut ttft_ms);

@@ -46,11 +46,13 @@ async fn system_results_use_llm_continuation_even_when_device_delivery_is_silent
             id: "first".into(),
             name: "mcp_list_servers".into(),
             arguments: serde_json::json!({}),
+            signature: None,
         },
         ToolCall {
             id: "second".into(),
             name: "mcp_get_server".into(),
             arguments: serde_json::json!({"server_key":"missing"}),
+            signature: None,
         },
     ]);
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
@@ -111,6 +113,7 @@ async fn abort_discards_system_completion_and_cancels_waiting_read() {
         id: "late".into(),
         name: "mcp_list_servers".into(),
         arguments: serde_json::json!({}),
+        signature: None,
     }]);
     let turn = actor.turn.as_ref().unwrap();
     let (turn_id, generation) = (turn.turn_id, turn.generation);
@@ -212,6 +215,7 @@ async fn reminder_builtin_tools_enforce_live_grant_and_target_scope() {
                 "message": "Kiểm tra máy giặt",
                 "delay_seconds": 600
             }),
+            signature: None,
         },
         ToolCall {
             id: "cross-device".into(),
@@ -221,11 +225,13 @@ async fn reminder_builtin_tools_enforce_live_grant_and_target_scope() {
                 "delay_seconds": 60,
                 "device_id": "other-device"
             }),
+            signature: None,
         },
         ToolCall {
             id: "list-1".into(),
             name: "server_list_reminders".into(),
             arguments: serde_json::json!({}),
+            signature: None,
         },
     ]);
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
@@ -280,6 +286,7 @@ async fn reminder_builtin_tools_enforce_live_grant_and_target_scope() {
             "reminder_id": reminder_id,
             "expected_revision": 1
         }),
+        signature: None,
     }]);
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while actor.tool_batch.is_some() {
@@ -419,11 +426,13 @@ async fn disabled_reminder_tools_hide_legacy_task_reminders_and_reject_calls() {
             id: "legacy-1".into(),
             name: "reminder_create".into(),
             arguments: serde_json::json!({"message": "Uống nước", "delay_seconds": 300}),
+            signature: None,
         },
         ToolCall {
             id: "builtin-1".into(),
             name: "server_create_reminder".into(),
             arguments: serde_json::json!({"message": "Uống nước", "delay_seconds": 300}),
+            signature: None,
         },
     ]);
     let results: Vec<_> = actor

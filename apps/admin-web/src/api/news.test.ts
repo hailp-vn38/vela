@@ -41,7 +41,7 @@ describe('newsApi', () => {
 
   it('manages source, topic, and schedule settings with the server wire fields', async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(json([{ id: 1, name: 'Wire', rss_url: 'https://wire.example/feed', topic_id: 2, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: 'article', created_at: 1 }]))
+      .mockResolvedValueOnce(json([{ id: 1, name: 'Wire', rss_url: 'https://wire.example/feed', topic_id: 2, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: 'article', created_at: 1, details_ready: 45, details_attempted: 50 }]))
       .mockResolvedValueOnce(json([{ id: 2, slug: 'world', name: 'World' }]))
       .mockResolvedValueOnce(json({ refresh_times: ['06:00'], timezone: 'UTC', target_language: 'vi', llm_enabled: true }))
       .mockResolvedValueOnce(json({ id: 1, name: 'Wire Updated' }))
@@ -72,7 +72,7 @@ describe('newsApi', () => {
 
   it('creates, tests, and deletes feeds and topics through their admin endpoints', async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(json({ id: 1, name: 'Wire', rss_url: 'https://wire.example/feed', topic_id: 2, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: null, created_at: 1 }, 201))
+      .mockResolvedValueOnce(json({ id: 1, name: 'Wire', rss_url: 'https://wire.example/feed', topic_id: 2, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: null, created_at: 1, details_ready: 45, details_attempted: 50 }, 201))
       .mockResolvedValueOnce(json([{ url: 'https://wire.example/story', title: 'Story', summary: '', published_at: null }]))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
       .mockResolvedValueOnce(json({ id: 2, slug: 'world', name: 'World' }, 201))

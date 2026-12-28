@@ -261,6 +261,7 @@ async fn execute_one(
         id: "catalog-call".into(),
         name: name.into(),
         arguments,
+        signature: None,
     }]);
     tokio::time::timeout(Duration::from_secs(5), async {
         while actor.tool_batch.is_some() {

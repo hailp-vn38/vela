@@ -142,7 +142,13 @@ pub(super) async fn respond<E: FrameEncoder + Send + 'static>(
         }
     });
     let sse = Sse::new(body).keep_alive(KeepAlive::new().interval(KEEP_ALIVE));
-    with_request_id(sse.into_response(), request_id)
+    let mut response = sse.into_response();
+    // An nginx in front must pass each event on instead of filling a buffer first.
+    response.headers_mut().insert(
+        "x-accel-buffering",
+        axum::http::HeaderValue::from_static("no"),
+    );
+    with_request_id(response, request_id)
 }
 
 /// Owns the event stream, the encoder and the frames not yet sent. Dropping it (client gone)

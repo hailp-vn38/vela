@@ -7,6 +7,7 @@ use tokio::sync::{Mutex as AsyncMutex, Notify};
 use tokio_util::sync::CancellationToken;
 
 mod article_detail;
+mod prefetch;
 
 use crate::ports::Llm;
 use crate::{
@@ -15,8 +16,8 @@ use crate::{
     clock::{Clock, SystemClock},
     collect,
     feed::FeedClient,
-    schedule,
-    store::{RunStats, RunSummary, Store},
+    image, schedule,
+    store::{Headlines, RunStats, RunSummary, Store},
 };
 
 #[derive(Clone)]
@@ -44,6 +45,8 @@ pub struct NewsSettings {
     /// Host-defined LLM provider key; empty means the host's default.
     #[serde(default)]
     pub llm_provider: String,
+    /// Days an article is kept after it was discovered: 1 to 7, or the default 90.
+    pub retention_days: u32,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -53,6 +56,7 @@ pub struct NewsSettingsPatch {
     pub target_language: Option<String>,
     pub llm_enabled: Option<bool>,
     pub llm_provider: Option<String>,
+    pub retention_days: Option<u32>,
 }
 
 #[derive(Clone)]
@@ -68,6 +72,7 @@ struct NewsInner {
     feed_client: FeedClient,
     refresh_notify: Notify,
     settings_notify: Notify,
+    prefetch_notify: Notify,
     refresh_state: Mutex<RefreshState>,
     article_locks: Mutex<HashMap<i64, Weak<AsyncMutex<()>>>>,
 }
@@ -100,6 +105,7 @@ impl News {
                 feed_client,
                 refresh_notify: Notify::new(),
                 settings_notify: Notify::new(),
+                prefetch_notify: Notify::new(),
                 refresh_state: Mutex::new(RefreshState::default()),
                 article_locks: Mutex::new(HashMap::new()),
             }),
@@ -119,14 +125,38 @@ impl News {
     }
 
     pub fn update_settings(&self, patch: NewsSettingsPatch) -> Result<NewsSettings, NewsError> {
+        let previous = self.inner.store.settings()?;
         let settings = self.inner.store.update_settings(patch)?;
+        if settings.retention_days != previous.retention_days {
+            self.inner.store.prune(self.now())?;
+        }
         self.inner.settings_notify.notify_one();
+        self.inner.prefetch_notify.notify_one();
         Ok(settings)
     }
 
     pub fn articles(&self, query: &ArticleQuery) -> Result<ArticlePage, NewsError> {
         let settings = self.settings()?;
         self.inner.store.articles(query, &settings.target_language)
+    }
+
+    /// The newest articles of each topic, short enough for a Device screen.
+    pub fn headlines(&self) -> Result<Headlines, NewsError> {
+        self.inner
+            .store
+            .headlines(&self.settings()?.target_language)
+    }
+
+    /// The article's photo as [`crate::PHOTO_WIDTH`] × [`crate::PHOTO_HEIGHT`] pixels of blue,
+    /// green, red bytes. `None` when the article has no photo wide enough.
+    pub async fn article_photo(&self, id: i64) -> Result<Option<Vec<u8>>, NewsError> {
+        let Some(url) = self.inner.store.image_url(id)? else {
+            return Ok(None);
+        };
+        let bytes = self.inner.feed_client.fetch_bytes(&url).await?;
+        tokio::task::spawn_blocking(move || image::crop(bytes))
+            .await
+            .map_err(|_| NewsError::Feed("image could not be decoded".into()))?
     }
 
     pub fn latest_run(&self) -> Result<Option<RunSummary>, NewsError> {
@@ -157,8 +187,16 @@ impl News {
         active_run_id
     }
 
-    /// Runs the collection loop until the caller cancels it.
+    /// Runs the collection loop, and fetches article content after each run, until the caller
+    /// cancels it.
     pub async fn run_schedule(self, cancellation: CancellationToken) {
+        tokio::join!(
+            self.collection_loop(&cancellation),
+            self.prefetch_loop(&cancellation)
+        );
+    }
+
+    async fn collection_loop(&self, cancellation: &CancellationToken) {
         loop {
             if cancellation.is_cancelled() {
                 break;
@@ -178,11 +216,11 @@ impl News {
                 _ = self.inner.settings_notify.notified() => {}
                 _ = self.inner.refresh_notify.notified() => {
                     if self.take_manual_refresh() {
-                        self.run_collection("manual", &cancellation).await;
+                        self.run_collection("manual", cancellation).await;
                     }
                 }
                 _ = tokio::time::sleep(delay) => {
-                    self.run_collection("schedule", &cancellation).await;
+                    self.run_collection("schedule", cancellation).await;
                 }
             }
         }
@@ -264,6 +302,8 @@ impl News {
         state.running = false;
         state.pending = false;
         state.active_run_id = None;
+        drop(state);
+        self.inner.prefetch_notify.notify_one();
     }
 
     fn take_manual_refresh(&self) -> bool {

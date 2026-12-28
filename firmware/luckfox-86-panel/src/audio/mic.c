@@ -1,19 +1,34 @@
 #include "mic.h"
 #include "pcm.h"
 #include "wake_word.h"
+#include <math.h>
 #include <opus.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <string.h>
 
+#define SPEECH_LEVEL 40                       /* khoảng -34 dB; chưa chỉnh theo micro của bo */
+#define SPEECH_FRAMES 3
 #define RING 84                               /* ~5 giây, đủ cho lúc kết nối sau từ đánh thức; đầy thì bỏ gói cũ nhất */
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static uint8_t ring[RING][OPUS_PACKET_MAX];
-static int ring_len[RING], head, count;
+static int ring_len[RING], head, count, spoken;       /* spoken: số khung to kể từ MIC_SEND */
 static mic_mode_t mode;
 static bool woken, failed, capturing;
+static atomic_int level;
 static void (*notify)(void);
+
+int pcm_level(const int16_t *s, int n)
+{
+    float sum = 1;
+    for (int i = 0; i < n; i++) sum += (float)s[i] * s[i];
+    float db = 10 * log10f(sum / (float)n) - 90;                      /* so với mức lớn nhất */
+    return db < -50 ? 0 : db > -10 ? 100 : (int)((db + 50) * 2.5f);
+}
+
+int mic_level(void) { return level; }
 
 static mic_mode_t current(void)
 {
@@ -26,7 +41,7 @@ static mic_mode_t current(void)
 static void woke_up(void)
 {
     pthread_mutex_lock(&mu);
-    if (mode == MIC_WAKE) { mode = MIC_SEND; woken = true; }
+    if (mode == MIC_WAKE) { mode = MIC_SEND; woken = true; spoken = 0; }
     pthread_mutex_unlock(&mu);
     notify();
 }
@@ -39,6 +54,7 @@ static void push(const uint8_t *pkt, int len)
         int t = (head + count++) % RING;
         memcpy(ring[t], pkt, (size_t)len);
         ring_len[t] = len;
+        spoken += level >= SPEECH_LEVEL;
     }
     pthread_mutex_unlock(&mu);
     notify();
@@ -60,10 +76,12 @@ static void capture(OpusEncoder *enc)
             if (wake_word_feed(pcm, MIC_FRAME)) woke_up();
             continue;
         }
+        level = pcm_level(pcm, MIC_FRAME);
         int n = opus_encode(enc, pcm, MIC_FRAME, pkt, sizeof(pkt));
         if (n > 0) push(pkt, n);
     }
     pcm_in_close();
+    level = 0;
     if (!ok) {
         pthread_mutex_lock(&mu);
         failed = mode != MIC_OFF;
@@ -109,7 +127,7 @@ void mic_start(void (*on_packet)(void))
 void mic_set(mic_mode_t m)
 {
     pthread_mutex_lock(&mu);
-    if (m != mode) count = 0;
+    if (m != mode) count = spoken = 0;
     if (m != MIC_SEND) woken = false;
     mode = m;
     failed = false;
@@ -123,6 +141,14 @@ bool mic_woken(void)
     bool w = woken;
     pthread_mutex_unlock(&mu);
     return w;
+}
+
+bool mic_spoken(void)
+{
+    pthread_mutex_lock(&mu);
+    bool s = spoken >= SPEECH_FRAMES;
+    pthread_mutex_unlock(&mu);
+    return s;
 }
 
 void mic_wait_closed(void)

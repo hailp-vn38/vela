@@ -10,6 +10,7 @@ vi.mock('@/api/news', () => ({
   newsApi: {
     articles: vi.fn(),
     article: vi.fn(),
+    articleWithoutTranslating: vi.fn(),
     latestRun: vi.fn(),
     refresh: vi.fn(),
     sources: vi.fn(),
@@ -39,7 +40,11 @@ const detail = {
   discovered_at: 1796000000,
   image_url: null,
   markdown: '# Story body\n\nA **safe** article.\n\n<script>alert(1)</script>',
-  markdown_translated_lang: 'vi',
+  markdown_translated_lang: 'vi' as string | null,
+  detail_status: 'ready' as const,
+  detail_error: null,
+  translation_pending: false,
+  ai_summary: null as string | null,
 }
 
 async function mountArticle() {
@@ -64,7 +69,7 @@ describe('NewsArticlePage.vue', () => {
 
   it('shows a loading state before rendering safe Markdown and the source link', async () => {
     let resolveArticle!: (value: typeof detail) => void
-    vi.mocked(newsApi.article).mockReturnValueOnce(new Promise(resolve => { resolveArticle = resolve }))
+    vi.mocked(newsApi.articleWithoutTranslating).mockReturnValueOnce(new Promise(resolve => { resolveArticle = resolve }))
     const { wrapper } = await mountArticle()
 
     expect(wrapper.find('[data-testid="news-article-loading"]').attributes('role')).toBe('status')
@@ -88,7 +93,7 @@ describe('NewsArticlePage.vue', () => {
   })
 
   it('shows up to four other articles from the current topic and carries the list filters', async () => {
-    vi.mocked(newsApi.article).mockResolvedValue(detail)
+    vi.mocked(newsApi.articleWithoutTranslating).mockResolvedValue(detail)
     const otherArticles = Array.from({ length: 5 }, (_, index) => ({
       ...detail, id: 42 + index, title: `Related headline ${index + 1}`,
     }))
@@ -107,7 +112,7 @@ describe('NewsArticlePage.vue', () => {
   })
 
   it('ignores an old recommendation response after opening an article on a different topic', async () => {
-    vi.mocked(newsApi.article).mockResolvedValueOnce(detail)
+    vi.mocked(newsApi.articleWithoutTranslating).mockResolvedValueOnce(detail)
       .mockResolvedValueOnce({ ...detail, id: 42, topic_slug: 'technology', title: 'New headline' })
     const oldArticle = { ...detail, id: 43, title: 'Old recommendation' }
     const newArticle = { ...detail, id: 44, topic_slug: 'technology', title: 'New recommendation' }
@@ -129,4 +134,35 @@ describe('NewsArticlePage.vue', () => {
     wrapper.unmount()
   })
 
+  it('shows the summary and original at once, then swaps in the translation', async () => {
+    const original = { ...detail, markdown: 'Original body', markdown_translated_lang: null, translation_pending: true, ai_summary: '- Every **fact**' }
+    vi.mocked(newsApi.articleWithoutTranslating).mockResolvedValue(original)
+    let resolveTranslation!: (value: typeof detail) => void
+    vi.mocked(newsApi.article).mockReturnValueOnce(new Promise(resolve => { resolveTranslation = resolve }))
+    const { wrapper } = await mountArticle()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="news-ai-summary"]').html()).toContain('<strong>fact</strong>')
+    expect(wrapper.get('[data-testid="news-article-markdown"]').text()).toBe('Original body')
+    expect(wrapper.find('[data-testid="news-translation-status"]').exists()).toBe(true)
+
+    resolveTranslation({ ...original, markdown: 'Translated body', markdown_translated_lang: 'vi', translation_pending: false })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="news-article-markdown"]').text()).toBe('Translated body')
+    expect(wrapper.find('[data-testid="news-translation-status"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps the original readable when the translation fails', async () => {
+    vi.mocked(newsApi.articleWithoutTranslating).mockResolvedValue({ ...detail, markdown: 'Original body', markdown_translated_lang: null, translation_pending: true })
+    vi.mocked(newsApi.article).mockRejectedValueOnce(new Error('offline'))
+    const { wrapper } = await mountArticle()
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="news-article-markdown"]').text()).toBe('Original body')
+    expect(wrapper.find('[data-testid="news-translation-status"]').exists()).toBe(true)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
 })

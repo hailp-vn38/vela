@@ -7,6 +7,7 @@ fn call(id: &str) -> StoredToolCall {
         id: id.into(),
         name: "t".into(),
         arguments: serde_json::json!({}),
+        signature: None,
     }
 }
 

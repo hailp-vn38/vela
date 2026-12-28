@@ -1,0 +1,6 @@
+# Checked in CI by `cargo deny check advisories`.
+[advisories]
+# A known vulnerability fails the check. An unmaintained crate fails it only when this workspace
+# depends on it directly: the rest cannot be fixed here.
+unmaintained = "workspace"
+yanked = "warn"

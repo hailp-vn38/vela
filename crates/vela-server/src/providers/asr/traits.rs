@@ -55,6 +55,10 @@ pub trait AsrSession: Send {
     fn reset(&mut self) -> Result<(), AsrError> {
         Err(AsrError::Failed("ASR session reset is unsupported".into()))
     }
+    /// Whether loading should run one silent utterance to initialize a native engine.
+    fn needs_warmup(&self) -> bool {
+        true
+    }
 }
 
 pub trait AsrProvider: Send + Sync {

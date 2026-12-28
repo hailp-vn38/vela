@@ -62,7 +62,7 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                         .get("user-agent")
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or("");
-                    assert_eq!(ua, "antigravity/hub/2.24.0 darwin/arm64");
+                    assert_eq!(ua, "antigravity/hub/2.33.0 darwin/arm64");
                     assert!(
                         headers.get("x-goog-cloud-project").is_none(),
                         "internal project header must not be leaked to upstream"
@@ -112,6 +112,25 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                             .and_then(Value::as_str)
                             .is_some_and(|s| s.starts_with('-'))
                     );
+                    let request_id = payload["requestId"].as_str().expect("request id");
+                    let id_parts: Vec<&str> = request_id.split('/').collect();
+                    assert_eq!(id_parts[4], "1");
+                    assert_eq!(
+                        req_obj["labels"],
+                        json!({
+                            "last_step_index": "0",
+                            "trajectory_id": id_parts[3],
+                            "used_claude": "false",
+                            "used_claude_conservative": "false",
+                        })
+                    );
+                    assert_eq!(
+                        headers.get("accept").and_then(|v| v.to_str().ok()),
+                        Some("text/event-stream")
+                    );
+                    assert_eq!(req_obj["generationConfig"]["maxOutputTokens"], 64_000);
+                    assert!(req_obj["generationConfig"].get("temperature").is_some());
+                    assert!(payload.get("requestType").is_none());
                     assert!(req_obj.get("systemInstruction").is_some());
                     assert!(req_obj.get("tools").is_some());
 
@@ -143,6 +162,10 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                     .and_then(|v| v.to_str().ok())
                     .unwrap_or("");
                 assert_eq!(auth, "Bearer tok_refreshed_gemini_1");
+                assert_ne!(
+                    headers.get("accept").and_then(|v| v.to_str().ok()),
+                    Some("application/json")
+                );
                 let payload: Value = serde_json::from_slice(&body).expect("vision json");
                 assert_eq!(
                     payload.get("model").and_then(Value::as_str),
@@ -477,4 +500,122 @@ async fn llm_gateway_gemini_403_does_not_mark_upstream_unauthorized_and_pool_fai
         .expect("explicit Admin clear resets Account Health");
     assert_eq!(cleared_view.status, GatewayAccountStatus::Active);
     assert_eq!(cleared_view.last_error, None);
+}
+
+#[tokio::test]
+async fn llm_gateway_gemini_returns_the_tool_call_signature_with_the_tool_result() {
+    use std::sync::Mutex;
+
+    use llm_types::ChatMessage;
+    use serde_json::{Value, json};
+
+    let hub = create_test_hub().await;
+    let challenge = hub
+        .start_oauth_login(StartOAuthLoginRequest {
+            vendor: GatewayVendor::Gemini,
+            label: "signature".to_owned(),
+            redirect_uri: None,
+        })
+        .await
+        .expect("start gemini oauth");
+    hub.complete_oauth_login(
+        &challenge.session_id,
+        OAuthCallbackSubmission {
+            callback_url_or_code: "signature_code".to_owned(),
+            state: None,
+        },
+    )
+    .await
+    .expect("complete gemini oauth");
+
+    let bodies = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let app = Router::new()
+        .route(
+            "/v1internal:streamGenerateContent",
+            post(
+                |State(bodies): State<Arc<Mutex<Vec<Value>>>>, body: axum::body::Bytes| async move {
+                    bodies
+                        .lock()
+                        .expect("bodies")
+                        .push(serde_json::from_slice(&body).expect("envelope json"));
+                    let event = json!({"response": {"candidates": [{
+                        "content": {"role": "model", "parts": [
+                            {
+                                "functionCall": {"id": "c1", "name": "list", "args": {}},
+                                "thoughtSignature": "c2lnbmF0dXJl",
+                            },
+                            {"functionCall": {"id": "c2", "name": "list", "args": {}}},
+                        ]},
+                        "finishReason": "STOP",
+                    }]}});
+                    (
+                        [("content-type", "text/event-stream")],
+                        format!("data: {event}\n\n"),
+                    )
+                },
+            ),
+        )
+        .with_state(Arc::clone(&bodies));
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+    let addr = listener.local_addr().expect("addr");
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    let provider = WireHarness::new(
+        &hub,
+        &WireConfig {
+            gateway_binding: GatewayBinding::Pool(GatewayVendor::Gemini),
+            model: "gemini-4-hydrogen-medium".to_owned(),
+            base_url: Some(Url::parse(&format!("http://{addr}/v1internal")).expect("url")),
+            max_tokens: Some(1000),
+            reasoning_effort: None,
+            temperature_percent: Some(70),
+        },
+    );
+
+    let mut request = LlmRequest::text_turn("list".to_owned());
+    let mut stream = provider.stream(request.clone()).await.expect("first round");
+    let mut calls = Vec::new();
+    while let Some(event) = stream.next().await {
+        if let LlmEvent::ToolCall(call) = event.expect("event") {
+            calls.push(call);
+        }
+    }
+    request
+        .messages
+        .push(ChatMessage::AssistantToolCalls { calls });
+    for id in ["c1", "c2"] {
+        request.messages.push(ChatMessage::ToolResult {
+            tool_call_id: id.to_owned(),
+            content: "{}".to_owned(),
+        });
+    }
+    request.messages.push(ChatMessage::User {
+        content: "and now?".to_owned(),
+    });
+    let _ = provider.stream(request).await.expect("second round");
+
+    let bodies = bodies.lock().expect("bodies");
+    let parts = &bodies[1]["request"]["contents"][1]["parts"];
+    assert_eq!(parts[0]["thoughtSignature"], "c2lnbmF0dXJl");
+    assert!(
+        parts[1].get("thoughtSignature").is_none(),
+        "a call without a signature is sent back without one"
+    );
+    let last_turn = bodies[1]["request"]["contents"][2]["parts"]
+        .as_array()
+        .expect("last turn");
+    assert_eq!(last_turn[0]["text"], "and now?");
+    assert_eq!(last_turn[1]["functionResponse"]["id"], "c1");
+    assert_eq!(last_turn[2]["functionResponse"]["id"], "c2");
+    assert!(
+        bodies[1]["request"]["generationConfig"]
+            .get("temperature")
+            .is_none(),
+        "Gemini 4 rejects sampling parameters"
+    );
+    assert_eq!(
+        bodies[0]["request"]["sessionId"], bodies[1]["request"]["sessionId"],
+        "one conversation keeps one session"
+    );
 }

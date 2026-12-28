@@ -285,6 +285,7 @@ impl SessionActor {
         if !self.advance_generation() {
             return Err(DirectSpeechError::ShuttingDown);
         }
+        self.turn_latency = None;
         if self.begin_active_turn().is_none() {
             return Err(DirectSpeechError::CapacityReached);
         }
@@ -474,14 +475,85 @@ impl SessionActor {
             generation = context.identity.generation(),
             "LLM operation could not start"
         );
-        self.complete_recognition();
+        self.finish_failed_turn();
     }
 
     fn terminalize_llm_failure(&mut self) {
         self.llm_operation = None;
         self.llm_backlog.clear();
+        self.speech_output.cancel();
         self.generated_response.clear();
-        self.complete_recognition();
+        self.finish_failed_turn();
+    }
+
+    /// Ends a turn that has no answer. A physical Device has no screen text for the failure, so it
+    /// plays a short tone in a turn of its own; the Web Assistant shows `turn_status` instead.
+    fn finish_failed_turn_with(&mut self, tone: bool) {
+        self.release_active_turn();
+        if !tone || self.begin_active_turn().is_none() {
+            self.complete_recognition();
+            return;
+        }
+        self.speech_origin = SpeechOrigin::ErrorTone;
+        self.turn_latency = None;
+        self.phase = SessionPhase::Processing;
+        if self
+            .speech_output
+            .play_pcm(crate::audio::error_tone())
+            .is_err()
+        {
+            self.fail_speech_delivery();
+        }
+    }
+
+    pub(super) fn finish_failed_turn(&mut self) {
+        let tone = self.failure_needs_tone();
+        self.finish_failed_turn_with(tone);
+    }
+
+    /// Only a turn the user spoke: a failed reminder or direct request reports to its caller.
+    fn failure_needs_tone(&self) -> bool {
+        self.error_tone
+            && self.direct_request_id.is_none()
+            // A tone that fails must not start another. The origin outlives the tone's own turn.
+            && !(self.turn.is_some() && self.speech_origin == SpeechOrigin::ErrorTone)
+            && self.managed_switch_boundary.is_none()
+            && self.admission_gate.is_open()
+    }
+
+    pub(super) fn observe_turn_stage(&mut self, stage: SessionStage) {
+        if let Some((speech_end, next)) = self.turn_latency
+            && stage >= next
+        {
+            self.metrics.observe(stage, speech_end.elapsed());
+            self.turn_latency = match stage {
+                SessionStage::TurnAsrFinal => Some((speech_end, SessionStage::TurnLlmFirstText)),
+                SessionStage::TurnLlmFirstText => Some((speech_end, SessionStage::TurnFirstPacket)),
+                SessionStage::TurnFirstPacket => Some((speech_end, SessionStage::TurnFirstAudio)),
+                _ => None,
+            };
+        }
+    }
+
+    /// Starts the first segment of a buffered round before the round is known to be the answer.
+    /// It is neither shown nor played until the round ends without a tool call (ADR 0018).
+    fn synthesize_buffered_round(&mut self) {
+        let Some(round) = &mut self.llm_round else {
+            return;
+        };
+        // An empty delta must not hold speech: only spoken text is cancelled by a tool call.
+        if !round.calls.is_empty()
+            || round.spoken == round.prose.len()
+            || !self.speech_output.has_pending_capacity()
+        {
+            return;
+        }
+        self.speech_output.hold();
+        let result = self.speech_output.push_delta(&round.prose[round.spoken..]);
+        round.spoken = round.prose.len();
+        if result.is_err() {
+            self.fail_speech_delivery();
+        }
     }
 
     pub(super) fn terminalize_turn_failure(&mut self, failure: TurnFailure) {
@@ -512,8 +584,10 @@ impl SessionActor {
         }
         match event {
             LlmRuntimeEvent::TextDelta { text, .. } => {
+                self.observe_turn_stage(SessionStage::TurnLlmFirstText);
                 if let Some(round) = &mut self.llm_round {
                     round.prose.push_str(&text);
+                    self.synthesize_buffered_round();
                     return;
                 }
                 self.generated_response.push_str(&text);
@@ -531,8 +605,10 @@ impl SessionActor {
                         event = "llm_final_round_finished",
                         "LLM final no-tool round finished"
                     );
-                    self.generated_response = round.prose.clone();
-                    self.llm_backlog.hold(round.prose);
+                    self.speech_output.release_hold();
+                    self.llm_backlog
+                        .hold(round.prose[round.spoken..].to_owned());
+                    self.generated_response = round.prose;
                 }
                 info!(
                     subsystem = "voice.llm",
@@ -559,6 +635,9 @@ impl SessionActor {
                     return;
                 };
                 round.calls.push(call);
+                if std::mem::take(&mut round.spoken) > 0 {
+                    self.speech_output.cancel();
+                }
             }
             LlmRuntimeEvent::Failed { reason, .. } => {
                 self.llm_operation = None;
@@ -636,6 +715,9 @@ impl SessionActor {
         loop {
             let polled = self.speech_output.poll_at(now);
             self.record_tts_admission_events();
+            if self.speech_output.has_audio() {
+                self.observe_turn_stage(SessionStage::TurnFirstPacket);
+            }
             let event = match polled {
                 Ok(Some(event)) => event,
                 Ok(None) => break,
@@ -726,7 +808,10 @@ impl SessionActor {
             self.fail_speech_delivery();
             return std::ops::ControlFlow::Break(());
         }
-        if self.speech_origin != SpeechOrigin::Llm {
+        if !matches!(
+            self.speech_origin,
+            SpeechOrigin::Llm | SpeechOrigin::ErrorTone
+        ) {
             let payload = self
                 .tts_frame("sentence_start")
                 .with_text(&self.generated_response)
@@ -748,6 +833,7 @@ impl SessionActor {
             turn_id,
             packet,
         };
+        self.observe_turn_stage(SessionStage::TurnFirstAudio);
         match self.audio_tx.try_send(message) {
             Ok(()) => std::ops::ControlFlow::Continue(()),
             Err(mpsc::error::TrySendError::Full(message)) => {
@@ -800,6 +886,7 @@ impl SessionActor {
         self.turn_status_outcome = "failed";
         let writer_owns_terminal_outcome = self.tts_started;
         let failed_generation = self.generation;
+        let tone = self.failure_needs_tone();
         if !writer_owns_terminal_outcome {
             self.cancel_pending_actions_for_active_turn();
         }
@@ -816,7 +903,7 @@ impl SessionActor {
             "Speech delivery failed; generation advanced"
         );
         if !writer_owns_terminal_outcome {
-            self.complete_recognition();
+            self.finish_failed_turn_with(tone);
         }
     }
 
@@ -992,6 +1079,6 @@ fn speech_source(origin: &SpeechOrigin) -> &'static str {
         SpeechOrigin::AdminDirect => "admin_direct",
         SpeechOrigin::ClientDirect => "client_direct",
         SpeechOrigin::Reminder { .. } => "reminder",
-        SpeechOrigin::Llm | SpeechOrigin::ToolDirect => "tool_direct",
+        SpeechOrigin::Llm | SpeechOrigin::ToolDirect | SpeechOrigin::ErrorTone => "tool_direct",
     }
 }

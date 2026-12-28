@@ -130,6 +130,15 @@ const WIKI_INGESTOR_TOOLS: &[&str] = &[
     "chart_get",
 ];
 
+/// Read-only on purpose: the reviewer reports, `wiki_ingestor` corrects.
+const WIKI_REVIEWER_TOOLS: &[&str] = &[
+    "wiki_tree",
+    "wiki_get",
+    "wiki_multi_get",
+    "wiki_query",
+    "wiki_review_submit",
+];
+
 const WIKI_CURATOR_TOOLS: &[&str] = &[
     "skill",
     "wiki_tree",
@@ -337,6 +346,23 @@ pub const AGENT_SPECS: &[AgentSpec] = &[
             "trading-chart",
             "wiki-query",
         ],
+        default_subagents: &[],
+    },
+    // Run by the auto-flow only, so `wiki_root` does not list it among its sub-agents.
+    AgentSpec {
+        id: "wiki_reviewer",
+        flow_id: "wiki",
+        parent_id: Some("wiki_root"),
+        mode: AgentMode::All,
+        user_routable: false,
+        default_enabled: true,
+        default_description: "Compares the Wiki pages of a newly ingested source with that source and reports what is missing or wrong. Turn it off to skip the review.",
+        default_prompt: prompts::WIKI_REVIEWER,
+        default_steps: 30,
+        default_allowed_tools: WIKI_REVIEWER_TOOLS,
+        available_tools: WIKI_REVIEWER_TOOLS,
+        default_allowed_skills: &[],
+        suggested_skills: &[],
         default_subagents: &[],
     },
     AgentSpec {

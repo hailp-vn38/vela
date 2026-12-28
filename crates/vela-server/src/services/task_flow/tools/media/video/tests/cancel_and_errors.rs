@@ -39,7 +39,6 @@ async fn video_create_stops_waiting_for_the_provider_when_the_job_is_cancelled()
     let vid_tool = VideoCreateTool::new(Arc::new(HangingVideoBackend {
         started: Arc::clone(&started),
     }))
-    .with_output_dir(dir.path().join("videos"))
     .into_host_tool();
 
     let gw = ScriptedGateway::with_provider("test");
@@ -150,9 +149,7 @@ async fn unmeasurable_video_not_complete() {
     let dir = tempfile::tempdir().unwrap();
     let prompt_path = dir.path().join("prompt.md");
     std::fs::write(&prompt_path, "You are a media creator.").unwrap();
-    let vid_tool = VideoCreateTool::new(Arc::new(UnmeasurableVideoBackend))
-        .with_output_dir(dir.path().join("videos"))
-        .into_host_tool();
+    let vid_tool = VideoCreateTool::new(Arc::new(UnmeasurableVideoBackend)).into_host_tool();
 
     let gw = ScriptedGateway::with_provider("test");
     gw.push_tool_calls(

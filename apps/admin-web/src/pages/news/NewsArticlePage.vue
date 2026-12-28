@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, ArrowRight, ArrowUpRight, Layers, Languages, Newspaper } from '@lucide/vue'
+import { ArrowLeft, ArrowRight, ArrowUpRight, Layers, Languages, Newspaper, Sparkles } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
@@ -8,6 +8,7 @@ import { newsApi } from '@/api/news'
 import type { NewsArticleDetail, NewsArticleSummary, NewsTopic } from '@/api/types/news'
 import { useI18n } from '@/composables/useI18n'
 import { renderMarkdown } from '@/lib/markdown'
+import { detailStatusLabel } from './detail-status'
 
 const route = useRoute()
 const { t, formatDateTime } = useI18n()
@@ -21,6 +22,8 @@ const relatedLoading = ref(false)
 const topicName = computed(() => topics.value.find(topic => topic.slug === article.value?.topic_slug)?.name)
 const showRelated = computed(() => relatedLoading.value || related.value.length > 0)
 const markdown = computed(() => renderMarkdown(article.value?.markdown ?? ''))
+const aiSummary = computed(() => renderMarkdown(article.value?.ai_summary ?? ''))
+const translation = ref<'idle' | 'running' | 'failed'>('idle')
 const coverUrl = computed(() => {
   const image = article.value?.image_url
   return image && !coverFailed.value && !article.value?.markdown.includes(image) ? image : null
@@ -40,6 +43,19 @@ async function loadRelated(detail: NewsArticleDetail, signal: AbortSignal) {
   }
 }
 
+async function loadTranslation(id: number, signal: AbortSignal) {
+  translation.value = 'running'
+  try {
+    const translated = await newsApi.article(id, signal)
+    if (signal.aborted) return
+    article.value = translated
+    translation.value = translated.markdown_translated_lang ? 'idle' : 'failed'
+  } catch {
+    // The original stays readable.
+    if (!signal.aborted) translation.value = 'failed'
+  }
+}
+
 async function load() {
   const id = Number(route.params.articleId)
   controller?.abort()
@@ -50,6 +66,7 @@ async function load() {
   relatedLoading.value = false
   coverFailed.value = false
   loading.value = true
+  translation.value = 'idle'
   error.value = ''
   if (!Number.isSafeInteger(id) || id < 1) {
     error.value = t('news.articleNotFound')
@@ -57,10 +74,11 @@ async function load() {
     return
   }
   try {
-    const detail = await newsApi.article(id, requestController.signal)
+    const detail = await newsApi.articleWithoutTranslating(id, requestController.signal)
     if (requestController.signal.aborted) return
     article.value = detail
     if (detail.topic_slug) void loadRelated(detail, requestController.signal)
+    if (detail.translation_pending) void loadTranslation(id, requestController.signal)
   } catch (cause) {
     if (!requestController.signal.aborted) {
       error.value = isApiError(cause) && cause.status === 404 ? t('news.articleNotFound') : String(cause)
@@ -108,13 +126,14 @@ onBeforeUnmount(() => {
       <p v-if="loading" role="status" data-testid="news-article-loading" class="news-reader-state">
         {{ t('news.loadingArticle') }}
       </p>
-      <p v-else-if="error" role="alert" class="news-reader-state text-destructive">{{ error }}</p>
+      <p v-else-if="error" role="alert" class="news-reader-state text-danger">{{ error }}</p>
 
       <article v-else-if="article" class="news-reader-article">
         <header class="news-reader-header">
           <div class="news-reader-meta">
             <span class="news-reader-publication"><Newspaper :size="17" aria-hidden="true" />{{ article.source_name }}</span>
             <time v-if="article.published_at" :datetime="article.published_at">{{ formatDateTime(article.published_at) }}</time>
+            <span v-if="article.detail_status !== 'ready'" data-testid="news-article-status">{{ detailStatusLabel(article, t) }}</span>
           </div>
           <h1>{{ article.title || article.original_title }}</h1>
           <p v-if="article.summary" class="news-reader-summary">{{ article.summary }}</p>
@@ -123,6 +142,14 @@ onBeforeUnmount(() => {
         <img v-if="coverUrl" :src="coverUrl" alt="" referrerpolicy="no-referrer" data-testid="news-article-cover" class="news-reader-cover" @error="coverFailed = true">
 
         <div class="news-reader-body">
+          <section v-if="article.ai_summary" class="news-reader-ai" aria-labelledby="news-ai-summary" data-testid="news-ai-summary">
+            <h2 id="news-ai-summary"><Sparkles :size="16" aria-hidden="true" />{{ t('news.aiSummary') }}</h2>
+            <div class="news-markdown" v-html="aiSummary" />
+          </section>
+          <p v-if="translation !== 'idle'" role="status" class="news-reader-translation" data-testid="news-translation-status">
+            <Languages :size="16" aria-hidden="true" />
+            {{ t(translation === 'running' ? 'news.translating' : 'news.translationFailed') }}
+          </p>
           <p v-if="article.markdown_translated_lang" class="news-reader-translation" data-testid="news-article-translation">
             <Languages :size="16" aria-hidden="true" />
             {{ t('news.translatedTo', { language: article.markdown_translated_lang }) }}
@@ -311,6 +338,23 @@ onBeforeUnmount(() => {
   margin-bottom: 1rem;
   color: var(--muted-foreground);
   font-size: 0.8125rem;
+}
+
+.news-reader-ai {
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--muted);
+}
+
+.news-reader-ai h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  margin-bottom: 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
 .news-reader-original {

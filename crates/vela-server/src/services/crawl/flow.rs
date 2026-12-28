@@ -1,6 +1,6 @@
-use std::{str::FromStr, time::Duration};
+use std::time::Duration;
 
-use cron::Schedule;
+use recurrence::Recurrence;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use url::Url;
@@ -241,7 +241,9 @@ impl CrawlFlow {
             ));
         }
         if let Some(schedule) = &self.schedule {
-            parse_cron_schedule(schedule)?;
+            Recurrence::parse(schedule, &self.timezone).map_err(|_| {
+                FlowValidationError::new("schedule", "must be a valid cron expression")
+            })?;
         }
 
         if self.crawl.seeds.is_empty() {
@@ -463,24 +465,6 @@ fn validate_allowed_url(
         ));
     }
     Ok(())
-}
-
-/// Parses five-field cron expressions used by Crawl Flow and the seconds-first forms accepted by
-/// the `cron` crate. The crate does not accept the standard five-field form directly.
-pub fn parse_cron_schedule(expression: &str) -> Result<Schedule, FlowValidationError> {
-    let fields = expression.split_whitespace().count();
-    let normalized = match fields {
-        5 => format!("0 {expression}"),
-        6 | 7 => expression.to_owned(),
-        _ => {
-            return Err(FlowValidationError::new(
-                "schedule",
-                "must be a valid cron expression",
-            ));
-        }
-    };
-    Schedule::from_str(&normalized)
-        .map_err(|_| FlowValidationError::new("schedule", "must be a valid cron expression"))
 }
 
 #[cfg(test)]

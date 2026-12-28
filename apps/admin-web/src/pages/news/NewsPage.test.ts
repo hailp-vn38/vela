@@ -37,6 +37,8 @@ const article = {
   published_at: '2026-12-01T08:00:00Z',
   discovered_at: 1796000000,
   image_url: null,
+  detail_status: 'ready' as const,
+  detail_error: null as string | null,
 }
 const untranslatedArticle = { ...article, id: 42, title: 'Original headline', original_title: 'Original headline' }
 
@@ -66,10 +68,26 @@ describe('NewsPage.vue', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(newsApi.articles).mockResolvedValue({ items: [article, untranslatedArticle], page: 1, page_size: 20, total: 2 })
-    vi.mocked(newsApi.sources).mockResolvedValue([{ id: 3, name: 'Vela News', rss_url: 'https://news.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: null, created_at: 1 }])
+    vi.mocked(newsApi.sources).mockResolvedValue([{ id: 3, name: 'Vela News', rss_url: 'https://news.example/feed', topic_id: 5, language: 'en', enabled: true, translate: 'auto', fetch_detail: true, content_selector: null, created_at: 1, details_ready: 45, details_attempted: 50 }])
     vi.mocked(newsApi.topics).mockResolvedValue([{ id: 5, slug: 'world', name: 'World' }])
     vi.mocked(newsApi.latestRun).mockResolvedValue(run)
     vi.mocked(newsApi.refresh).mockResolvedValue({ accepted: true, run_id: null })
+  })
+
+  it('labels how much of each article was fetched', async () => {
+    const items = [
+      article,
+      { ...article, id: 43, detail_status: 'failed' as const, detail_error: 'http_403' },
+      { ...article, id: 44, detail_status: 'summary_only' as const },
+    ]
+    vi.mocked(newsApi.articles).mockResolvedValue({ items, page: 1, page_size: 20, total: 3 })
+    const wrapper = await mountPage()
+    await flushPromises()
+
+    const labels = items.map(item => wrapper.get(`[data-testid="news-detail-status-${item.id}"]`).text())
+    expect(labels[1]).toContain('403')
+    expect(new Set(labels).size).toBe(3)
+    wrapper.unmount()
   })
 
   afterEach(() => {

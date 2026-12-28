@@ -136,6 +136,7 @@ impl LlmProvider for SwitchScriptLlm {
                     id: "switch-1".into(),
                     name: SWITCH_TEMPLATE_TOOL_NAME.into(),
                     arguments: serde_json::json!({"template": template}),
+                    signature: None,
                 })),
                 Ok(LlmEvent::Finished),
             ])));

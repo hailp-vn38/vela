@@ -99,6 +99,7 @@ impl ModelGateway for SkillGateway {
                     id: "call-skill".into(),
                     name: "skill".into(),
                     arguments: serde_json::json!({"id":"guide"}),
+                    signature: None,
                 }],
                 usage: None,
             })
@@ -236,6 +237,7 @@ impl ModelGateway for DeniedSkillGateway {
                     id: "denied-skill".into(),
                     name: "skill".into(),
                     arguments: serde_json::json!({"id":"beta"}),
+                    signature: None,
                 }],
                 usage: None,
             })

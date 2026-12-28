@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowDownRight, ArrowLeft, ChevronDown, Clock3, Languages, Plus, Radio, Rss, Tags } from '@lucide/vue'
+import { ArrowDownRight, ArrowLeft, ChevronDown, Clock3, Languages, Plus, Radio, Rss, Tags, Trash2, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 
@@ -13,9 +13,8 @@ const sources = ref<NewsSource[]>([])
 const topics = ref<NewsTopic[]>([])
 const activeSourceCount = computed(() => sources.value.filter(source => source.enabled).length)
 const topicNames = computed(() => new Map(topics.value.map(topic => [topic.id, topic.name])))
-const settings = ref<NewsSettings>({ refresh_times: [], timezone: 'UTC', target_language: 'en', llm_enabled: false, llm_provider: '' })
+const settings = ref<NewsSettings>({ refresh_times: [], timezone: 'UTC', target_language: 'en', llm_enabled: false, llm_provider: '', retention_days: 90 })
 const llmProviders = ref<NewsLlmProvider[]>([])
-const refreshTimesText = ref('')
 const loading = ref(true)
 const savingSettings = ref(false)
 const error = ref('')
@@ -55,7 +54,6 @@ async function load() {
     topics.value = topicList
     settings.value = currentSettings
     llmProviders.value = providerList
-    refreshTimesText.value = currentSettings.refresh_times.join(', ')
     sourceDraft.topic_id = topicList[0]?.id ?? 0
   } catch (cause) {
     if (!controller.signal.aborted) error.value = String(cause)
@@ -169,14 +167,14 @@ async function saveSettings() {
   error.value = ''
   try {
     const saved = await newsApi.updateSettings({
-      refresh_times: refreshTimesText.value.split(',').map(value => value.trim()).filter(Boolean),
+      refresh_times: [...new Set(settings.value.refresh_times)].filter(Boolean).sort(),
       timezone: settings.value.timezone,
       target_language: settings.value.target_language,
       llm_enabled: settings.value.llm_enabled,
       llm_provider: settings.value.llm_provider,
+      retention_days: settings.value.retention_days,
     })
     settings.value = saved
-    refreshTimesText.value = saved.refresh_times.join(', ')
   } catch (cause) {
     error.value = String(cause)
   } finally {
@@ -221,7 +219,7 @@ onBeforeUnmount(() => controller?.abort())
       </nav>
     </header>
 
-    <p v-if="error" role="alert" class="news-settings-message text-destructive">{{ error }}</p>
+    <p v-if="error" role="alert" class="news-settings-message text-danger">{{ error }}</p>
     <p v-if="loading" role="status" data-testid="news-settings-loading" class="news-settings-message">{{ t('news.loadingSettings') }}</p>
 
     <div v-else class="news-settings-layout">
@@ -256,7 +254,7 @@ onBeforeUnmount(() => controller?.abort())
                   <Button type="submit" data-testid="news-source-create">{{ t('news.createSource') }}</Button>
                   <Button type="button" data-testid="news-source-feed-test-new" :disabled="testingFeedKey === 'new'" variant="outline" @click="testFeed(sourceDraft.rss_url, 'new')">{{ testingFeedKey === 'new' ? t('news.testingFeed') : t('news.testFeed') }}</Button>
                 </div>
-                <p v-if="feedTestResults.new" data-testid="news-source-feed-result-new" :role="feedTestResults.new.failed ? 'alert' : 'status'" class="news-feed-result" :class="feedTestResults.new.failed ? 'text-destructive' : 'text-muted-foreground'">{{ feedTestResults.new.message }}</p>
+                <p v-if="feedTestResults.new" data-testid="news-source-feed-result-new" :role="feedTestResults.new.failed ? 'alert' : 'status'" class="news-feed-result" :class="feedTestResults.new.failed ? 'text-danger' : 'text-muted-foreground'">{{ feedTestResults.new.message }}</p>
               </form>
             </details>
 
@@ -266,6 +264,7 @@ onBeforeUnmount(() => controller?.abort())
                 <span class="news-source-info">
                   <strong>{{ source.name || t('news.source') }}</strong>
                   <span>{{ source.rss_url }}</span>
+                  <span v-if="source.fetch_detail && source.details_attempted" :data-testid="`news-source-rate-${source.id}`">{{ t('news.detailRate', { ready: source.details_ready, total: source.details_attempted }) }}</span>
                 </span>
                 <span v-if="topicNames.has(source.topic_id)" class="news-source-topic">{{ topicNames.get(source.topic_id) }}</span>
                 <span class="news-source-state" :data-enabled="source.enabled">
@@ -289,9 +288,9 @@ onBeforeUnmount(() => controller?.abort())
                 <div class="news-form-actions">
                   <Button type="button" :data-testid="`news-source-save-${source.id}`" @click="saveSource(source)">{{ t('news.save') }}</Button>
                   <Button type="button" :data-testid="`news-source-feed-test-${source.id}`" :disabled="testingFeedKey === String(source.id)" variant="outline" @click="testFeed(source.rss_url, String(source.id))">{{ testingFeedKey === String(source.id) ? t('news.testingFeed') : t('news.testFeed') }}</Button>
-                  <Button type="button" :data-testid="`news-source-delete-${source.id}`" variant="ghost" class="text-destructive hover:text-destructive" @click="deleteSource(source.id)">{{ t('news.delete') }}</Button>
+                  <Button type="button" :data-testid="`news-source-delete-${source.id}`" variant="ghost" class="text-danger hover:text-danger" @click="deleteSource(source.id)">{{ t('news.delete') }}</Button>
                 </div>
-                <p v-if="feedTestResults[String(source.id)]" :data-testid="`news-source-feed-result-${source.id}`" :role="feedTestResults[String(source.id)]?.failed ? 'alert' : 'status'" class="news-feed-result" :class="feedTestResults[String(source.id)]?.failed ? 'text-destructive' : 'text-muted-foreground'">{{ feedTestResults[String(source.id)]?.message }}</p>
+                <p v-if="feedTestResults[String(source.id)]" :data-testid="`news-source-feed-result-${source.id}`" :role="feedTestResults[String(source.id)]?.failed ? 'alert' : 'status'" class="news-feed-result" :class="feedTestResults[String(source.id)]?.failed ? 'text-danger' : 'text-muted-foreground'">{{ feedTestResults[String(source.id)]?.message }}</p>
               </div>
             </details>
           </div>
@@ -311,7 +310,7 @@ onBeforeUnmount(() => controller?.abort())
               <label class="news-label">{{ t('news.name') }}<input v-model="topic.name" :data-testid="`news-topic-name-${topic.id}`" class="news-field" /></label>
               <div class="news-topic-actions">
                 <Button type="button" variant="outline" :data-testid="`news-topic-save-${topic.id}`" @click="saveTopic(topic)">{{ t('news.save') }}</Button>
-                <Button type="button" :data-testid="`news-topic-delete-${topic.id}`" variant="ghost" class="text-destructive hover:text-destructive" @click="deleteTopic(topic.id)">{{ t('news.delete') }}</Button>
+                <Button type="button" :data-testid="`news-topic-delete-${topic.id}`" variant="ghost" class="text-danger hover:text-danger" @click="deleteTopic(topic.id)">{{ t('news.delete') }}</Button>
               </div>
             </div>
             <form class="news-topic-row news-topic-create" data-testid="news-topic-create-form" @submit.prevent="createTopic">
@@ -331,7 +330,16 @@ onBeforeUnmount(() => controller?.abort())
         <form data-testid="news-settings-form" @submit.prevent="saveSettings">
           <div class="news-policy-fields">
             <p id="news-settings-schedule-hint">{{ t('news.scheduleDescription') }}</p>
-            <label class="news-label">{{ t('news.refreshTimes') }}<input v-model="refreshTimesText" data-testid="news-refresh-times" aria-describedby="news-settings-schedule-hint" :placeholder="t('news.refreshTimesHint')" class="news-field" /></label>
+            <div class="news-label" role="group" aria-labelledby="news-refresh-times-label" aria-describedby="news-settings-schedule-hint">
+              <span id="news-refresh-times-label">{{ t('news.refreshTimes') }}</span>
+              <div class="news-times">
+                <div v-for="(_, index) in settings.refresh_times" :key="index" class="news-time">
+                  <input v-model="settings.refresh_times[index]" type="time" required :data-testid="`news-refresh-time-${index}`" :aria-label="`${t('news.refreshTimes')} ${index + 1}`" class="news-field" />
+                  <button type="button" :data-testid="`news-refresh-time-remove-${index}`" :disabled="settings.refresh_times.length === 1" :aria-label="`${t('news.removeRefreshTime')} ${settings.refresh_times[index]}`" @click="settings.refresh_times.splice(index, 1)"><X :size="15" aria-hidden="true" /></button>
+                </div>
+                <Button type="button" variant="outline" data-testid="news-refresh-time-add" @click="settings.refresh_times.push('')"><Plus :size="15" aria-hidden="true" />{{ t('news.addRefreshTime') }}</Button>
+              </div>
+            </div>
             <label class="news-label">{{ t('news.timezone') }}<input v-model="settings.timezone" data-testid="news-timezone" class="news-field" /></label>
           </div>
           <fieldset class="news-translation">
@@ -345,6 +353,18 @@ onBeforeUnmount(() => controller?.abort())
                   <option v-for="provider in llmProviders" :key="provider.key" :value="provider.key">{{ provider.name }} · {{ provider.model }}{{ provider.is_default ? ` (${t('news.llmProviderIsDefault')})` : '' }}</option>
                 </select>
               </label>
+            </div>
+          </fieldset>
+          <fieldset class="news-translation">
+            <legend><Trash2 :size="17" aria-hidden="true" />{{ t('news.retentionSettings') }}</legend>
+            <div class="news-policy-fields">
+              <label class="news-label">{{ t('news.retentionDays') }}
+                <select v-model.number="settings.retention_days" data-testid="news-retention-days" aria-describedby="news-settings-retention-hint" class="news-field">
+                  <option v-for="days in 7" :key="days" :value="days">{{ days }} {{ t(days === 1 ? 'news.day' : 'news.days') }}</option>
+                  <option :value="90">90 {{ t('news.days') }} ({{ t('news.retentionDefault') }})</option>
+                </select>
+              </label>
+              <p id="news-settings-retention-hint">{{ t('news.retentionHint') }}</p>
             </div>
           </fieldset>
           <div class="news-settings-submit"><Button type="submit" data-testid="news-settings-save" :disabled="savingSettings">{{ savingSettings ? t('news.saving') : t('news.saveSettings') }}</Button></div>

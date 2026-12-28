@@ -131,6 +131,23 @@ fn a_new_flow_waits_for_the_cron_time_after_it_was_enabled() {
     assert!(due_flows(&[flow], &BTreeMap::new(), utc(2026, 1, 1, 10, 0, 30)).is_empty());
 }
 
+#[test]
+fn a_re_enabled_flow_waits_for_its_next_cron_time() {
+    let enabled_at = utc(2026, 2, 1, 10, 0, 0);
+    let flow = flow("daily", "0 7 * * *", "UTC", Some(enabled_at.timestamp()));
+    let latest_runs = BTreeMap::from([(
+        "daily".to_owned(),
+        run("daily", utc(2026, 1, 1, 7, 0, 0).timestamp()),
+    )]);
+    let flows = [flow];
+
+    assert!(due_flows(&flows, &latest_runs, utc(2026, 2, 1, 10, 1, 0)).is_empty());
+    assert_eq!(
+        due_flows(&flows, &latest_runs, utc(2026, 2, 2, 7, 1, 0)),
+        ["daily"]
+    );
+}
+
 #[tokio::test]
 async fn scheduler_loop_runs_due_flows_once_per_interval() {
     let root = std::env::temp_dir().join(format!("crawl-scheduler-{}", uuid::Uuid::new_v4()));

@@ -1,0 +1,31 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Mẫu tiếng báo đã kết nối</title>
+<!-- Đã chọn "Ting"; firmware tính lại ở src/audio/chime.c. Bấm để nghe. Tiếng được tính từ bảng SOUND ngay trong trang, 16 kHz mono, nên firmware tính lại y hệt được. -->
+<style>
+@font-face{font-family:M;src:url(../../fonts/Montserrat-Medium.ttf)}
+*{box-sizing:border-box;margin:0}body{font:500 18px/1.45 M,sans-serif;background:#1a1530;color:#fff3e2;min-height:100vh;padding:28px 20px}
+main{max-width:720px;margin:auto}h1{font-weight:500;font-size:34px;line-height:1.2;letter-spacing:-1px;margin-bottom:20px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.g button{font:inherit;text-align:left;border:0;border-radius:28px;padding:22px;color:#1a1530;cursor:pointer}.g button:focus-visible{outline:4px solid #fff3e2}
+.g b{display:block;font-weight:500;font-size:30px}.g canvas{display:block;width:100%;height:64px;margin:12px 0 8px}
+label{display:flex;gap:12px;align-items:center;margin-top:20px;cursor:pointer}input{width:22px;height:22px;accent-color:#ffc15a}
+</style><main><h1>Tiếng báo đã kết nối</h1><div class="g" id="g"></div><label><input type="checkbox" id="small" checked>Giả lập loa nhỏ của panel (bớt tiếng trầm)</label><label><input type="checkbox" id="flow">Nghe trong ngữ cảnh: chờ kết nối 0,6 giây rồi mới kêu</label></main>
+<script>
+const RATE=16000;
+// note: [lúc bắt đầu (s), tần số (Hz), độ to, thời gian tắt dần (s), trượt cao độ lúc đầu]; over: các họa âm [tỉ lệ tần số, độ to, tỉ lệ thời gian tắt]
+const BELL=[[1,1,1],[2.76,.32,.45],[5.4,.1,.2]],SOFT=[[1,1,1],[2,.18,.5],[3,.05,.3]];
+const SOUND=[
+ {id:'ting',name:'Ting',bg:'#ffc15a',about:'Một tiếng chuông nhỏ, trong và gọn',len:.42,over:BELL,note:[[0,1319,1,.085,0]]},
+ {id:'ting-ting',name:'Ting ting',bg:'#7fe0b8',about:'Hai nốt đi lên, nghe như "mời nói"',len:.46,over:BELL,note:[[0,988,.75,.05,0],[.095,1480,1,.08,0]]},
+ {id:'giot-nuoc',name:'Giọt nước',bg:'#8fd3ff',about:'Mềm và ngắn nhất, ít gây giật mình',len:.24,over:SOFT,note:[[0,1250,1,.045,-.45]]},
+ {id:'chuong-thuyen',name:'Chuông thuyền',bg:'#ff8d5c',about:'Ấm hơn, ngân lâu hơn, hợp cảnh vịnh',len:.7,over:[[1,1,1],[1.5,.3,.7],[2.4,.35,.5],[3.8,.14,.3]],note:[[0,784,1,.16,0]]}];
+function synth(s){const n=Math.round(s.len*RATE),o=new Float32Array(n);
+ for(const [t0,f,a,d,slide] of s.note)for(const [r,w,k] of s.over){let ph=0;for(let i=Math.round(t0*RATE);i<n;i++){const t=i/RATE-t0;ph+=2*Math.PI*f*r*(1+slide*Math.exp(-t/.018))/RATE;o[i]+=a*w*Math.min(1,t/.002)*Math.exp(-t/(d*k))*Math.sin(ph)}}
+ const p=o.reduce((m,v)=>Math.max(m,Math.abs(v)),0),fade=.03*RATE;for(let i=0;i<n;i++)o[i]*=.5/p*Math.min(1,(n-1-i)/fade);return o}
+if(typeof module=='object')module.exports={SOUND,synth,RATE};else{
+let C;const play=s=>{C=C||new AudioContext();C.resume();const d=synth(s),b=C.createBuffer(1,d.length,RATE);b.copyToChannel(d,0);const n=C.createBufferSource();n.buffer=b;let e=n;
+ if(document.getElementById('small').checked)for(let i=0;i<2;i++){const h=C.createBiquadFilter();h.type='highpass';h.frequency.value=600;e.connect(h);e=h}
+ e.connect(C.destination);n.start(C.currentTime+(document.getElementById('flow').checked?.6:0))};
+for(const s of SOUND){const b=document.createElement('button');b.style.background=s.bg;b.innerHTML=`<b>${s.name}</b><canvas width="600" height="128"></canvas>${s.about}<br>${String(s.len).replace('.',',')} giây`;b.onclick=()=>play(s);document.getElementById('g').append(b);
+ const x=b.querySelector('canvas').getContext('2d'),d=synth(s);x.fillStyle='#1a1530';for(let i=0;i<120;i++){const k=Math.round(.7*RATE/120);let m=0;for(let j=0;j<k;j++)m=Math.max(m,Math.abs(d[i*k+j]||0));x.fillRect(i*5,64-m*124,3,Math.max(2,m*248))}}
+}
+</script></html>

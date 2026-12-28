@@ -19,6 +19,7 @@ impl ModelGateway for PanicGateway {
                     id: "panic".into(),
                     name: "panic_tool".into(),
                     arguments: serde_json::json!({}),
+                    signature: None,
                 }],
                 usage: None,
             })
@@ -118,6 +119,7 @@ impl ModelGateway for MutatingGateway {
                 id: "mutating".into(),
                 name: "mutating_tool".into(),
                 arguments: serde_json::json!({}),
+                signature: None,
             }],
             usage: None,
         })

@@ -1,9 +1,10 @@
 //! Auto-flow ingest of the Wiki (spec D9): a loop that turns every new source in `sources/` into
-//! its own Task for `wiki_ingestor`, one at a time, then runs one `wiki_curator` Task to
-//! synthesise and lint once the queue is empty.
+//! its own Task for `wiki_ingestor`, one at a time, has `wiki_reviewer` check each ingested source
+//! (`review`), then runs one `wiki_curator` Task to synthesise and lint once the queue is empty.
 //!
 //! The vault and the Task history are the only record of progress: attempts are counted from
-//! Tasks, and what is pending comes from the wiki's lint. Only the lint signature of the last
+//! Tasks, and what is pending comes from the wiki's lint. Reviews keep their state in the database.
+//! Only the lint signature of the last
 //! synthesis lives in memory.
 
 use std::collections::BTreeSet;
@@ -23,9 +24,11 @@ mod cycle;
 pub(crate) use crate::database::autoflow_ledger as ledger;
 mod plan;
 mod prompt;
+pub(crate) mod review;
 mod signature;
 mod watch;
 
+use crate::database::wiki_reviews::WikiReviews;
 use ledger::CollectionLedger;
 pub(crate) use prompt::ingest_request;
 
@@ -119,6 +122,7 @@ pub(crate) struct AutoFlow {
     pub orchestrator: Arc<Orchestrator>,
     pub wiki: Wiki,
     pub ledger: CollectionLedger,
+    pub reviews: WikiReviews,
     pub shared: Arc<Shared>,
     pub vault_dir: PathBuf,
     /// Scan `sources/` for hand-copied files. Off where a test drives `Shared` itself.
@@ -163,6 +167,11 @@ impl AutoFlowHandle {
     /// Puts a quarantined source back in the queue. `false`: it was not quarantined.
     pub(crate) async fn release(&self, source_rel_path: &str) -> Result<bool, FlowError> {
         attempts::release(&self.flow, source_rel_path).await
+    }
+
+    /// An operator started an ingest of `source_rel_path`: review it afresh afterwards.
+    pub(crate) async fn expect_review(&self, source_rel_path: &str) -> Result<(), FlowError> {
+        review::queue(&self.flow, source_rel_path, true).await
     }
 
     /// Stops the loop (cancelling a wait on a Task, not the Task) and waits for it to end.

@@ -167,6 +167,8 @@ second = client.chat.completions.create(
 print(second.choices[0].message.content)
 ```
 
+Một số model (Gemini) gắn chữ ký vào tool call, trả ở `extra_content.google.thought_signature` của phần tử `tool_calls` (hoặc của item `function_call` với Responses). Gửi lại tool call nguyên vẹn như ví dụ trên; bỏ trường này thì model từ chối lượt sau.
+
 ### Node (openai SDK)
 
 ```js

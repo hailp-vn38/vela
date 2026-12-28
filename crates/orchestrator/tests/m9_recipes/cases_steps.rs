@@ -146,11 +146,9 @@ async fn cancelling_a_recipe_stops_the_active_tool_before_the_next_batch_call() 
     wait_for_count(&started, 1).await;
     o.tasks().cancel(&task.id, &ScopeFilter::Any).await.unwrap();
     wait_for_status(&o, &task.id, TaskStatus::Cancelled).await;
-    // Read-only calls of one batch run side by side, so both may have started; each one that
-    // started is stopped, and nothing runs after the cancel.
+    // The calls of one batch run one after another, so the second never starts.
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let started_n = started.load(Ordering::SeqCst);
-    assert!(started_n >= 1);
-    assert_eq!(stopped.load(Ordering::SeqCst), started_n);
+    assert_eq!(started.load(Ordering::SeqCst), 1);
+    assert_eq!(stopped.load(Ordering::SeqCst), 1);
     o.shutdown().await.unwrap();
 }

@@ -53,7 +53,7 @@ struct ChillAudioTaskAsrSession {
 impl AsrSession for ChillAudioTaskAsrSession {
     fn push_pcm(&mut self, pcm: &PcmF32Mono) -> Result<Vec<AsrEvent>, AsrError> {
         if self.cancelled {
-            return Err(AsrError::Failed(
+            return Err(AsrError::Utterance(
                 "ChillAudio Task ASR session is cancelled".into(),
             ));
         }
@@ -63,7 +63,7 @@ impl AsrSession for ChillAudioTaskAsrSession {
             ));
         }
         if self.samples.len().saturating_add(pcm.samples().len()) > self.max_buffered_samples {
-            return Err(AsrError::Failed(
+            return Err(AsrError::Utterance(
                 "ChillAudio Task ASR utterance exceeds the configured canonical audio limit".into(),
             ));
         }
@@ -73,7 +73,7 @@ impl AsrSession for ChillAudioTaskAsrSession {
 
     fn finish(&mut self) -> Result<AsrResult, AsrError> {
         if self.cancelled {
-            return Err(AsrError::Failed(
+            return Err(AsrError::Utterance(
                 "ChillAudio Task ASR session is cancelled".into(),
             ));
         }
@@ -87,7 +87,7 @@ impl AsrSession for ChillAudioTaskAsrSession {
             .runtime
             .block_on(self.client.transcribe(wav, duration_ms, &self.language))
             .map_err(|error| {
-                AsrError::Failed(format!(
+                AsrError::Utterance(format!(
                     "ChillAudio Task ASR {}",
                     match error {
                         TaskError::Connection => "connection failed",
@@ -112,6 +112,11 @@ impl AsrSession for ChillAudioTaskAsrSession {
             })
             .collect();
         Ok(AsrResult::with_segments(text, segments))
+    }
+
+    /// Warming up would send a real request, so an unreachable service would block the load.
+    fn needs_warmup(&self) -> bool {
+        false
     }
 
     fn reset(&mut self) -> Result<(), AsrError> {

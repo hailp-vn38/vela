@@ -962,6 +962,7 @@ impl AppState {
                 push: crate::services::device_push::DevicePush::from_config(&config.device_push)
                     .map(Arc::new),
                 enrollment_cleaner,
+                firmware: None,
                 enrollment_runtime: Arc::default(),
             },
             background_started: Arc::new(std::sync::atomic::AtomicBool::new(false)),

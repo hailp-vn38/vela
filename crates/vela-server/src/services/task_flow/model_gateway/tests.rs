@@ -5,7 +5,11 @@ use orchestrator::{
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    config::SecretString, providers::ProviderBuildContext,
+    config::SecretString,
+    providers::{
+        ProviderBuildContext,
+        llm::{ChatMessage, LlmEvent, ToolCall},
+    },
     services::task_flow::agent_settings::ResolvedLlmProvider,
 };
 
@@ -113,6 +117,38 @@ async fn direct_tool_call_deltas_are_assembled() {
     assert_eq!(
         response.tool_calls[0].arguments,
         serde_json::json!({"text": "hi"})
+    );
+}
+
+#[tokio::test]
+async fn tool_call_signature_is_sent_back_to_the_model() {
+    let call = ToolCall {
+        id: "c1".into(),
+        name: "list".into(),
+        arguments: serde_json::json!({}),
+        signature: Some("c2ln".into()),
+    };
+    let events =
+        futures_util::stream::iter([Ok(LlmEvent::ToolCall(call.clone())), Ok(LlmEvent::Finished)]);
+    let mut request = request();
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(5);
+    let Ok((response, _)) = super::collect::collect(
+        ::llm_gateway::GatewayCallStream::direct(Box::pin(events)),
+        &request,
+        deadline,
+        &|_| {},
+    )
+    .await
+    else {
+        panic!("the stream finishes");
+    };
+    request
+        .messages
+        .push(ModelMessage::assistant_with_calls("", response.tool_calls));
+
+    assert_eq!(
+        super::convert::llm_request(&request).messages.last(),
+        Some(&ChatMessage::AssistantToolCalls { calls: vec![call] })
     );
 }
 

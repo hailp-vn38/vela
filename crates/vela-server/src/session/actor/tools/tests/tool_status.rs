@@ -14,6 +14,7 @@ fn builtin_tool_status_is_visible_only_to_opted_in_clients() {
             id: "provider-secret-call-id".into(),
             name: EXIT_TOOL_NAME.into(),
             arguments: serde_json::json!({}),
+            signature: None,
         }]);
         let status = std::iter::from_fn(|| rx.try_recv().ok())
             .filter_map(|message| match message {
@@ -60,6 +61,7 @@ fn tool_status_backpressure_does_not_prevent_tool_result_recording() {
         id: "x".into(),
         name: EXIT_TOOL_NAME.into(),
         arguments: serde_json::json!({}),
+        signature: None,
     }]);
     let first = rx
         .try_recv()

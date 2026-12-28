@@ -75,18 +75,48 @@ impl Vault {
         content: &str,
         expect: Option<&Revision>,
     ) -> Result<Applied, WikiError> {
-        self.require_writable()?;
-        let _guard = self.lock_writes()?;
-        self.validate_target(path)?;
-        let target = self.disk_path(path);
-        if let Some(expected) = expect {
-            let current = read_optional(&target)?
+        self.write_if(origin, path, content, |target| {
+            let Some(expected) = expect else {
+                return Ok(());
+            };
+            let current = read_optional(target)?
                 .ok_or_else(|| WikiError::NotFound(path.to_vault_string()))?;
             let current = Revision::of(&current);
             if &current != expected {
                 return Err(WikiError::Conflict { current });
             }
-        }
+            Ok(())
+        })
+    }
+
+    /// Write a new document; fails with `AlreadyExists` instead of replacing one.
+    pub(super) fn create(
+        &self,
+        origin: Origin,
+        path: &DocPath,
+        content: &str,
+    ) -> Result<Applied, WikiError> {
+        self.write_if(origin, path, content, |target| {
+            if target.exists() {
+                return Err(WikiError::AlreadyExists(path.to_vault_string()));
+            }
+            Ok(())
+        })
+    }
+
+    /// `check` sees the target while the write lock is held, so nothing changes in between.
+    fn write_if(
+        &self,
+        origin: Origin,
+        path: &DocPath,
+        content: &str,
+        check: impl FnOnce(&std::path::Path) -> Result<(), WikiError>,
+    ) -> Result<Applied, WikiError> {
+        self.require_writable()?;
+        let _guard = self.lock_writes()?;
+        self.validate_target(path)?;
+        let target = self.disk_path(path);
+        check(&target)?;
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(WikiError::io)?;
         }

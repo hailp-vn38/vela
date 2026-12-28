@@ -32,7 +32,7 @@ function makeHttpServer(): AdminKnowledgeBackend {
         if (previous && body.expected_revision !== undefined && body.expected_revision !== previous.revision) {
           throw new Error('conflict')
         }
-        const page = { ...previous!, body: body.body, revision: (previous?.revision ?? 0) + 1 }
+        const page = { ...previous!, body: body.body, revision: Number(previous?.revision ?? 0) + 1 }
         pages.set(pathId, page)
         return page as T
       }

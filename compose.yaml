@@ -1,5 +1,13 @@
+# Without a limit a json-file log grows until the disk is full.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: '5'
+
 services:
   server:
+    logging: *logging
     image: ${VELA_SERVER_IMAGE:-vela-server:${IMAGE_TAG:-local}}
     build:
       context: .
@@ -16,6 +24,7 @@ services:
       start_period: 30m
 
   web:
+    logging: *logging
     image: ${VELA_WEB_IMAGE:-vela-web:${IMAGE_TAG:-local}}
     build:
       context: .
@@ -29,6 +38,7 @@ services:
   # Device Push Channel broker (ADR 0145). Off unless the `push` profile is enabled.
   mosquitto:
     profiles: [push]
+    logging: *logging
     image: ${VELA_MOSQUITTO_IMAGE:-eclipse-mosquitto:2.0.22}
     command: [mosquitto, -c, /mosquitto/config/mosquitto.conf]
     restart: unless-stopped

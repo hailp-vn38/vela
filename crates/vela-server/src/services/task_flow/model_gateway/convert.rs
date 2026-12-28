@@ -34,6 +34,7 @@ pub(super) fn llm_request(request: &ModelRequest) -> LlmRequest {
                                 id: call.id.clone(),
                                 name: call.name.clone(),
                                 arguments: call.arguments.clone(),
+                                signature: call.signature.clone(),
                             })
                             .collect(),
                     });

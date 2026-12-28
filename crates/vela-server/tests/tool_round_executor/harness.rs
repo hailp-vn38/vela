@@ -152,6 +152,7 @@ impl LlmProvider for ScriptedLlm {
                                 id: id.to_owned(),
                                 name: name.to_owned(),
                                 arguments,
+                                signature: None,
                             }))
                         })
                         .chain(std::iter::once(Ok(LlmEvent::Finished)))

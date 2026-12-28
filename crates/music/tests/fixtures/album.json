@@ -1,0 +1,80 @@
+{
+  "header": {
+    "musicResponsiveHeaderRenderer": {
+      "title": {
+        "runs": [
+          {
+            "text": "Nơi Này Có Anh"
+          }
+        ]
+      }
+    }
+  },
+  "contents": {
+    "contents": [
+      {
+        "musicShelfRenderer": {
+          "contents": [
+            {
+              "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "Nơi Này Có Anh",
+                            "navigationEndpoint": {
+                              "watchEndpoint": {
+                                "videoId": "FN7ALfpGxiI",
+                                "playlistId": "OLAK5uy_mVyvdqmWyXiMPzqMcRHi5D6xB5PitO_qg"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {}
+                    }
+                  },
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "488 Tr lượt phát"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ],
+                "fixedColumns": [
+                  {
+                    "musicResponsiveListItemFixedColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "4:21"
+                          }
+                        ]
+                      },
+                      "size": "MUSIC_RESPONSIVE_LIST_ITEM_FIXED_COLUMN_SIZE_SMALL"
+                    }
+                  }
+                ],
+                "playlistItemData": {
+                  "playlistSetVideoId": "3C1A7DF73EDAB20D",
+                  "videoId": "FN7ALfpGxiI"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

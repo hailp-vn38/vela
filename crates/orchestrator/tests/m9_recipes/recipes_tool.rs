@@ -14,6 +14,7 @@ fn call(id: &str, name: &str, arguments: Value) -> ModelToolCall {
         id: id.into(),
         name: name.into(),
         arguments,
+        signature: None,
     }
 }
 

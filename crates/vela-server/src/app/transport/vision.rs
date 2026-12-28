@@ -250,7 +250,7 @@ fn authorized(state: &AppState, headers: &HeaderMap) -> bool {
             .and_then(|value| value.to_str().ok())
             == Some(&format!("Bearer {}", state.config.auth.token))
 }
-fn required_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub(super) fn required_header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers
         .get(name)
         .and_then(|value| value.to_str().ok())

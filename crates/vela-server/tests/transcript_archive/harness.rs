@@ -146,6 +146,7 @@ impl LlmProvider for ScriptLlm {
                     id: "call-1".into(),
                     name: name.to_owned(),
                     arguments,
+                    signature: None,
                 })),
                 Ok(LlmEvent::Finished),
             ]))),

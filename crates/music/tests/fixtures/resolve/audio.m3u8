@@ -1,0 +1,7 @@
+#EXTM3U
+#EXT-X-TARGETDURATION:2
+#EXTINF:1.5,
+segment-1.aac
+#EXTINF:1.75,
+segment-2.aac
+#EXT-X-ENDLIST

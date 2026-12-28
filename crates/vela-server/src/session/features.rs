@@ -19,6 +19,8 @@ pub struct SessionFeatures {
     pub direct_metadata: bool,
     /// Bounded `turn` status frames.
     pub turn_status: bool,
+    /// A turn that fails without an answer ends with a short tone.
+    pub error_tone: bool,
     /// Server-owned tool execution status frames.
     pub tool_status: bool,
     /// Bounded `pipeline` status frames.
@@ -42,6 +44,8 @@ impl SessionFeatures {
             direct_metadata: client.direct_tts || client.reminders,
             // Only the Web Assistant renders turn status.
             turn_status: web && client.turn_status,
+            // The Web Assistant shows the failure as text.
+            error_tone: !web,
             // The Web Assistant must observe server-owned tool execution even if its ClientHello
             // predates the optional feature; a Device opts in.
             tool_status: web || client.tool_status,

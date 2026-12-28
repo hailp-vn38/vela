@@ -1854,3 +1854,38 @@ it('gives outline and chat one right panel width and one collapsed state', async
     expect(window.localStorage.getItem('voice-agent-knowledge-outline-collapsed')).toBe('true')
   } finally { wrapper.unmount() }
 })
+
+it('closes every open file in every pane at once and stays on Graph', async () => {
+  const { wrapper } = mountTwoWikiNotes()
+  const closeAll = '[aria-label="Close all open files"]'
+  try {
+    await flushPromises()
+    expect(wrapper.find(closeAll).exists()).toBe(false)
+    await openInTabButton(wrapper, 'Open to the side', 'beta').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll(closeAll)).toHaveLength(1)
+    await wrapper.get(closeAll).trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.a-pane')).toHaveLength(1)
+    expect(wrapper.find('button.a-tab').exists()).toBe(false)
+    expect(wrapper.get('.knowledge-a').classes()).toContain('is-graph-view')
+    expect(wrapper.find(closeAll).exists()).toBe(false)
+  } finally { wrapper.unmount() }
+})
+
+it('keeps every file open when unsaved changes are not discarded', async () => {
+  const { wrapper } = mountTwoWikiNotes()
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  try {
+    await flushPromises()
+    await openInTabButton(wrapper, 'Open in new tab', 'beta').trigger('click')
+    await flushPromises()
+    await wrapper.get('[aria-label="Edit Wiki draft"]').trigger('click')
+    await wrapper.get('textarea#knowledge-note-body').setValue('unsaved')
+    await wrapper.get('[aria-label="Close all open files"]').trigger('click')
+    await flushPromises()
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(wrapper.findAll('button.a-tab')).toHaveLength(2)
+    expect((wrapper.get('textarea#knowledge-note-body').element as HTMLTextAreaElement).value).toBe('unsaved')
+  } finally { wrapper.unmount(); confirm.mockRestore() }
+})

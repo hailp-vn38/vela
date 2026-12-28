@@ -5,7 +5,8 @@ use std::time::Duration;
 use ::wiki::{BrokenLinkItem, IncompleteIngestItem, IngestState, LintReport, Wiki, WikiError};
 
 use super::signature::Signature;
-use super::{AutoFlow, FlowError, MAX_SOURCE_ATTEMPTS, RECENT_INGESTED_CONTEXT, attempts};
+use super::{AutoFlow, FlowError, MAX_SOURCE_ATTEMPTS, RECENT_INGESTED_CONTEXT, attempts, review};
+use crate::database::wiki_reviews::WikiReview;
 
 pub(super) enum Step {
     Ingest {
@@ -13,6 +14,10 @@ pub(super) enum Step {
         incomplete: Option<IncompleteIngestItem>,
         recent_same_topic: Vec<String>,
     },
+    /// Compare the pages of an ingested source with it.
+    Review(WikiReview),
+    /// Correct what the review found.
+    Repair(WikiReview),
     Synthesis {
         signature: Signature,
         unsynthesized_topics: Vec<String>,
@@ -101,6 +106,11 @@ pub(super) async fn next_step(
             incomplete: source.incomplete.clone(),
             recent_same_topic: recent_same_topic(&state, &source.path),
         });
+    }
+
+    // Before the synthesis, which must not build on pages that are wrong.
+    if let Some(step) = review::next_step(flow, &state, &deferred).await? {
+        return Ok(step);
     }
 
     let needs_synthesis = !state.unsynthesized_topics.is_empty()

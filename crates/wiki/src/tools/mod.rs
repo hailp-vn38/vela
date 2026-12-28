@@ -71,7 +71,14 @@ impl WikiTools {
         }
         let wiki = self.wiki.clone();
         let name = name.to_owned();
-        let budget = ctx.budget;
+        let limit = ctx
+            .budget
+            .max_window_chars
+            .min(self.policy.max_result_chars);
+        let budget = ReadBudget {
+            max_window_chars: limit,
+            ..ctx.budget
+        };
         let task = tokio::task::spawn_blocking(move || {
             write::run(&wiki, &name, &args)
                 .or_else(|| read::run(&wiki, &budget, &name, &args))
@@ -83,10 +90,6 @@ impl WikiTools {
             .await
             .ok_or(ToolError::Cancelled)?
             .map_err(|_| ToolError::Unavailable)??;
-        let limit = ctx
-            .budget
-            .max_window_chars
-            .min(self.policy.max_result_chars);
         Ok(result.bounded(limit))
     }
 }

@@ -2,7 +2,7 @@
 use crate::{ErrorCode, OrchestratorError};
 use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
 use chrono_tz::Tz;
-use cron::Schedule;
+use recurrence::Recurrence;
 use std::str::FromStr;
 
 fn invalid(message: String) -> OrchestratorError {
@@ -37,33 +37,19 @@ pub(crate) fn parse_due_at_ms(raw: &str, tz: Tz) -> Result<i64, OrchestratorErro
     )))
 }
 
-/// Normalizes `expr` and returns the first fire time strictly after `after_ms`, evaluated in
-/// `tz`. A 5-field Unix expression gets a leading seconds field of `0`.
+/// The first fire time of `expr` strictly after `after_ms`, evaluated in `timezone`.
 pub(crate) fn next_cron_ms(
     expr: &str,
-    tz: Tz,
+    timezone: &str,
     after_ms: i64,
-) -> Result<(String, i64), OrchestratorError> {
-    let text = expr.trim();
-    let normalized = match text.split_whitespace().count() {
-        5 => format!("0 {text}"),
-        6 | 7 => text.to_owned(),
-        _ => {
-            return Err(invalid(format!(
-                "invalid cron expression '{text}': expected 5 or 6 fields"
-            )));
-        }
-    };
-    let schedule = Schedule::from_str(&normalized)
-        .map_err(|e| invalid(format!("invalid cron expression '{text}': {e}")))?;
-    let base = Utc
+) -> Result<i64, OrchestratorError> {
+    let recurrence = Recurrence::parse(expr, timezone).map_err(|e| invalid(e.to_string()))?;
+    let after = Utc
         .timestamp_millis_opt(after_ms)
         .single()
-        .ok_or_else(|| invalid(format!("timestamp {after_ms} is out of range")))?
-        .with_timezone(&tz);
-    let next = schedule
-        .after(&base)
-        .next()
-        .ok_or_else(|| invalid(format!("cron expression '{text}' has no upcoming time")))?;
-    Ok((text.to_owned(), next.timestamp_millis()))
+        .ok_or_else(|| invalid(format!("timestamp {after_ms} is out of range")))?;
+    let next = recurrence
+        .next_after(after)
+        .ok_or_else(|| invalid(format!("cron expression '{expr}' has no upcoming time")))?;
+    Ok(next.timestamp_millis())
 }

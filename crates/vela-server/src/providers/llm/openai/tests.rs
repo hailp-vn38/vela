@@ -156,13 +156,17 @@ async fn openai_llm_stream_emits_reported_usage_once_before_finished_without_cha
         id: "call_1".into(),
         name: "get_weather".into(),
         arguments: serde_json::json!({ "city": "Paris" }),
+        signature: None
     })));
     assert_eq!(body["tools"][0]["name"], "get_weather");
 }
 
 #[tokio::test]
 async fn openai_llm_stream_without_usage_keeps_usage_unknown() {
-    let fixture = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hello\"}\n\n";
+    let fixture = concat!(
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hello\"}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{}}\n\n"
+    );
     let (events, _) = openai_stream_fixture(fixture).await;
 
     assert!(
@@ -183,19 +187,34 @@ async fn openai_llm_stream_without_usage_keeps_usage_unknown() {
 }
 
 #[tokio::test]
+async fn an_answer_cut_at_the_token_limit_still_finishes() {
+    let fixture = concat!(
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Hello\"}\n\n",
+        "data: {\"type\":\"response.incomplete\",\"response\":{\"incomplete_details\":{\"reason\":\"max_output_tokens\"}}}\n\n"
+    );
+    let (events, _) = openai_stream_fixture(fixture).await;
+    assert_eq!(events.last(), Some(&LlmEvent::Finished));
+}
+
+#[tokio::test]
 async fn openai_llm_stream_without_output_fails_instead_of_finishing_empty() {
-    // The `llm` crate drops `error`, `response.failed`, `response.incomplete` and reasoning
-    // events, so an upstream failure reaches the adapter as a stream with no text or tool call.
-    for sse in [
-        "data: {\"type\":\"error\",\"message\":\"upstream overloaded\"}\n\n",
-        "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"boom\"}}}\n\n",
-        concat!(
-            "data: {\"type\":\"response.reasoning_text.delta\",\"delta\":\"thinking\"}\n\n",
-            "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":3,\"output_tokens\":5,\"total_tokens\":8}}}\n\n"
+    let usage_only = concat!(
+        "data: {\"type\":\"response.reasoning_text.delta\",\"delta\":\"thinking\"}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":3,\"output_tokens\":5,\"total_tokens\":8}}}\n\n"
+    );
+    for (sse, expected) in [
+        (
+            "data: {\"type\":\"error\",\"message\":\"upstream overloaded\"}\n\n",
+            LlmError::Failed,
         ),
+        (
+            "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"boom\"}}}\n\n",
+            LlmError::Failed,
+        ),
+        (usage_only, LlmError::Rejected),
     ] {
         let results = openai_stream_results(sse).await;
-        assert_eq!(results.last(), Some(&Err(LlmError::Rejected)), "sse: {sse}");
+        assert_eq!(results.last(), Some(&Err(expected)), "sse: {sse}");
         assert!(
             !results
                 .iter()
@@ -361,6 +380,7 @@ async fn openai_provider_executes_all_seven_capabilities_against_upstream() {
                     let sse = concat!(
                         "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Reasoned \"}\n\n",
                         "data: {\"type\":\"response.output_text.delta\",\"delta\":\"answer\"}\n\n",
+                        "data: {\"type\":\"response.completed\",\"response\":{}}\n\n",
                         "data: [DONE]\n\n"
                     );
                     (

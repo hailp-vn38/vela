@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, PartialOrd)]
 pub enum SessionStage {
     Snapshot,
     WsAdmission,
@@ -22,8 +22,13 @@ pub enum SessionStage {
     WsHelloSend,
     /// Handler entry to successful ServerHello send; excludes TCP/TLS and client receipt.
     WsConnect,
+    /// The four turn stages count from the end of the user's speech.
+    TurnAsrFinal,
+    TurnLlmFirstText,
+    TurnFirstPacket,
+    TurnFirstAudio,
 }
-const STAGES: [&str; SessionStage::WsConnect as usize + 1] = [
+const STAGES: [&str; SessionStage::TurnFirstAudio as usize + 1] = [
     "snapshot",
     "ws_admission",
     "switch_prepare",
@@ -37,6 +42,10 @@ const STAGES: [&str; SessionStage::WsConnect as usize + 1] = [
     "ws_hello_init",
     "ws_hello_send",
     "ws_connect",
+    "turn_asr_final",
+    "turn_llm_first_text",
+    "turn_first_packet",
+    "turn_first_audio",
 ];
 
 /// Voice workload that can wait on Provider Capacity; a fixed metric and log label.

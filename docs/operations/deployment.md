@@ -68,7 +68,7 @@ Thông số chính:
 
 | Mục | Giá trị |
 | --- | --- |
-| Web | `http://<host>:8080`: nginx phục vụ Studio, proxy `/api`, `/voice`, `/mcp`, `/health`, `/ready` |
+| Web | `http://<host>:8080`: nginx phục vụ Studio, proxy `/api`, `/v1`, `/voice`, `/mcp`, `/health`, `/ready` |
 | Backend | Không publish cổng ra host; healthcheck `GET /ready` |
 | `server.public_ws_url` | Địa chỉ Device với tới được, ví dụ `ws://<lan-ip>:8080/voice/v1/` |
 

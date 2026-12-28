@@ -120,7 +120,7 @@ onMounted(load)
 }
 .server-defaults-error {
   font-size: 12px;
-  color: var(--destructive);
+  color: var(--danger);
   margin-top: 6px;
 }
 </style>

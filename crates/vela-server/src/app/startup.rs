@@ -23,13 +23,7 @@ use crate::{
 };
 use axum::Router;
 use browser::{self, BrowserRuntimeConfig};
-use sqlx::sqlite::SqliteConnectOptions;
-use std::{
-    path::{Path, PathBuf},
-    str::FromStr,
-    sync::Arc,
-    time::Duration,
-};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 use thiserror::Error;
 use tracing::{info, warn};
 
@@ -207,6 +201,7 @@ impl Startup {
         }
         prepare_services(&mut state).await?;
         prepare_news(&mut state)?;
+        prepare_firmware(&mut state);
         super::wire_services(&mut state);
         // Recovery only touches the database; the crawl service (and its wiki) opens on first use.
         if let Some(database) = state.database.as_deref()
@@ -285,6 +280,9 @@ pub fn start_background(state: &AppState) {
             state.lifecycle.stopping().clone(),
         );
     }
+    if let Some(backups) = crate::services::backup::Backups::new(&state.config) {
+        tokio::spawn(backups.run_daily(state.lifecycle.stopping().clone()));
+    }
     wiki_sync::start_if_enabled(state);
 }
 
@@ -303,34 +301,24 @@ fn prepare_news(state: &mut AppState) -> Result<(), BootstrapError> {
     Ok(())
 }
 
-pub(super) fn news_database_path(database_url: &str) -> Option<PathBuf> {
-    let sqlite_url = database_url
-        .trim_start_matches("sqlite://")
-        .trim_start_matches("sqlite:");
-    let (filename, query) = sqlite_url.split_once('?').unwrap_or((sqlite_url, ""));
-    // SQLx replaces the filename of an anonymous in-memory database with a generated name.
-    if filename == ":memory:"
-        || url::form_urlencoded::parse(query.as_bytes())
-            .any(|(key, value)| key == "mode" && value == "memory")
-    {
-        return None;
-    }
-
-    let options = SqliteConnectOptions::from_str(database_url)
-        .expect("the primary database URL was already opened successfully");
-    let database_path = options.get_filename();
-    if database_path.as_os_str().is_empty() || database_path == Path::new(":memory:") {
-        return None;
-    }
-    let parent = database_path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let data_dir = if parent.ends_with("server") {
-        parent.parent().unwrap_or_else(|| Path::new("."))
-    } else {
-        parent
+/// Unreadable storage turns firmware updates off; the server runs either way.
+fn prepare_firmware(state: &mut AppState) {
+    let Some((_, data_dir)) = crate::services::backup::data_layout(&state.config.database.url)
+    else {
+        return;
     };
+    match crate::services::firmware::FirmwareStore::open(data_dir.join("firmware")) {
+        Ok(store) => state.devices.firmware = Some(Arc::new(store)),
+        Err(error) => tracing::warn!(
+            event = "firmware_storage_unavailable",
+            %error,
+            "firmware updates are off"
+        ),
+    }
+}
+
+pub(super) fn news_database_path(database_url: &str) -> Option<PathBuf> {
+    let (_, data_dir) = crate::services::backup::data_layout(database_url)?;
     Some(data_dir.join("news").join("news.sqlite"))
 }
 
@@ -669,46 +657,32 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
         Err(error) => return Err(BootstrapError::TaskFlow(error)),
     };
     if let Some(orch) = runtime.orchestrator.clone() {
-        {
-            let mut sub = orch.tasks().subscribe_all();
-            let stopping_sub = state.lifecycle.stopping().clone();
-            let notification_hub = state.notification_hub.clone();
+        if let Some(hub) = state.notification_hub.clone() {
+            let events = orch.tasks().subscribe_all();
+            let stopping = state.lifecycle.stopping().clone();
+            let orch = Arc::clone(&orch);
             tokio::spawn(async move {
-                loop {
-                    tokio::select! {
-                        biased;
-                        _ = stopping_sub.cancelled() => break,
-                        item = sub.recv() => match item {
-                            Some(orchestrator::FeedItem::Task(ref ev)) => {
-                                if let Some(ref hub) = notification_hub
-                                    && let Some(input) = crate::services::notification_hub::bridge::from_task_event(ev)
-                                {
-                                    let _ = hub.publish(input).await;
-                                }
-                            }
-                            Some(orchestrator::FeedItem::Event(_)) => {}
-                            Some(orchestrator::FeedItem::ResyncRequired) => {
-                                tracing::warn!(
-                                    event = "task_feed_resync_required",
-                                    "Task feed subscriber lagged; continuing event loop"
-                                );
-                            }
-                            None => break,
-                        }
-                    }
-                }
+                crate::services::notification_hub::bridge::forward_task_events(
+                    &orch, events, &hub, stopping,
+                )
+                .await;
             });
         }
 
-        let stopping = state.lifecycle.stopping().clone();
+        // Starts with the shutdown, not after it: running Jobs need the grace period to stop, and
+        // the store must close before the process exits.
+        let listening = state.lifecycle.listening().clone();
         let autoflow = runtime.autoflow.clone();
-        tokio::spawn(async move {
-            stopping.cancelled().await;
+        let teardown = tokio::spawn(async move {
+            listening.cancelled().await;
             if let Some(autoflow) = autoflow {
                 autoflow.shutdown().await;
             }
-            let _ = orch.shutdown().await;
+            if let Err(error) = orch.shutdown().await {
+                tracing::warn!(event = "orchestrator_shutdown_failed", %error);
+            }
         });
+        state.lifecycle.observe_background(teardown);
     }
     state.background.orchestrator = runtime.orchestrator;
     state.background.model_gateway = runtime.model_gateway;

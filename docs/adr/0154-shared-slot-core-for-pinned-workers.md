@@ -21,7 +21,7 @@ Design: [worker-runtime-redesign](../worker-runtime-redesign.md). Spec: [worker-
 
 ## Consequences
 
-- Bug về slot, deadline, quarantine hoặc acknowledgement được sửa một lần cho cả hai kind. Ví dụ: lõi giữ pha `Quarantined` khi nhận lệnh dọn dẹp, nên không kind nào có thể trả permit của slot đã quarantine. Test của lõi dùng một kind giả nội bộ, không cần provider thật.
+- Bug về slot, deadline, quarantine hoặc acknowledgement được sửa một lần cho cả hai kind. Ví dụ: lõi giữ pha `Quarantined` khi nhận lệnh dọn dẹp, nên không lệnh nào đặt lại deadline cho slot đã quarantine. Quarantine nghĩa là dọn dẹp chưa được xác nhận đúng hạn, không phải mất worker: slot và permit được trả khi luồng native của nó thật sự kết thúc (sửa 2026-12-24; trước đó permit bị giữ tới khi restart, nên vài lần dọn dẹp chậm là hết chỗ ASR/VAD). Test của lõi dùng một kind giả nội bộ, không cần provider thật.
 - Các điểm lệch hiện có giữa ASR và VAD trở thành khai báo tường minh của kind (`Observation::Settled` chỉ có ở VAD, `supervised_deadlines = false` chỉ có ở ASR Background), không còn nằm rải rác trong code.
 - Integration test phải lấy event qua hộp thư của session, giống production.
 - Thêm một kind có pin mới chỉ cần cài `WorkerKind`, không phải sửa supervisor.

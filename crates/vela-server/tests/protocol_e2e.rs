@@ -185,11 +185,55 @@ impl VadSession for SpeechThenSilenceVadSession {
     }
 }
 
+/// Speech that never pauses, like a television left on.
+struct EndlessSpeechVad;
+
+impl VadProvider for EndlessSpeechVad {
+    fn open(&self) -> Result<Box<dyn VadSession>, VadError> {
+        Ok(Box::new(EndlessSpeechVadSession))
+    }
+
+    fn adapter(&self) -> &'static str {
+        "endless-speech-vad"
+    }
+}
+
+struct EndlessSpeechVadSession;
+
+impl VadSession for EndlessSpeechVadSession {
+    fn push(&mut self, input: VadInput) -> Result<VadProbability, VadError> {
+        Ok(VadProbability {
+            start_sample: input.start_sample,
+            end_sample: input.start_sample + 512,
+            probability: 1.0,
+        })
+    }
+
+    fn reset(&mut self) -> Result<(), VadError> {
+        Ok(())
+    }
+}
+
 async fn start(outcome: AsrOutcome) -> (String, JoinHandle<()>) {
     start_pilot(outcome, false).await
 }
 
 async fn start_pilot(outcome: AsrOutcome, pilot: bool) -> (String, JoinHandle<()>) {
+    start_with_vad(
+        Arc::new(SpeechThenSilenceVad),
+        outcome,
+        pilot,
+        AudioConfig::default(),
+    )
+    .await
+}
+
+async fn start_with_vad(
+    vad: Arc<dyn VadProvider>,
+    outcome: AsrOutcome,
+    pilot: bool,
+    audio: AudioConfig,
+) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let config = AppConfig {
@@ -204,7 +248,7 @@ async fn start_pilot(outcome: AsrOutcome, pilot: bool) -> (String, JoinHandle<()
             trusted_origins: Vec::new(),
         },
         auth: AuthConfig::default(),
-        audio: AudioConfig::default(),
+        audio,
         websocket: WebsocketConfig::default(),
         limits: LimitsConfig::default(),
         workers: WorkersConfig::default(),
@@ -231,11 +275,7 @@ async fn start_pilot(outcome: AsrOutcome, pilot: bool) -> (String, JoinHandle<()
         device_push: Default::default(),
     };
     let providers = Arc::new(
-        ProviderSet::with_vad(
-            Arc::new(SpeechThenSilenceVad),
-            Arc::new(DeterministicAsr(outcome)),
-        )
-        .with_vad_timing(fast_vad()),
+        ProviderSet::with_vad(vad, Arc::new(DeterministicAsr(outcome))).with_vad_timing(fast_vad()),
     );
     let app: Router = support::router(config, providers).await;
     let task = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -444,6 +484,46 @@ async fn manual_and_auto_canonical_opus_emit_one_existing_stt_without_internal_e
         assert_one_v1_final_without_internal_events(&messages);
         task.abort();
     }
+}
+
+#[tokio::test]
+async fn endless_auto_speech_is_endpointed_at_the_utterance_cap_and_capture_resumes() {
+    let audio = AudioConfig {
+        // 17 frames of 60 ms.
+        max_utterance_ms: 1_020,
+    };
+    let (base, task) =
+        start_with_vad(Arc::new(EndlessSpeechVad), AsrOutcome::Final, false, audio).await;
+    let mut socket = connect(&base).await;
+    socket
+        .send(Message::Text(
+            serde_json::json!({"type": "listen", "state": "start", "mode": "auto"})
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+    for round in 0..2 {
+        let mut heard = false;
+        for _ in 0..200 {
+            socket
+                .send(Message::Binary(canonical_opus_packet().into()))
+                .await
+                .unwrap();
+            while let Ok(Some(message)) = timeout(Duration::from_millis(5), socket.next()).await {
+                match message.unwrap() {
+                    Message::Text(text) => heard |= text.contains("deterministic final"),
+                    Message::Close(frame) => panic!("unexpected close: {frame:?}"),
+                    _ => {}
+                }
+            }
+            if heard {
+                break;
+            }
+        }
+        assert!(heard, "utterance {round} was never recognized");
+    }
+    task.abort();
 }
 
 #[tokio::test]

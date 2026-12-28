@@ -23,7 +23,7 @@ pub(super) fn backend() -> Arc<CatalogMediaBackend> {
 }
 
 pub(super) fn media_tools() -> Vec<Arc<dyn HostTool>> {
-    server_media_host_tools(&backend(), &std::env::temp_dir().join("media-tool-tests"))
+    server_media_host_tools(&backend())
 }
 
 /// Runs the scripted turn and returns `(tool_name, result_text)` for every tool result.

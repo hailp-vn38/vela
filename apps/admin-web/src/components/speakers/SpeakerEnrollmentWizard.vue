@@ -143,7 +143,7 @@ onBeforeUnmount(reset)
         <span :class="step === 'result' ? 'font-medium text-foreground' : ''">2 Trích xuất</span>
         <span :class="step === 'details' ? 'font-medium text-foreground' : ''">3 Lưu người nói</span>
       </div>
-      <p v-if="error" role="alert" class="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">{{ error }}</p>
+      <p v-if="error" role="alert" class="rounded-md border border-danger/40 bg-danger/10 p-3 text-sm text-danger">{{ error }}</p>
       <div v-if="loading" class="py-6 text-center text-sm text-muted-foreground">Đang tải cấu hình thu âm…</div>
       <template v-else-if="!completed && step === 'record'">
         <VoiceRecordingDock

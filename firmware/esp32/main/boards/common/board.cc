@@ -1,6 +1,7 @@
 #include "board.h"
 #include "assets/lang_config.h"
 #include "display/display.h"
+#include "ota.h"
 #include "settings.h"
 #include "system_info.h"
 
@@ -164,6 +165,9 @@ std::string Board::GetSystemInfoJson() {
         json.pop_back();  // Remove the last comma
     }
     json += R"(},)";
+
+    // Tells the server how soon a chosen update will be picked up
+    json += R"("update":{"poll_seconds":)" + std::to_string(Ota::kUpdateCheckSeconds) + R"(},)";
 
     json += R"("board":)" + GetBoardJson();
 

@@ -27,6 +27,7 @@ pub(crate) fn model_transcript(messages: &[MessageView]) -> Vec<ModelMessage> {
                     id: call.call_id.clone(),
                     name: call.name.clone(),
                     arguments: call.arguments.clone(),
+                    signature: None,
                 })
                 .collect(),
             tool_call_id: message.tool_call_id.clone(),

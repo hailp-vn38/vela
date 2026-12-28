@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ApiError } from '@/api/errors'
 
 import {
   docPath,
@@ -86,4 +87,24 @@ it('translates Vault paths back to legacy Admin page ids for reads', async () =>
   await backend.tree('wiki')
   expect((await backend.read(docPath('wiki', 'garden/tomatoes.md'))).title).toBe('Tomatoes')
   expect(pageRoutes).toEqual(['/api/admin/knowledge/pages/tomatoes'])
+})
+
+it('sends the revision it read and reports a conflict with the current one', async () => {
+  let current = 'sha-one'
+  const sent: unknown[] = []
+  const backend = new HttpKnowledgeBackend(async <T>(_path: string, init: RequestInit = {}): Promise<T> => {
+    if (init.method === 'PUT') {
+      const body = JSON.parse(String(init.body)) as { expected_revision?: string }
+      sent.push(body.expected_revision)
+      if (body.expected_revision !== current) throw new ApiError('changed', 409, 'revision_conflict')
+      current = 'sha-two'
+    }
+    return { id: 'wiki/a.md', path: 'wiki/a.md', title: 'A', body: 'text', revision: current } as T
+  }, async () => {})
+  const path = docPath('wiki', 'a.md')
+
+  await backend.apply({ type: 'write', path, content: 'mine', expect: 'sha-one' })
+  await expect(backend.apply({ type: 'write', path, content: 'stale', expect: 'sha-one' }))
+    .rejects.toMatchObject({ kind: 'conflict', current: 'sha-two' })
+  expect(sent).toEqual(['sha-one', 'sha-one'])
 })

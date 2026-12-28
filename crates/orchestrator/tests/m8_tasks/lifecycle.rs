@@ -162,3 +162,29 @@ async fn watcher_projects_message_and_tool_progress() {
     let _ = TaskSource::Api;
     o.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn prune_deletes_old_finished_tasks_but_keeps_the_newest_of_each_key() {
+    let env = Env::new();
+    let gw = ScriptedGateway::new();
+    let o = env.build(&gw).await;
+    let mut sub = o.tasks().subscribe(TaskScope::default()).unwrap();
+    let mut ids = Vec::new();
+    for key in [None, Some("ingest:a"), Some("ingest:a")] {
+        gw.push_text("done");
+        let mut req = CreateTask::new("t", "go");
+        req.dedupe_key = key.map(str::to_owned);
+        let task = o.tasks().create(req).await.unwrap();
+        terminal(&mut sub, &task.id).await;
+        ids.push(task.id);
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+
+    let day = Duration::from_secs(24 * 3600);
+    assert_eq!(o.tasks().prune(day, 1).await.unwrap(), 0);
+    assert_eq!(o.tasks().prune(Duration::ZERO, 1).await.unwrap(), 2);
+    let left = o.tasks().list(&TaskFilter::default()).await.unwrap().items;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].id, ids[2]);
+    o.shutdown().await.unwrap();
+}

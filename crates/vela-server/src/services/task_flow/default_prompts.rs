@@ -7,6 +7,7 @@
 pub(crate) const DAILY_ROOT: &str = include_str!("../../../prompts/daily_root.md");
 pub(crate) const WIKI_ROOT: &str = include_str!("../../../prompts/wiki_root.md");
 pub(crate) const WIKI_INGESTOR: &str = include_str!("../../../prompts/wiki_ingestor.md");
+pub(crate) const WIKI_REVIEWER: &str = include_str!("../../../prompts/wiki_reviewer.md");
 pub(crate) const WIKI_CURATOR: &str = include_str!("../../../prompts/wiki_curator.md");
 pub(crate) const WIKI_RESEARCHER: &str = include_str!("../../../prompts/wiki_researcher.md");
 pub(crate) const SOURCE_COLLECTOR: &str = include_str!("../../../prompts/source_collector.md");

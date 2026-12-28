@@ -1,0 +1,11 @@
+{
+  "playabilityStatus": { "status": "OK" },
+  "streamingData": {
+    "adaptiveFormats": [
+      {
+        "itag": 139,
+        "url": "https://rr1---sn.googlevideo.com/videoplayback?itag=139"
+      }
+    ]
+  }
+}

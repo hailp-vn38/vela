@@ -112,6 +112,7 @@ async fn server_external_mcp_reports_tool_lifecycle_without_client_device_mcp() 
         id: "server-mcp-call".to_owned(),
         name: "external.weather.forecast".to_owned(),
         arguments: serde_json::json!({}),
+        signature: None,
     }]);
     server.wait_until_held().await;
     let started = std::iter::from_fn(|| rx.try_recv().ok())

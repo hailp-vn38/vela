@@ -158,8 +158,6 @@ Các route `/jobs*` và `/background/settings` được giữ để tương thí
 | POST | `/knowledge/sources/{id}/analyze` | Phân tích nguồn |
 | GET, POST, PUT | `/knowledge/raw/files`; POST `/knowledge/raw/{batch,import-source,move}` | Raw files |
 | POST | `/knowledge/folders` | Tạo thư mục |
-| GET | `/knowledge/reviews`, `/knowledge/reviews/{id}` | Hàng đợi duyệt |
-| POST | `/knowledge/reviews/{id}/{approve,reject}` | Duyệt/từ chối |
 | GET, POST | `/knowledge/quarantined-sources`, `…/release` | Nguồn cách ly |
 | POST | `/knowledge/ask` | Hỏi Wiki |
 | GET | `/knowledge/conversations`; GET, PATCH, DELETE `/knowledge/conversations/{id}` | Hội thoại Wiki Chat |
@@ -236,7 +234,7 @@ Xem [system](../api/system.md), [studio-assistant](../api/studio-assistant.md), 
 | Phương thức | Đường dẫn | Mục đích |
 | --- | --- | --- |
 | GET | `/news/articles?topic=&source=&q=&page=` | Liệt kê, lọc và tìm bài |
-| GET | `/news/articles/{id}` | Chi tiết Markdown, có thể cần thời gian để tải trang lần đầu |
+| GET | `/news/articles/{id}` | Chi tiết Markdown, `ai_summary` và `detail_status`; chờ dịch nếu chưa có bản dịch. `?translate=false` trả ngay bản gốc kèm `translation_pending` |
 | POST | `/news/refresh` | Yêu cầu lượt thu thập mới; trả 202 và `run_id` hiện có, hoặc `null` nếu lượt chưa bắt đầu |
 | GET | `/news/runs/latest` | Trạng thái lượt thu thập gần nhất |
 | GET, POST | `/news/sources` | Liệt kê, thêm nguồn RSS |

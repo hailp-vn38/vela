@@ -38,7 +38,7 @@ async fn tool_stream_intermediate_chunks_do_not_fail_the_round() {
     assert_eq!(events.len(), 2);
     assert!(matches!(
         &events[0],
-        Ok(LlmEvent::ToolCall(ToolCall { id, name, arguments }))
+        Ok(LlmEvent::ToolCall(ToolCall { id, name, arguments, .. }))
             if id == "call-1"
                 && name == "test_set_value"
                 && *arguments == serde_json::json!({"value": 50})

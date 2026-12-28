@@ -25,7 +25,10 @@ flowchart TD
     I --> J["Auto-Flow: tối đa 10 nguồn mỗi chặng"]
     J --> K["wiki_ingestor tuần tự từng nguồn"]
     K -- "Còn nguồn" --> J
-    K -- "Hàng đợi hết" --> L["wiki_curator tổng hợp và lint"]
+    K -- "Hàng đợi hết" --> R["wiki_reviewer đối chiếu từng nguồn"]
+    R -- "Có lỗi, chưa sửa lần nào" --> S["wiki_ingestor sửa theo lỗi"]
+    S --> R
+    R -- "Đạt, hoặc đã sửa một lần" --> L["wiki_curator tổng hợp và lint"]
 ```
 
 ## Invariants
@@ -49,6 +52,7 @@ flowchart TD
 | Ingest dở | Chặng sau chỉ tạo các trang còn thiếu |
 | Source lỗi 3 chặng | Bị cách ly; hàng đợi và chặng tổng hợp vẫn chạy. Nguồn tự ra khỏi cách ly khi đủ trang hoặc file đổi sau lần lỗi cuối |
 | Chặng hỏng giữa chừng | Chỉ nguồn đầu tiên còn dở bị tính lỗi; các nguồn sau không bị tính |
+| Review còn lỗi sau một lần sửa | Ghi cảnh báo trong log, tổng hợp vẫn chạy ([ADR 0178](../adr/0178-review-ingested-wiki-sources.md)) |
 | Provider lỗi | Không tính lỗi cho nguồn nào; thử lại sau 30 phút |
 | Tool ghi không rõ kết quả | Task `interrupted`; Admin đối soát qua API rồi Task chạy tiếp |
 

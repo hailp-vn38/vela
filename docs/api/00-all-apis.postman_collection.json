@@ -3259,7 +3259,7 @@
       },
       "item": [
         { "name": "List articles", "request": { "method": "GET", "header": [], "url": "{{base_url}}/api/admin/news/articles?topic=technology&page=1", "description": "Optional filters: topic, source, q, page." }, "response": [] },
-        { "name": "Article detail", "request": { "method": "GET", "header": [], "url": "{{base_url}}/api/admin/news/articles/{{news_article_id}}", "description": "Returns Markdown; the first request may take time while the article is fetched." }, "response": [] },
+        { "name": "Article detail", "request": { "method": "GET", "header": [], "url": "{{base_url}}/api/admin/news/articles/{{news_article_id}}", "description": "Returns Markdown; may wait for a translation; add ?translate=false to get the original at once." }, "response": [] },
         { "name": "Refresh now", "request": { "method": "POST", "header": [], "url": "{{base_url}}/api/admin/news/refresh", "description": "Returns 202 with run_id when a run has started; run_id is null while the scheduler is starting it. Returns 503 news_scheduler_unavailable when the scheduler is stopped." }, "response": [] },
         { "name": "Latest run", "request": { "method": "GET", "header": [], "url": "{{base_url}}/api/admin/news/runs/latest" }, "response": [] },
         { "name": "List sources", "request": { "method": "GET", "header": [], "url": "{{base_url}}/api/admin/news/sources" }, "response": [] },

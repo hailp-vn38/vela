@@ -27,7 +27,7 @@ impl Default for RuntimeLimits {
             max_version_entries: 128,
             admission_timeout_ms: 15_000,
             failure_cooldown_ms: 1_000,
-            idle_ttl_ms: 600_000,
+            idle_ttl_ms: 7_200_000,
         }
     }
 }

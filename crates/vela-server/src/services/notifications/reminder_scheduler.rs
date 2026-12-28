@@ -43,7 +43,6 @@ pub fn start_with_wake(
     let coordinator = ReminderCoordinator::new(notifications, Arc::clone(&sessions));
     let wakeup = Arc::clone(coordinator.scheduler_wakeup());
     tokio::spawn(async move {
-        let mut notified_reminder_ids = HashSet::<String>::new();
         let mut signalled = HashMap::<String, SentWakeSignal>::new();
         loop {
             if stopping.is_cancelled() {
@@ -54,16 +53,10 @@ pub fn start_with_wake(
 
             let _ = coordinator.reap_expired_leases_and_overdue().await;
 
-            if let Some(ref hub) = notification_hub
-                && let Ok(due_for_hub) = coordinator.repo().due_for_notification_hub().await
-            {
-                for due in due_for_hub {
-                    if notified_reminder_ids.insert(due.reminder_id.clone()) {
-                        let input = bridge::from_due_device_reminder(&due);
-                        let _ = hub.publish(input).await;
-                    }
-                }
-            }
+            let hub_wait = match notification_hub {
+                Some(ref hub) => notify_hub(coordinator.repo(), hub).await,
+                None => None,
+            };
 
             let mut any_transient_rejection = false;
             let ready_devices = sessions.ready_reminder_devices();
@@ -75,12 +68,6 @@ pub fn start_with_wake(
                 else {
                     continue;
                 };
-                if let Some(ref hub) = notification_hub
-                    && notified_reminder_ids.insert(due.reminder_id.clone())
-                {
-                    let input = bridge::from_due_device_reminder(&due);
-                    let _ = hub.publish(input).await;
-                }
                 if !sessions.set_in_flight_reminder(device_row_id, &session_id, attempt_id.clone())
                 {
                     let _ = coordinator
@@ -142,7 +129,11 @@ pub fn start_with_wake(
                                     session_id = %session_id,
                                     "reminder playback cancelled during pre-start revalidation"
                                 );
-                                sessions.clear_in_flight_reminder(device_row_id, &session_id);
+                                sessions.clear_in_flight_reminder(
+                                    device_row_id,
+                                    &session_id,
+                                    &attempt_id,
+                                );
                             }
                         }
                     }
@@ -157,7 +148,7 @@ pub fn start_with_wake(
                             "reminder dispatch deferred before playback start; releasing unstarted claim"
                         );
                         any_transient_rejection = true;
-                        sessions.clear_in_flight_reminder(device_row_id, &session_id);
+                        sessions.clear_in_flight_reminder(device_row_id, &session_id, &attempt_id);
                         let _ = coordinator
                             .repo()
                             .release_unstarted_attempt(&reminder_id, &attempt_id, &session_id)
@@ -175,7 +166,12 @@ pub fn start_with_wake(
             let sleep_duration = if any_transient_rejection {
                 BUSY_RETRY_INTERVAL
             } else {
-                let online_ids = sessions.active_reminder_device_ids();
+                // A device that is already playing one waits for its acknowledgement or lease instead.
+                let online_ids: Vec<i64> = sessions
+                    .ready_reminder_devices()
+                    .into_iter()
+                    .map(|(id, _)| id)
+                    .collect();
                 match coordinator.repo().next_deadline_ms(&online_ids).await {
                     Ok(Some(deadline_ms)) => {
                         let now_ms = coordinator.repo().clock_now();
@@ -190,10 +186,12 @@ pub fn start_with_wake(
                 }
             };
 
-            let sleep_duration = match wake_wait {
-                Some(wait) => sleep_duration.min(wait.max(MIN_ZERO_DEADLINE_BACKOFF)),
-                None => sleep_duration,
-            };
+            let sleep_duration = [wake_wait, hub_wait]
+                .into_iter()
+                .flatten()
+                .fold(sleep_duration, |sleep, wait| {
+                    sleep.min(wait.max(MIN_ZERO_DEADLINE_BACKOFF))
+                });
 
             if any_transient_rejection {
                 // Releasing the rejected claim wakes this scheduler itself. Waiting on that wakeup
@@ -214,6 +212,36 @@ pub fn start_with_wake(
 }
 
 const PUBLISH_RETRY_INTERVAL: Duration = Duration::from_secs(5);
+
+/// Tells the Notification Hub about every due Reminder it has not heard of. Returns how long the
+/// scheduler may sleep before the next one, or before retrying after a failure.
+async fn notify_hub(repo: &DeviceNotifications, hub: &NotificationHub) -> Option<Duration> {
+    let due = match repo.due_for_notification_hub().await {
+        Ok(due) => due,
+        Err(err) => {
+            tracing::warn!(error = %err, "due reminders for the notification hub query failed");
+            return Some(PUBLISH_RETRY_INTERVAL);
+        }
+    };
+    for due in due {
+        let published = hub.publish(bridge::from_due_device_reminder(&due)).await;
+        if let Err(err) = published {
+            tracing::warn!(reminder_id = %due.reminder_id, error = %err, "reminder notification failed; will retry");
+            return Some(PUBLISH_RETRY_INTERVAL);
+        }
+        if let Err(err) = repo.mark_hub_notified(&due).await {
+            tracing::warn!(reminder_id = %due.reminder_id, error = %err, "reminder notification not recorded; will retry");
+            return Some(PUBLISH_RETRY_INTERVAL);
+        }
+    }
+    match repo.next_hub_due_ms().await {
+        Ok(next) => next.map(|due_at_ms| {
+            Duration::from_millis(due_at_ms.saturating_sub(repo.clock_now()).max(0) as u64)
+        }),
+        Err(_) => Some(PUBLISH_RETRY_INTERVAL),
+    }
+}
+
 /// How long a signalled Device gets to open a session before the miss is logged.
 const WAKE_CONNECT_GRACE_MS: i64 = 30_000;
 

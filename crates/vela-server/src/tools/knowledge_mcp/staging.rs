@@ -231,7 +231,7 @@ pub(crate) fn execute_add_to_sources(
         }
     }
 
-    let written = wiki.files().write_topic_source(WriteTopicSource {
+    let written = wiki.files().write_new_topic_source(WriteTopicSource {
         topic_folder: raw_topic.to_string(),
         file_stem: Some(file_stem),
         title: title.to_string(),

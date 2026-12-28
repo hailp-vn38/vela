@@ -1,6 +1,7 @@
 #include "device.h"
 #include "protocol.h"
 #include "tcp.h"
+#include "utf8.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -29,9 +30,13 @@ static void messages(void)
     msg_t m;
     msg_parse("{\"type\":\"stt\",\"session_id\":\"x\",\"text\":\"xin chào\"}", &m);
     CHECK(m.type == MSG_STT && !strcmp(m.text, "xin chào") && !strcmp(m.session_id, "x"));
+    msg_parse("{\"type\":\"llm\",\"text\":\"câu một\"}", &m);
+    CHECK(m.type == MSG_LLM && !strcmp(m.text, "câu một"));
     msg_parse("{\"type\":\"tts\",\"state\":\"stop\"}", &m);
     CHECK(m.type == MSG_TTS_STOP);
-    const char *ignored[] = { "", "[]", "{", "null", "{\"type\":1}", "{\"type\":\"tts\"}", "{\"type\":\"mcp\"}" };
+    msg_parse("{\"type\":\"mcp\",\"payload\":{}}", &m);
+    CHECK(m.type == MSG_MCP);
+    const char *ignored[] = { "", "[]", "{", "null", "{\"type\":1}", "{\"type\":\"tts\"}" };
     for (unsigned i = 0; i < sizeof(ignored) / sizeof(*ignored); i++) { msg_parse(ignored[i], &m); CHECK(m.type == MSG_IGNORED); }
     char b[512];
     msg_listen_start("a\"b", b, sizeof(b));
@@ -48,6 +53,14 @@ static void ota(void)
     CHECK(ota_parse("<html>", &o));
 }
 
+static void enroll(void)
+{
+    char c[32] = "";
+    CHECK(enroll_code("Mã kết nối: 048213. Mở web, chọn Agent → Thêm thiết bị và nhập mã này.", c, sizeof(c)) && !strcmp(c, "048213"));
+    CHECK(!enroll_code("Mã kết nối đã hết hạn. Hãy mở lại kết nối để lấy mã mới.", c, sizeof(c)));
+    CHECK(!enroll_code("Mấy giờ rồi", c, sizeof(c)));
+}
+
 static void utf8(void)
 {
     char b[6] = "ab";
@@ -59,7 +72,7 @@ static void utf8(void)
 
 int main(void)
 {
-    urls(); messages(); ota(); utf8();
+    urls(); messages(); ota(); enroll(); utf8();
     printf(fails ? "%d lỗi\n" : "protocol: ok\n", fails);
     return fails != 0;
 }

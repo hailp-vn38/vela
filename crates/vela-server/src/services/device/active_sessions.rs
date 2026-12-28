@@ -182,13 +182,16 @@ impl ActiveDeviceSessions {
         true
     }
 
-    pub fn clear_in_flight_reminder(&self, device: i64, session_id: &str) {
+    /// Clears the marker only for the attempt that ended: a late acknowledgement must not release
+    /// the attempt that replaced it.
+    pub fn clear_in_flight_reminder(&self, device: i64, session_id: &str, attempt_id: &str) {
         let mut cleared = false;
         {
             let mut entries = self.entries.lock().unwrap();
             if let Some(session) = entries
                 .get_mut(&device)
                 .filter(|s| s.session_id == session_id)
+                && session.in_flight_reminder.as_deref() == Some(attempt_id)
                 && session.in_flight_reminder.take().is_some()
             {
                 cleared = true;
@@ -196,6 +199,19 @@ impl ActiveDeviceSessions {
         }
         if cleared {
             self.scheduler_wakeup.notify_one();
+        }
+    }
+
+    /// Lets a session take reminders again after its acknowledgement never arrived.
+    pub fn release_timed_out_reminders(&self, attempt_ids: &[String]) {
+        for session in self.entries.lock().unwrap().values_mut() {
+            if session
+                .in_flight_reminder
+                .as_ref()
+                .is_some_and(|attempt| attempt_ids.contains(attempt))
+            {
+                session.in_flight_reminder = None;
+            }
         }
     }
 

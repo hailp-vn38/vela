@@ -1,0 +1,308 @@
+{
+  "contents": [
+    {
+      "musicResponsiveListItemRenderer": {
+        "thumbnail": {
+          "musicThumbnailRenderer": {
+            "thumbnail": {
+              "thumbnails": [
+                {
+                  "url": "https://yt3.googleusercontent.com/rBxDUA4g8JDb47Z83kzRhTw2ScytLaCOP3jEfftnkKeQcVQanIhV16xmcD-bB1Ahq9ft3dKp9Hoasxg=w60-h60-l90-rj",
+                  "width": 60,
+                  "height": 60
+                },
+                {
+                  "url": "https://yt3.googleusercontent.com/rBxDUA4g8JDb47Z83kzRhTw2ScytLaCOP3jEfftnkKeQcVQanIhV16xmcD-bB1Ahq9ft3dKp9Hoasxg=w120-h120-l90-rj",
+                  "width": 120,
+                  "height": 120
+                }
+              ]
+            }
+          }
+        },
+        "flexColumns": [
+          {
+            "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+                "runs": [
+                  {
+                    "text": "Cơn Mưa Ngang Qua (Remix 2022)",
+                    "navigationEndpoint": {
+                      "watchEndpoint": {
+                        "videoId": "7zh2QCjp818"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+                "runs": [
+                  {
+                    "text": "Bài hát"
+                  },
+                  {
+                    "text": " • "
+                  },
+                  {
+                    "text": "3:54"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+                "runs": [
+                  {
+                    "text": "2,9 Tr lượt phát"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "playlistItemData": {
+          "videoId": "7zh2QCjp818"
+        }
+      }
+    },
+    {
+      "musicResponsiveListItemRenderer": {
+        "thumbnail": {
+          "musicThumbnailRenderer": {
+            "thumbnail": {
+              "thumbnails": [
+                {
+                  "url": "https://yt3.googleusercontent.com/WNAEshmlmGnxEfSar4dSlVQjz2RdNo-pDhE3rpOIb01vO50YVhtIBnxl_dX1NUxyK9FUhbEPdqHeX_s=w60-h60-l90-rj",
+                  "width": 60,
+                  "height": 60
+                },
+                {
+                  "url": "https://yt3.googleusercontent.com/WNAEshmlmGnxEfSar4dSlVQjz2RdNo-pDhE3rpOIb01vO50YVhtIBnxl_dX1NUxyK9FUhbEPdqHeX_s=w120-h120-l90-rj",
+                  "width": 120,
+                  "height": 120
+                }
+              ]
+            }
+          }
+        },
+        "flexColumns": [
+          {
+            "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+                "runs": [
+                  {
+                    "text": "Lưu Sơn Tùng"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+                "runs": [
+                  {
+                    "text": "Nghệ sĩ"
+                  },
+                  {
+                    "text": " • "
+                  },
+                  {
+                    "text": "17 người đăng ký"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "navigationEndpoint": {
+          "browseEndpoint": {
+            "browseId": "UCTWPvHchZaWV8d80ZgoFDag",
+            "browseEndpointContextSupportedConfigs": {
+              "browseEndpointContextMusicConfig": {
+                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "musicResponsiveListItemRenderer": {
+        "thumbnail": {
+          "musicThumbnailRenderer": {
+            "thumbnail": {
+              "thumbnails": [
+                {
+                  "url": "https://yt3.googleusercontent.com/blW3DNOg0hNm6zVmKj5u2E7Vd_VHmOx19mz46m2_46zrC1q1_-XA_9cdXnIJNZupZ85MPUzkB73_0ArfEA=w60-h60-l90-rj",
+                  "width": 60,
+                  "height": 60
+                },
+                {
+                  "url": "https://yt3.googleusercontent.com/blW3DNOg0hNm6zVmKj5u2E7Vd_VHmOx19mz46m2_46zrC1q1_-XA_9cdXnIJNZupZ85MPUzkB73_0ArfEA=w120-h120-l90-rj",
+                  "width": 120,
+                  "height": 120
+                },
+                {
+                  "url": "https://yt3.googleusercontent.com/blW3DNOg0hNm6zVmKj5u2E7Vd_VHmOx19mz46m2_46zrC1q1_-XA_9cdXnIJNZupZ85MPUzkB73_0ArfEA=w226-h226-l90-rj",
+                  "width": 226,
+                  "height": 226
+                },
+                {
+                  "url": "https://yt3.googleusercontent.com/blW3DNOg0hNm6zVmKj5u2E7Vd_VHmOx19mz46m2_46zrC1q1_-XA_9cdXnIJNZupZ85MPUzkB73_0ArfEA=w544-h544-l90-rj",
+                  "width": 544,
+                  "height": 544
+                }
+              ]
+            }
+          }
+        },
+        "flexColumns": [
+          {
+            "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+                "runs": [
+                  {
+                    "text": "Buong Doi Tay Nhau Ra"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+                "runs": [
+                  {
+                    "text": "Đĩa đơn"
+                  },
+                  {
+                    "text": " • "
+                  },
+                  {
+                    "text": "Son Tung M-TP",
+                    "navigationEndpoint": {
+                      "browseEndpoint": {
+                        "browseId": "UC3muIvzjhubNpJ4Pn_0kCQw",
+                        "browseEndpointContextSupportedConfigs": {
+                          "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "text": " • "
+                  },
+                  {
+                    "text": "2015"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "navigationEndpoint": {
+          "browseEndpoint": {
+            "browseId": "MPREb_G7iI9cpT5Ou",
+            "browseEndpointContextSupportedConfigs": {
+              "browseEndpointContextMusicConfig": {
+                "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "musicResponsiveListItemRenderer": {
+        "thumbnail": {
+          "musicThumbnailRenderer": {
+            "thumbnail": {
+              "thumbnails": [
+                {
+                  "url": "https://yt3.googleusercontent.com/S6uTUJu6pFhl0gE7o9UM0d4SRKllCFRuv3hMWUvKvUpQnVk3Myn7w_7fHwQSObpWzTS3Ldgu8A=s192",
+                  "width": 192,
+                  "height": 192
+                },
+                {
+                  "url": "https://yt3.googleusercontent.com/S6uTUJu6pFhl0gE7o9UM0d4SRKllCFRuv3hMWUvKvUpQnVk3Myn7w_7fHwQSObpWzTS3Ldgu8A=s576",
+                  "width": 576,
+                  "height": 576
+                },
+                {
+                  "url": "https://yt3.googleusercontent.com/S6uTUJu6pFhl0gE7o9UM0d4SRKllCFRuv3hMWUvKvUpQnVk3Myn7w_7fHwQSObpWzTS3Ldgu8A=s1200",
+                  "width": 1200,
+                  "height": 1200
+                }
+              ]
+            }
+          }
+        },
+        "flexColumns": [
+          {
+            "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+                "runs": [
+                  {
+                    "text": "ÂM NHẠC SƠN TÙNG MTP."
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "musicResponsiveListItemFlexColumnRenderer": {
+              "text": {
+                "runs": [
+                  {
+                    "text": "Danh sách phát"
+                  },
+                  {
+                    "text": " • "
+                  },
+                  {
+                    "text": "Bo",
+                    "navigationEndpoint": {
+                      "browseEndpoint": {
+                        "browseId": "UCuYD97X_4BCM1En_B9u-_lQ",
+                        "browseEndpointContextSupportedConfigs": {
+                          "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "text": " • "
+                  },
+                  {
+                    "text": "42 bài hát"
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "navigationEndpoint": {
+          "browseEndpoint": {
+            "browseId": "VLPLGRC5NrO6EW0",
+            "browseEndpointContextSupportedConfigs": {
+              "browseEndpointContextMusicConfig": {
+                "pageType": "MUSIC_PAGE_TYPE_PLAYLIST"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

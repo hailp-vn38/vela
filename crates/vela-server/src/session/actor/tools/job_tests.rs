@@ -33,6 +33,7 @@ fn call() -> ToolCall {
             "title": "Research public AI discussion",
             "prompt": "Research public AI discussion"
         }),
+        signature: None,
     }
 }
 

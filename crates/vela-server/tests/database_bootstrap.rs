@@ -298,3 +298,43 @@ async fn database_parent_that_is_a_file_fails_before_boot() {
     assert_eq!(fs::read(&path).unwrap(), b"not a directory");
     fs::remove_file(path).unwrap();
 }
+
+#[tokio::test]
+async fn upgrade_drops_the_legacy_job_tables_even_when_they_hold_rows() {
+    let config = database_config(temp_database_url("legacy-jobs"));
+    let options = config
+        .url
+        .parse::<sqlx::sqlite::SqliteConnectOptions>()
+        .unwrap()
+        .create_if_missing(true);
+    let old = sqlx::SqlitePool::connect_with(options).await.unwrap();
+    let mut migrator = sqlx::migrate!("./migrations");
+    migrator.migrations = migrator
+        .iter()
+        .filter(|migration| migration.version < 5)
+        .cloned()
+        .collect::<Vec<_>>()
+        .into();
+    migrator.run(&old).await.unwrap();
+    let seeded: i64 = sqlx::query_scalar("SELECT count(*) FROM core_plugin_settings")
+        .fetch_one(&old)
+        .await
+        .unwrap();
+    assert!(seeded > 0);
+    old.close().await;
+
+    let database = Database::connect(&config).await.unwrap();
+    let legacy: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'job\\_%' ESCAPE '\\' \
+         OR name LIKE '%plugin%' OR name IN ('knowledge_proposals', 'knowledge_draft_resolutions'))",
+    )
+    .fetch_all(database.pool())
+    .await
+    .unwrap();
+    assert!(legacy.is_empty(), "{legacy:?}");
+    let broken = sqlx::query("PRAGMA foreign_key_check")
+        .fetch_all(database.pool())
+        .await
+        .unwrap();
+    assert!(broken.is_empty());
+}

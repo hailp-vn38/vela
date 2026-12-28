@@ -3,6 +3,7 @@
 
 mod ingest;
 mod queue;
+mod review;
 mod synthesis;
 mod waiting;
 
@@ -17,8 +18,12 @@ use orchestrator::{
 use tokio::sync::Notify;
 
 use super::ledger::CollectionLedger;
+use super::review::{REVIEWER_AGENT, WikiReviewSubmitTool};
 use super::{AutoFlow, AutoFlowHandle, Shared};
-use crate::{config::DatabaseConfig, database::Database};
+use crate::{
+    config::DatabaseConfig,
+    database::{Database, wiki_reviews::WikiReviews},
+};
 
 pub(super) struct Fx {
     pub _dir: tempfile::TempDir,
@@ -26,6 +31,7 @@ pub(super) struct Fx {
     pub gateway: Arc<ScriptedGateway>,
     pub wiki: Wiki,
     pub ledger: CollectionLedger,
+    pub reviews: WikiReviews,
     pub shared: Arc<Shared>,
     pub notify: Arc<Notify>,
     pub vault: std::path::PathBuf,
@@ -33,18 +39,23 @@ pub(super) struct Fx {
 
 impl Fx {
     pub(super) async fn new() -> Self {
-        Self::build(None).await
+        Self::build(None, false).await
     }
 
     /// Like `paused`, with the orchestrator on `clock` and one automatic resume per turn, so a
     /// retryable provider error runs out of attempts after two tries.
     pub(super) async fn paused_retrying(clock: Arc<FakeClock>) -> Self {
-        let fx = Self::build(Some(clock)).await;
+        let fx = Self::build(Some(clock), false).await;
         tokio::time::pause();
         fx
     }
 
-    async fn build(clock: Option<Arc<FakeClock>>) -> Self {
+    /// Like `new`, with `wiki_reviewer` switched on.
+    pub(super) async fn reviewed() -> Self {
+        Self::build(None, true).await
+    }
+
+    async fn build(clock: Option<Arc<FakeClock>>, reviewed: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let vault = dir.path().join("vault");
         let wiki = Wiki::builder(WikiConfig::new(&vault)).open().unwrap();
@@ -55,6 +66,7 @@ impl Fx {
         .await
         .unwrap();
         let ledger = CollectionLedger::new(database.pool().clone());
+        let reviews = WikiReviews::new(database.pool().clone());
         let gateway = ScriptedGateway::new();
         let mut config = OrchestratorConfig::new(dir.path().join("orch"));
         config.default_root_agent = Some("daily_root".to_owned());
@@ -69,23 +81,26 @@ impl Fx {
             agent.limits = orchestrator::RequestLimits::uniform(Duration::from_secs(24 * 3600));
             agent
         };
-        let mut builder = Orchestrator::builder(config).gateway(gateway.clone());
+        let mut agents = vec![
+            agent("daily_root", AgentMode::Primary),
+            agent("source_collector", AgentMode::Primary),
+            agent("wiki_root", AgentMode::Primary),
+            agent("wiki_ingestor", AgentMode::All),
+            agent("wiki_curator", AgentMode::All),
+        ];
+        if reviewed {
+            agents.push(
+                agent(REVIEWER_AGENT, AgentMode::All).with_allowed_tools(["wiki_review_submit"]),
+            );
+        }
+        let submit = WikiReviewSubmitTool::new(wiki.clone(), reviews.clone());
+        let mut builder = Orchestrator::builder(config)
+            .gateway(gateway.clone())
+            .host_tools(vec![Arc::new(submit) as Arc<dyn orchestrator::HostTool>]);
         if let Some(clock) = clock {
             builder = builder.clock(clock);
         }
-        let orchestrator = Arc::new(
-            builder
-                .agents(vec![
-                    agent("daily_root", AgentMode::Primary),
-                    agent("source_collector", AgentMode::Primary),
-                    agent("wiki_root", AgentMode::Primary),
-                    agent("wiki_ingestor", AgentMode::All),
-                    agent("wiki_curator", AgentMode::All),
-                ])
-                .build()
-                .await
-                .unwrap(),
-        );
+        let orchestrator = Arc::new(builder.agents(agents).build().await.unwrap());
         let notify = Arc::new(Notify::new());
         Self {
             _dir: dir,
@@ -93,6 +108,7 @@ impl Fx {
             gateway,
             wiki,
             ledger,
+            reviews,
             shared: Shared::new(Arc::clone(&notify)),
             notify,
             vault,
@@ -113,6 +129,7 @@ impl Fx {
             orchestrator: Arc::clone(&self.orchestrator),
             wiki: self.wiki.clone(),
             ledger: self.ledger.clone(),
+            reviews: self.reviews.clone(),
             shared: Arc::clone(&self.shared),
             vault_dir: self.vault.clone(),
             watch_sources: false,

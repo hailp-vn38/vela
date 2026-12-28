@@ -350,6 +350,8 @@ impl SessionActor {
             self.complete_recognition();
             return;
         }
+        self.speech_origin = SpeechOrigin::Llm;
+        self.turn_latency = Some((Instant::now(), SessionStage::TurnAsrFinal));
         // Ticket 10: score the utterance on its own thread of execution, concurrently with ASR.
         self.observe_utterance_boundary();
         let Some((lease, _)) = self.asr_stream else {
@@ -410,6 +412,7 @@ impl SessionActor {
             }
             AsrWorkerEvent::Final { text, .. } if current => {
                 self.asr_stream = None;
+                self.observe_turn_stage(SessionStage::TurnAsrFinal);
                 let text = normalize_asr_final_text(text);
                 info!(
                     subsystem = "voice.asr",
@@ -430,7 +433,9 @@ impl SessionActor {
             }
             AsrWorkerEvent::Failed { .. } if current => {
                 self.asr_stream = None;
-                self.complete_recognition();
+                // A failure during capture gets no SpeechEnd of its own after the VAD reset.
+                self.auto_speech_active = false;
+                self.finish_failed_turn();
             }
             AsrWorkerEvent::FinalTimedOut { .. } | AsrWorkerEvent::CleanupTimedOut { .. }
                 if current =>
@@ -500,15 +505,7 @@ impl SessionActor {
             VadWorkerEvent::SpeechEnd { cycle, .. }
                 if self.vad.is_armed_cycle(identity, cycle) && self.auto_speech_active =>
             {
-                self.auto_speech_active = false;
-                self.phase = SessionPhase::Processing;
-                if self.asr_stream.is_some() {
-                    self.finish_manual();
-                } else {
-                    // ASR capacity/queue denial has no transcript, but the VAD cycle remains
-                    // usable after its reset acknowledgement.
-                    self.complete_recognition();
-                }
+                self.end_auto_utterance();
             }
             VadWorkerEvent::ResetDone { cycle, .. }
                 if self.vad.acknowledges_reset(identity, cycle) =>
@@ -534,6 +531,19 @@ impl SessionActor {
                 self.fail_closed()
             }
             _ => {}
+        }
+    }
+
+    /// Endpoint of an Auto or Realtime utterance: a VAD SpeechEnd, or the utterance cap (ADR-0019).
+    pub(super) fn end_auto_utterance(&mut self) {
+        self.auto_speech_active = false;
+        self.phase = SessionPhase::Processing;
+        if self.asr_stream.is_some() {
+            self.finish_manual();
+        } else {
+            // ASR capacity/queue denial has no transcript, but the VAD cycle remains
+            // usable after its reset acknowledgement.
+            self.complete_recognition();
         }
     }
 
@@ -569,6 +579,7 @@ impl SessionActor {
 
     fn open_asr_for_vad_speech_with_retention(&mut self, retained: PcmF32Mono) {
         self.auto_speech_active = true;
+        self.auto_utterance_samples = retained.samples().len();
         self.observe_reset();
         let Some(identity) = self.next_worker_identity() else {
             self.fail_closed();

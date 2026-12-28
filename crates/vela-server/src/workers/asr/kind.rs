@@ -30,6 +30,9 @@ impl WorkerKind for AsrKind {
     }
 
     fn warmup(session: &mut Self::Session) -> Result<(), Self::Error> {
+        if !session.needs_warmup() {
+            return Ok(());
+        }
         session.push_pcm(&PcmF32Mono::new(vec![0.0; 16_000], 16_000))?;
         if session.finish()?.text().len() > 32_768 {
             return Err(AsrError::Failed("invalid ASR readiness response".into()));
@@ -136,16 +139,27 @@ impl ResettableSession for dyn AsrSession {
     }
 }
 
+impl Retained<dyn AsrSession> {
+    /// An utterance that failed on its own leaves the pool healthy; the drop resets the session.
+    fn track_asr<T>(&mut self, result: Result<T, AsrError>) -> Result<T, AsrError> {
+        match result {
+            Err(error @ AsrError::Utterance(_)) => Err(error),
+            result => self.track(result),
+        }
+    }
+}
+
 impl AsrSession for Retained<dyn AsrSession> {
     fn push_pcm(&mut self, pcm: &PcmF32Mono) -> Result<Vec<AsrEvent>, AsrError> {
         self.mark_in_use();
         let result = self.session_mut().push_pcm(pcm);
-        self.track(result)
+        self.track_asr(result)
     }
 
     fn finish(&mut self) -> Result<AsrResult, AsrError> {
+        self.mark_in_use();
         let result = self.session_mut().finish();
-        let result = self.track(result)?;
+        let result = self.track_asr(result)?;
         self.reset_session()?;
         Ok(result)
     }

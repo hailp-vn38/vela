@@ -122,6 +122,9 @@ _Avoid_: tiến độ do LLM báo, state riêng của recipe
 Sổ theo dõi bền trong `tasks.db` ghi trạng thái từng video của một playlist, để session mới hoặc lần chạy lại biết còn việc nào mà không dựa vào context của LLM.
 _Avoid_: danh sách video trong context, tiến độ trong transcript
 
+**Wiki Review**:
+Lượt `wiki_reviewer` đối chiếu các trang Wiki với một nguồn vừa ingest. Lỗi được tự sửa một lần rồi đối chiếu lại; không có bước người duyệt.
+
 **Quarantined Source**:
 Nguồn trong `sources/` mà Wiki Auto-Flow đã thử ingest đủ số lần cho phép nhưng chưa xong, được loại khỏi hàng đợi để không chặn các nguồn khác cho tới khi người vận hành giải phóng hoặc nguồn đã đủ trang.
 _Avoid_: poison file, nguồn hỏng
@@ -135,7 +138,7 @@ Cấu hình quản trị có phiên bản quyết định việc bật/tắt th�
 _Avoid_: Agent Template, Voice Profile, Plugin Value Settings
 
 **Agent Configuration**:
-Định nghĩa chuyên môn do server sở hữu cho từng Root Orchestrator (`daily_root`, `wiki_root`) và các Sub-Agent chuyên biệt (`source_collector`, `wiki_researcher`, `report_stager`, `media_creator`, `media_processor`, `reminder_planner`, `wiki_ingestor`, `wiki_curator`), bao gồm chỉ dẫn hệ thống, giới hạn bước và tập công cụ/kỹ năng hợp lệ.
+Định nghĩa chuyên môn do server sở hữu cho từng Root Orchestrator (`daily_root`, `wiki_root`) và các Sub-Agent chuyên biệt (`source_collector`, `wiki_researcher`, `report_stager`, `media_creator`, `media_processor`, `reminder_planner`, `wiki_ingestor`, `wiki_reviewer`, `wiki_curator`), bao gồm chỉ dẫn hệ thống, giới hạn bước và tập công cụ/kỹ năng hợp lệ.
 _Avoid_: Agent Run, Vela, requester-provided executable code
 
 **Root Orchestrator**:
@@ -243,7 +246,7 @@ Một Job Skill có nội dung đã được đưa vào ngữ cảnh của một
 _Avoid_: enabled tool, globally loaded skill
 
 **Wiki Auto-Flow**:
-Luồng tự động chạy nền khi phát hiện nguồn mới trong `sources/`, điều phối `wiki_root` cùng `wiki_ingestor` và `wiki_curator` thực hiện tuần tự việc biên dịch sang bài viết `wiki/`, tổng hợp Synthesis và kiểm tra cấu trúc bằng `wiki_lint`.
+Luồng tự động chạy nền khi phát hiện nguồn mới trong `sources/`, chạy tuần tự `wiki_ingestor`, `wiki_reviewer` và `wiki_curator` để biên dịch sang bài viết `wiki/`, đối chiếu với nguồn (Wiki Review), tổng hợp Synthesis và kiểm tra cấu trúc bằng `wiki_lint`.
 _Avoid_: synchronous HTTP ingest, manual plugin step
 
 ## Knowledge and Memory V3

@@ -285,6 +285,7 @@ pub struct RuntimeLifecycle {
     /// The archival writer's counters, once the archive that owns them exists.  Registered by
     /// `AppState` because only it knows whether a writer was ever started.
     history: std::sync::OnceLock<Arc<HistoryWriterMetrics>>,
+    background: std::sync::Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 impl RuntimeLifecycle {
@@ -302,6 +303,7 @@ impl RuntimeLifecycle {
             restart: CancellationToken::new(),
             grace,
             history: std::sync::OnceLock::new(),
+            background: std::sync::Mutex::default(),
         })
     }
 
@@ -346,6 +348,28 @@ impl RuntimeLifecycle {
     /// wait for — which is the correct answer, not a missing step.
     pub fn observe_history_writer(&self, metrics: Arc<HistoryWriterMetrics>) {
         let _ = self.history.set(metrics);
+    }
+
+    /// The teardown of the background agents; it starts when `listening` is cancelled.
+    pub(crate) fn observe_background(&self, teardown: tokio::task::JoinHandle<()>) {
+        *self.background.lock().expect("background teardown lock") = Some(teardown);
+    }
+
+    async fn stop_background_until(&self, deadline: Instant) {
+        let teardown = self
+            .background
+            .lock()
+            .expect("background teardown lock")
+            .take();
+        if let Some(teardown) = teardown
+            && tokio::time::timeout_at(deadline, teardown).await.is_err()
+        {
+            tracing::warn!(
+                event = "background_shutdown_timed_out",
+                "Background agents did not stop within the shutdown grace; their Jobs resume at \
+                 the next start"
+            );
+        }
     }
 
     pub fn observe_provider_runtime(
@@ -423,6 +447,7 @@ impl RuntimeLifecycle {
         let provider_usage_flushed = self.flush_llm_usage_until(deadline).await;
         let inference_usage_flushed = self.flush_inference_usage_until(deadline).await;
         let llm_usage_flushed = provider_usage_flushed && inference_usage_flushed;
+        self.stop_background_until(deadline).await;
         let provider_resources_drained = match self
             .provider_runtime
             .get()
@@ -541,6 +566,25 @@ mod tests {
         let handles = (0..sessions).map(|_| registry.register()).collect();
         assert_eq!(registry.active(), sessions);
         handles
+    }
+
+    /// Background agents save their running Jobs while they stop, so the process must not exit
+    /// under them, and must not wait for them past the grace either.
+    #[tokio::test(start_paused = true)]
+    async fn shutdown_waits_for_the_background_teardown_within_the_grace() {
+        for (teardown, finishes) in [(2, true), (60, false)] {
+            let lifecycle = RuntimeLifecycle::new(Duration::from_secs(10));
+            let saved = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let done = Arc::clone(&saved);
+            lifecycle.observe_background(tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(teardown)).await;
+                done.store(true, std::sync::atomic::Ordering::SeqCst);
+            }));
+            let started = Instant::now();
+            lifecycle.shutdown().await;
+            assert_eq!(saved.load(std::sync::atomic::Ordering::SeqCst), finishes);
+            assert!(started.elapsed() <= Duration::from_secs(11));
+        }
     }
 
     /// The gate is what shutdown depends on, so it must be closed by the application alone.  A

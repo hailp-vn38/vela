@@ -522,6 +522,7 @@ impl PlaylistSourcesRecipe {
             ),
             name: "subagent".into(),
             arguments,
+            signature: None,
         }])
     }
 }
@@ -695,6 +696,7 @@ impl TaskRecipe for PlaylistSourcesRecipe {
                         id: format!("recipe-list-{index}-{}", transcript.len()),
                         name: "yt_list_playlist".into(),
                         arguments: json!({"url": url}),
+                        signature: None,
                     })
                     .collect(),
             );
@@ -717,6 +719,7 @@ impl TaskRecipe for PlaylistSourcesRecipe {
                         id: format!("recipe-collection-status-{index}-{}", transcript.len()),
                         name: "collection_status".into(),
                         arguments: json!({"playlist_url": url, "limit": BATCH_SIZE}),
+                        signature: None,
                     })
                     .collect(),
             );
@@ -745,6 +748,7 @@ impl TaskRecipe for PlaylistSourcesRecipe {
                         id: format!("recipe-fetch-{video_id}-{}", transcript.len()),
                         name: "yt_fetch_transcript".into(),
                         arguments: json!({"video_id":video_id, "title":title}),
+                        signature: None,
                     })
                     .collect(),
             );
@@ -773,6 +777,7 @@ impl TaskRecipe for PlaylistSourcesRecipe {
                             "provenance": "source",
                             "ingest_to_wiki": params.ingest_to_wiki
                         }),
+                        signature: None,
                     })
                     .collect(),
             );
@@ -910,6 +915,7 @@ mod tests {
                     id: "fetch-v1".into(),
                     name: "yt_fetch_transcript".into(),
                     arguments: json!({"video_id":"v1"}),
+                    signature: None,
                 }],
             ),
             ModelMessage::tool_result("fetch-v1", "yt_fetch_transcript", "TRANSCRIPT"),
@@ -929,6 +935,7 @@ mod tests {
                     id: call_id.into(),
                     name: "subagent".into(),
                     arguments: json!({"agent":PLAYLIST_DOMAIN_SELECTOR}),
+                    signature: None,
                 }],
             ),
             ModelMessage::tool_result(

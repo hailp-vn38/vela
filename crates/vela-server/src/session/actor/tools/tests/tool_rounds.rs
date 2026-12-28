@@ -17,6 +17,7 @@ fn a_closed_gate_starts_no_tool_round_at_all() {
         id: "call-1".to_owned(),
         name: "external.home_assistant.light_turn_on".to_owned(),
         arguments: serde_json::json!({}),
+        signature: None,
     }]);
 
     assert!(
@@ -48,6 +49,7 @@ async fn a_closed_gate_stops_a_round_that_was_already_running() {
         id: id.to_owned(),
         name: "external.weather.forecast".to_owned(),
         arguments: serde_json::json!({}),
+        signature: None,
     };
     actor.start_tool_batch(vec![call("call-1"), call("call-2")]);
     server.wait_until_held().await;
@@ -103,6 +105,7 @@ async fn a_response_that_lands_after_its_round_is_discarded_and_acts_on_nothing(
         id: "call-1".to_owned(),
         name: "external.weather.forecast".to_owned(),
         arguments: serde_json::json!({}),
+        signature: None,
     }]);
     assert!(
         actor
@@ -177,6 +180,7 @@ async fn an_interrupted_turn_drops_its_in_flight_call_without_producing_a_result
         id: "call-1".to_owned(),
         name: "external.weather.forecast".to_owned(),
         arguments: serde_json::json!({}),
+        signature: None,
     }]);
     server.wait_until_held().await;
 

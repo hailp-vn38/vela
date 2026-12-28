@@ -22,6 +22,7 @@ fn call(id: &str, name: &str) -> ToolCall {
         id: id.to_owned(),
         name: name.to_owned(),
         arguments: serde_json::json!({}),
+        signature: None,
     }
 }
 

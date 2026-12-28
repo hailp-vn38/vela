@@ -1,7 +1,8 @@
 import { inject, type InjectionKey } from 'vue'
 import { jsonRequest, requestJson, withQuery } from '@/api/client'
+import { isApiError } from '@/api/errors'
 import { listenKnowledgeChanges, type ListenKnowledgeChanges } from '@/api/knowledge-updates'
-import { adminPath, VaultKnowledgeBackend, KNOWLEDGE_BACKEND_KEY as SHARED_KNOWLEDGE_BACKEND_KEY } from '@vela/knowledge-ui'
+import { adminPath, VaultError, VaultKnowledgeBackend, KNOWLEDGE_BACKEND_KEY as SHARED_KNOWLEDGE_BACKEND_KEY } from '@vela/knowledge-ui'
 import type {
   AdminKnowledgeBackend, Change, DocPath, KnowledgeChangeEvent, KnowledgeGraph,
   KnowledgeGraphOptions, KnowledgeHit, KnowledgePage, KnowledgeRawFile,
@@ -92,9 +93,16 @@ class HttpAdminKnowledgeBackend implements AdminKnowledgeBackend {
   }
 
   async apply(change: Change): Promise<unknown> {
-    const result = await this.send(change)
+    const result = await this.send(change).catch(cause => this.explainConflict(change, cause))
     this.publishApplied(change, result)
     return result
+  }
+
+  /** A write against an old revision carries the current one, so the editor can offer both texts. */
+  private async explainConflict(change: Change, cause: unknown): Promise<never> {
+    if (change.type !== 'write' || !isApiError(cause) || cause.code !== 'revision_conflict') throw cause
+    const latest = await this.read(change.path)
+    throw new VaultError('conflict', cause.message, 'sha256' in latest ? String(latest.sha256) : (latest as KnowledgePage).revision)
   }
 
   /** Tell listeners which paths a successful write touched, as the server's poller will later. */

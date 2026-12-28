@@ -5,13 +5,14 @@ use quick_xml::{
     Reader,
     events::{BytesStart, Event},
 };
-use reqwest::{Client, StatusCode, redirect::Policy};
+use reqwest::{Client, Response, StatusCode, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::{NewsError, address};
 
 const MAX_REDIRECTS: usize = 10;
+const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -48,6 +49,36 @@ impl FeedClient {
     }
 
     pub(crate) async fn fetch(&self, raw_url: &str) -> Result<Vec<FeedItem>, NewsError> {
+        let (response, url) = self.get(raw_url).await?;
+        let body = response
+            .text()
+            .await
+            .map_err(|_| NewsError::Feed("response body could not be read".into()))?;
+        let mut items = parse(&body, &url)?;
+        for item in &mut items {
+            item.url = address::checked_http_url(&item.url, self.allow_private_hosts).await?;
+        }
+        Ok(items)
+    }
+
+    pub(crate) async fn fetch_bytes(&self, raw_url: &str) -> Result<Vec<u8>, NewsError> {
+        let (mut response, _) = self.get(raw_url).await?;
+        let mut body = Vec::new();
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|_| NewsError::Feed("response body could not be read".into()))?
+        {
+            if body.len() + chunk.len() > MAX_IMAGE_BYTES {
+                return Err(NewsError::Feed("image is too large".into()));
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(body)
+    }
+
+    /// Follows redirects, checking every address on the way.
+    async fn get(&self, raw_url: &str) -> Result<(Response, Url), NewsError> {
         let validated = address::checked_http_url(raw_url, self.allow_private_hosts).await?;
         let mut url = Url::parse(&validated).map_err(|_| NewsError::InvalidUrl)?;
 
@@ -78,15 +109,7 @@ impl FeedClient {
             if !response.status().is_success() {
                 return Err(NewsError::FeedStatus(response.status().as_u16()));
             }
-            let body = response
-                .text()
-                .await
-                .map_err(|_| NewsError::Feed("response body could not be read".into()))?;
-            let mut items = parse(&body, &url)?;
-            for item in &mut items {
-                item.url = address::checked_http_url(&item.url, self.allow_private_hosts).await?;
-            }
-            return Ok(items);
+            return Ok((response, url));
         }
         Err(NewsError::Feed("too many redirects".into()))
     }
@@ -121,7 +144,13 @@ fn parse(xml: &str, base_url: &Url) -> Result<Vec<FeedItem>, NewsError> {
                     }
                     field = Some(name);
                     text.clear();
-                } else if current.is_some() && is_text_field(&name) {
+                // `<media:title>` names the picture, not the article.
+                } else if current.is_some()
+                    && is_text_field(&name)
+                    && !(name == "title"
+                        && element.name().prefix().map(|prefix| prefix.into_inner())
+                            == Some(b"media".as_slice()))
+                {
                     field = Some(name);
                     text.clear();
                 }
@@ -298,7 +327,7 @@ struct RawItem {
 impl RawItem {
     fn set_field(&mut self, field: &str, value: &str) {
         match field {
-            "title" => self.title = value.to_owned(),
+            "title" if self.title.is_empty() => self.title = value.to_owned(),
             "link" if self.link.is_empty() => self.link = value.to_owned(),
             "description" | "summary" | "encoded" if self.description.is_empty() => {
                 self.description = value.to_owned();
@@ -395,4 +424,32 @@ fn parse_date(value: &str) -> Option<String> {
         .or_else(|_| DateTime::parse_from_rfc2822(value))
         .ok()
         .map(|date| date.to_rfc3339())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media_children_do_not_replace_the_article_title() {
+        let xml = r#"<rss xmlns:media="http://search.yahoo.com/mrss/"><channel><item>
+            <title>Article</title><link>https://news.example/a</link>
+            <media:content url="https://news.example/a.jpg" medium="image"><media:title>Photo</media:title></media:content>
+            </item><item><media:title>Photo</media:title><title>Second</title>
+            <link>https://news.example/b</link></item></channel></rss>"#;
+        let items = parse(xml, &Url::parse("https://news.example/rss").unwrap()).unwrap();
+        let titles: Vec<_> = items.iter().map(|item| item.title.as_str()).collect();
+        assert_eq!(titles, ["Article", "Second"]);
+    }
+
+    /// Video feeds have no other description.
+    #[test]
+    fn a_media_description_is_the_summary_when_there_is_no_other() {
+        let xml = r#"<feed xmlns:media="http://search.yahoo.com/mrss/"><entry>
+            <title>Video</title><link href="https://news.example/v"/>
+            <media:group><media:title>Video</media:title><media:description>About it</media:description></media:group>
+            </entry></feed>"#;
+        let items = parse(xml, &Url::parse("https://news.example/rss").unwrap()).unwrap();
+        assert_eq!(items[0].summary, "About it");
+    }
 }

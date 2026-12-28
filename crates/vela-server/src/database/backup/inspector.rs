@@ -7,6 +7,9 @@ use crate::database::{
 use sqlx::{Row, SqlitePool};
 use std::collections::HashSet;
 
+/// Data a bundle or a projected snapshot never carries. A daily backup has all of it.
+const NOT_IN_BACKUP: &str = "Not part of this import: the Admin password, system settings, server default providers, Inference API keys and aliases, audit events, crawl sites and runs, wiki conversations, the source collection ledger, usage statistics, Jobs and news. To bring those back too, stop the server and run `vela-server restore-database data/backups/<date>` with a daily backup.";
+
 pub(super) fn can_decrypt_credential(
     secret_resolver: &dyn SecretResolver,
     scope: &str,
@@ -242,6 +245,9 @@ pub(super) async fn inspect_bundle(
         options.clear_unreadable_credentials,
         secret_resolver,
     );
+    if effective_scope == BackupScope::Full {
+        warnings.push(NOT_IN_BACKUP.to_owned());
+    }
 
     let mut resources = Vec::new();
     let mut totals = BackupTotals::default();

@@ -211,6 +211,7 @@ async fn diagnostic_rejects_tool_calls_and_oversized_text() {
                 id: "call-1".into(),
                 name: "should_not_run".into(),
                 arguments: serde_json::json!({}),
+                signature: None,
             }))],
         }),
         2,

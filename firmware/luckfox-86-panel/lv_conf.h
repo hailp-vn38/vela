@@ -28,6 +28,9 @@
 #define LV_USE_TINY_TTF 1
 #define LV_TINY_TTF_FILE_SUPPORT 0
 #define LV_TINY_TTF_CACHE_GLYPH_CNT 512   /* chữ Việt có dấu nhiều glyph: tránh khung chậm khi cuộn */
+#define LV_USE_LODEPNG 1             /* giải nén ảnh nền (scene.c) */
+#define LV_USE_TJPGD 1               /* giải nén ảnh nền kiểu ảnh chụp (scene.c) */
+#define LV_USE_QRCODE 1              /* địa chỉ trang web của panel (web_screen.c) */
 #define LV_USE_DEMO_WIDGETS 0
 #define LV_BUILD_EXAMPLES 0
 

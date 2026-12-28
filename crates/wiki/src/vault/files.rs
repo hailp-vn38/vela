@@ -70,6 +70,14 @@ impl<'a> Files<'a> {
         Ok(self.after_change(applied))
     }
 
+    /// Write a new document; fails with `AlreadyExists` instead of replacing one.
+    pub fn create(&self, path: &str, content: &str) -> Result<Applied, WikiError> {
+        let applied = self
+            .vault
+            .create(self.origin, &DocPath::parse(path)?, content)?;
+        Ok(self.after_change(applied))
+    }
+
     pub fn move_file(&self, from: &str, to: &str) -> Result<Applied, WikiError> {
         let applied =
             self.vault
@@ -94,5 +102,32 @@ impl<'a> Files<'a> {
         let rendered = topic_source::render(&request);
         let applied = self.write(&rendered.path, &rendered.markdown, None)?;
         Ok(rendered.into_written(applied.revision, &request))
+    }
+
+    /// Like [`Self::write_topic_source`], but a different source already saved under that name is
+    /// kept: the new one gets a `-2`, `-3`… suffix. Saving the same source again changes nothing.
+    pub fn write_new_topic_source(
+        &self,
+        mut request: WriteTopicSource,
+    ) -> Result<WrittenTopicSource, WikiError> {
+        let mut suffix = 1;
+        let first = topic_source::render(&request).path;
+        let stem = first.rsplit('/').next().unwrap_or(&first);
+        let stem = stem.trim_end_matches(".md").to_owned();
+        loop {
+            let rendered = topic_source::render(&request);
+            match self.create(&rendered.path, &rendered.markdown) {
+                Ok(applied) => return Ok(rendered.into_written(applied.revision, &request)),
+                Err(WikiError::AlreadyExists(_)) => {
+                    let existing = self.read(&rendered.path)?;
+                    if existing.content == rendered.markdown {
+                        return Ok(rendered.into_written(Some(existing.revision), &request));
+                    }
+                    suffix += 1;
+                    request.file_stem = Some(format!("{stem}-{suffix}"));
+                }
+                Err(error) => return Err(error),
+            }
+        }
     }
 }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Tải LVGL, Opus, TFLite Micro và bộ trích đặc trưng tiếng nói vào third_party/, ghim theo commit. Chạy lại nhiều lần không sao.
+# Tải LVGL, Opus, TFLite Micro, bộ trích đặc trưng tiếng nói và CivetWeb vào third_party/, ghim theo commit. Chạy lại nhiều lần không sao.
 set -e
 cd "$(dirname "$0")/../third_party"
 
@@ -20,7 +20,10 @@ fetch tflite-micro https://github.com/espressif/esp-tflite-micro.git 131773e66a9
 p3=$!
 fetch micro-speech-features https://github.com/kahrendt/ESPMicroSpeechFeatures.git 6dcffa1f66a76b385276f01e08061298702e59df &
 p4=$!
+fetch civetweb https://github.com/civetweb/civetweb.git 3309a6cac05335aa4371a0c3750b42fbe05d3cb4 &   # sau v1.16: bản đó còn lỗi tràn bộ nhớ khi đọc URI
+p5=$!
 wait $p1
 wait $p2
 wait $p3
 wait $p4
+wait $p5

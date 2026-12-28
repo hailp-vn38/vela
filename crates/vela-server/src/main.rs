@@ -57,6 +57,25 @@ async fn run() -> anyhow::Result<bool> {
         );
         return Ok(false);
     }
+    if std::env::args().nth(1).as_deref() == Some("restore-database") {
+        let source = std::env::args_os()
+            .nth(2)
+            .context("usage: vela-server restore-database <backup directory or database file>")?;
+        let config = AppConfig::parse_and_resolve(&path).with_context(|| format!("load {path}"))?;
+        let restored = vela_server::services::backup::restore(&config, source.as_ref())
+            .await
+            .context("restore database")?;
+        for file in restored.files {
+            println!("Restored {}", file.display());
+        }
+        for name in restored.missing {
+            println!("Not in this backup, left unchanged: {name}");
+        }
+        println!(
+            "The replaced files are kept beside them as *.before-restore-*. Start the server."
+        );
+        return Ok(false);
+    }
     let config = AppConfig::load(&path).with_context(|| format!("load {path}"))?;
     // Fixed before startup loads any provider: ONNX Runtime builds its environment only once.
     vela_server::providers::vad::silero::configure_onnx_threading(

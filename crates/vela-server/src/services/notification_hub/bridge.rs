@@ -4,9 +4,13 @@ use super::types::{
 };
 use crate::database::notifications::DueReminder;
 use crate::services::task_flow::admin_views::flow_id_of;
+use crate::services::task_flow::autoflow::review::REVIEWER_AGENT;
 use crate::services::task_flow::wiki_agents::is_wiki_task;
-use orchestrator::{ScheduleView, Task, TaskEvent, TaskStatus};
+use orchestrator::{
+    FeedItem, Orchestrator, ScheduleView, Task, TaskEvent, TaskStatus, TaskSubscription,
+};
 use serde_json::json;
+use tokio_util::sync::CancellationToken;
 
 fn excerpt(input: &str, max_chars: usize) -> String {
     let trimmed = input.trim();
@@ -20,7 +24,10 @@ pub fn from_due_device_reminder(due: &DueReminder) -> NotificationInput {
     let body = due.message.trim();
     let title = format!("Nhắc nhở đến hạn: {}", excerpt(body, 80));
     NotificationInput {
-        dedup_key: Some(format!("device_reminder_due:{}", due.reminder_id)),
+        dedup_key: Some(format!(
+            "device_reminder_due:{}:{}",
+            due.reminder_id, due.due_at_ms
+        )),
         content: NotificationContent {
             topic: NotificationTopic::ReminderDue,
             severity: NotificationSeverity::Warning,
@@ -65,6 +72,8 @@ pub fn from_task_reminder_due(schedule: &ScheduleView) -> NotificationInput {
 
 pub fn from_task_terminal(task: &Task) -> Option<NotificationInput> {
     match task.status {
+        // A review is a step of the auto-flow: nobody has to act on it.
+        TaskStatus::Completed if task.agent_id == REVIEWER_AGENT => None,
         TaskStatus::Completed => {
             let summary = task
                 .output_preview
@@ -81,7 +90,7 @@ pub fn from_task_terminal(task: &Task) -> Option<NotificationInput> {
                     content: NotificationContent {
                         topic: NotificationTopic::WikiReviewRequired,
                         severity: NotificationSeverity::Info,
-                        title: format!("Cập nhật Wiki cần xem: {}", excerpt(&task.title, 120)),
+                        title: format!("Cập nhật Wiki: {}", excerpt(&task.title, 120)),
                         body: excerpt(summary, 1000),
                         source_kind: Some(NotificationSourceKind::Wiki),
                         source_id: Some(task.id.clone()),
@@ -185,25 +194,36 @@ pub fn from_task_event(event: &TaskEvent) -> Option<NotificationInput> {
     }
 }
 
-pub fn from_wiki_lint_attention(
-    issue_count: usize,
-    fingerprint: &str,
-    summary: &str,
-) -> NotificationInput {
-    NotificationInput {
-        dedup_key: Some(format!("wiki_lint:{fingerprint}")),
-        content: NotificationContent {
-            topic: NotificationTopic::WikiReviewRequired,
-            severity: NotificationSeverity::Warning,
-            title: format!("Kho tri thức Wiki có {issue_count} mục cần rà soát"),
-            body: excerpt(summary, 1000),
-            source_kind: Some(NotificationSourceKind::Wiki),
-            source_id: Some(fingerprint.to_owned()),
-        },
-        metadata: json!({
-            "issue_count": issue_count,
-            "resource_href": "/knowledge",
-        }),
+/// Publishes the notification of every Task event until shutdown.
+pub(crate) async fn forward_task_events(
+    orchestrator: &Orchestrator,
+    mut events: TaskSubscription,
+    hub: &super::NotificationHub,
+    stopping: CancellationToken,
+) {
+    loop {
+        let item = tokio::select! {
+            biased;
+            () = stopping.cancelled() => return,
+            item = events.recv() => item,
+        };
+        match item {
+            Some(FeedItem::Task(event)) => {
+                if let Some(input) = from_task_event(&event) {
+                    let _ = hub.publish(input).await;
+                }
+            }
+            Some(FeedItem::Event(_)) => {}
+            // A lagging subscription ends here, so a new one has to take over.
+            Some(FeedItem::ResyncRequired) => {
+                events = orchestrator.tasks().subscribe_all();
+                tracing::warn!(
+                    event = "task_feed_resync_required",
+                    "Task feed subscriber lagged; some notifications were lost, resubscribed"
+                );
+            }
+            None => return,
+        }
     }
 }
 

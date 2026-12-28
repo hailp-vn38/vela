@@ -9,11 +9,11 @@ export const navigationGroups = [
     items: [{ label: 'nav.overview', to: '/overview', icon: LayoutDashboard }],
   },
   {
-    // Templates, Speakers and MCP Servers are opened from an Agent; Memory from a Device.
+    // Templates, Speakers and MCP Servers are opened from an Agent; Memory and Firmware from Devices.
     label: 'nav.group.voice',
     items: [
       { label: 'nav.agents', to: '/agents', icon: Bot, also: ['/templates', '/speakers', '/mcp'] },
-      { label: 'nav.devices', to: '/devices', icon: Cpu, also: ['/memory'] },
+      { label: 'nav.devices', to: '/devices', icon: Cpu, also: ['/memory', '/firmware'] },
     ],
   },
   {

@@ -49,6 +49,7 @@ Các path dưới đây là path mà frontend gọi, không phải bản sao to�
 | `providers.ts` | `/api/admin/providers`; CRUD; `/{key}/templates`, `/prepare`, `/capabilities`, `/test/{vad,asr,llm,tts}`; `/api/admin/provider-tests/{asr,llm,tts}` |
 | `provider-adapters.ts` | `/api/admin/provider-adapters`; GET descriptor; `/{adapter}/capabilities/discover` POST |
 | `devices.ts` | `/api/admin/devices`; CRUD theo public `device_id`; `/api/admin/device-enrollments/claim` POST |
+| `firmware.ts` | `/api/admin/firmware/*` và `/api/admin/devices/{device_id}/firmware`: tải bản lên, chọn bản cho Device |
 | `mcp.ts` | `/api/admin/mcp-servers`; CRUD; `/{key}/test/{connection,discover}`; `/api/admin/mcp-tests/{connection,discover}` |
 | `external-tools.ts` | `/api/admin/agents/{agentKey}/tool-allowlist` GET/PUT |
 | `speakers.ts` | `/api/admin/speakers`; CRUD; `/captures`, `/from-capture`; `/{key}/voiceprint` PUT; `/voiceprint/purge` POST; `/bindings`; summary `/api/admin/speaker-recognition` |

@@ -1,12 +1,13 @@
 #include "protocol.h"
 #include "cJSON.h"
+#include "utf8.h"
 #include <stdio.h>
 #include <string.h>
 
 const char HELLO_JSON[] =
     "{\"type\":\"hello\",\"version\":1,\"transport\":\"websocket\","
     "\"audio_params\":{\"format\":\"opus\",\"sample_rate\":16000,\"channels\":1,\"frame_duration\":60},"
-    "\"features\":{\"mcp\":false,\"aec\":false}}";
+    "\"features\":{\"mcp\":true,\"aec\":false,\"direct_tts\":true}}";
 
 static const char *str(const cJSON *o, const char *key)
 {
@@ -37,6 +38,15 @@ void msg_abort(const char *session_id, char *out, size_t cap)
     command(o, session_id, out, cap);
 }
 
+void msg_direct_speech(const char *session_id, const char *text, char *out, size_t cap)
+{
+    cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "type", "direct_speech");
+    cJSON_AddStringToObject(o, "request_id", "panel");
+    cJSON_AddStringToObject(o, "text", text);
+    command(o, session_id, out, cap);
+}
+
 static msg_type_t tts_type(const char *state)
 {
     if (!strcmp(state, "start")) return MSG_TTS_START;
@@ -52,7 +62,10 @@ void msg_parse(const char *json, msg_t *m)
     const char *type = str(o, "type");
     if (!strcmp(type, "hello")) m->type = MSG_HELLO;
     else if (!strcmp(type, "stt")) m->type = MSG_STT;
+    else if (!strcmp(type, "llm")) m->type = MSG_LLM;
+    else if (!strcmp(type, "mcp")) m->type = MSG_MCP;
     else if (!strcmp(type, "tts")) m->type = tts_type(str(o, "state"));
+    if (!strcmp(type, "tts") && !strcmp(str(o, "outcome"), "rejected")) m->type = MSG_SPEECH_REJECTED;
     snprintf(m->session_id, sizeof(m->session_id), "%s", str(o, "session_id"));
     utf8_append(m->text, sizeof(m->text), str(o, "text"));
     cJSON_Delete(o);
@@ -76,13 +89,13 @@ int ota_parse(const char *json, ota_t *o)
     return ok && (o->ws_url[0] || o->code[0]) ? 0 : -1;
 }
 
-void utf8_append(char *dst, size_t cap, const char *s)
+bool enroll_code(const char *stt, char *code, size_t cap)
 {
-    size_t have = strlen(dst), n = strlen(s), room = cap - have - 1;
-    if (n > room) {
-        n = room;
-        while (n && ((unsigned char)s[n] & 0xc0) == 0x80) n--;
-    }
-    memcpy(dst + have, s, n);
-    dst[have + n] = 0;
+    static const char HEAD[] = "Mã kết nối: ";
+    if (strncmp(stt, HEAD, sizeof(HEAD) - 1)) return false;
+    stt += sizeof(HEAD) - 1;
+    size_t n = strspn(stt, "0123456789");
+    if (n < 4 || n >= cap) return false;
+    snprintf(code, cap, "%.*s", (int)n, stt);
+    return true;
 }
