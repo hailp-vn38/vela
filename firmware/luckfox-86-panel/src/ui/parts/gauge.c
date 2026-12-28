@@ -8,8 +8,8 @@
 #define CREAM 0xfff3e2
 #define SLOP 12                               /* đi quá chừng này mới tính là kéo */
 
-gauge_t gauge_volume = { .get = speaker_volume, .set = speaker_set_volume, .color = 0x8fd3ff, .icon = "volume-high" };
-gauge_t gauge_bright = { .get = backlight_get, .set = backlight_set, .min = BACKLIGHT_MIN, .color = 0xffc15a, .icon = "brightness-6" };
+gauge_t gauge_volume = { .get = speaker_volume, .set = speaker_set_volume, .color = 0x8fd3ff, .back = 0x30294f, .icon = "volume-high" };
+gauge_t gauge_bright = { .get = backlight_get, .set = backlight_set, .min = BACKLIGHT_MIN, .color = 0xffc15a, .back = 0x30294f, .icon = "brightness-6" };
 
 static void draw(lv_event_t *e)
 {
@@ -23,6 +23,7 @@ static void draw(lv_event_t *e)
 void gauge_update(gauge_t *g)
 {
     int v = g->get();
+    if (!lv_color_eq(lv_obj_get_style_bg_color(g->obj, 0), lv_color_hex(g->back))) lv_obj_set_style_bg_color(g->obj, lv_color_hex(g->back), 0);
     if (v == g->shown) return;
     g->shown = v;
     lv_label_set_text_fmt(g->value, "%d%%", v);
@@ -62,7 +63,7 @@ static void touch(lv_event_t *e)
 
 void gauge_create(lv_obj_t *p, gauge_t *g, int x, int y, int w, int h, int radius, int px, int baseline)
 {
-    g->obj = box(p, w, h, lv_color_hex(0x30294f));
+    g->obj = box(p, w, h, lv_color_hex(g->back));
     lv_obj_set_style_radius(g->obj, radius, 0);
     lv_obj_set_pos(g->obj, x, y);
     lv_obj_add_event_cb(g->obj, draw, LV_EVENT_DRAW_MAIN_END, g);

@@ -28,7 +28,7 @@ int main(void)
     CHECK(store_remove("place"));             /* đã xóa rồi */
 
     CHECK(!store_set_int("khoa_la", 1));      /* chưa khai báo thì store_erase() sẽ sót, nên không cho lưu */
-    CHECK(store_set_int("news_seen", 5) && store_set_int("volume", 9) && store_set_int("text_size", 2) && store_set_int("quiet_from", 60) && store_set_int("quiet_to", 90) && store_set_str("voice_client_id", "id"));
+    CHECK(store_set_int("news_seen", 5) && store_set_int("volume", 9) && store_set_int("text_size", 2) && store_set_int("theme", 1) && store_set_int("quiet_from", 60) && store_set_int("quiet_to", 90) && store_set_str("voice_client_id", "id"));
     store_dir("music", s, sizeof(s));
     snprintf(tmp, sizeof(tmp), "%s/art", s);
     CHECK(!mkdir(s, 0700) && !mkdir(tmp, 0700));

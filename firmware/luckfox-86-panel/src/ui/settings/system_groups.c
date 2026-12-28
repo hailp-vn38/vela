@@ -8,6 +8,7 @@
 #include "device.h"
 #include "lang.h"
 #include "quiet.h"
+#include "scene.h"
 #include "screens.h"
 #include "slider.h"
 #include "speakers.h"
@@ -70,15 +71,15 @@ static void link_row(int y, const char *icon, const char *name, const char *valu
 }
 
 /* Nửa hàng, mở màn khác. i: 0 bên trái, 1 bên phải */
-static void half_link(int i, int y, const char *icon, const char *name, const char *value, lv_event_cb_t cb)
+static void half_link(int i, int y, const char *icon, const char *name, const char *value, lv_event_cb_t cb, int arg)
 {
-    lv_obj_t *o = tile(24 + i * 342, y, HALF, ROW, false, cb, 0);
+    lv_obj_t *o = tile(24 + i * 342, y, HALF, ROW, false, cb, arg);
     sign(o, 48, 20, 38, icon);
     squeeze(note(o, 22, 84, 46, name), 230);
-    lv_obj_t *l = word(o, 30, 84, 85, value);
+    lv_obj_t *l = word(o, 26, 84, 85, value);
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(l, 230, lv_obj_get_style_text_font(l, 0)->line_height);
-    squeeze(l, 230);
+    lv_obj_set_size(l, 240, lv_obj_get_style_text_font(l, 0)->line_height);
+    squeeze(l, 240);
 }
 
 static void switch_row(int y, bool on, const char *icon, const char *name, const char *value, lv_event_cb_t cb)
@@ -129,20 +130,21 @@ static void level_row(int i, int y, int h)
 
 /* ---- thao tác ---- */
 
+static int arg_of(lv_event_t *e) { return (int)(intptr_t)lv_event_get_user_data(e); }
 static void open_wifi(lv_event_t *e) { (void)e; screen_open(&screen_wifi); }
 static void open_web(lv_event_t *e) { (void)e; screen_open(&screen_web); }
 static void open_speaker(lv_event_t *e) { (void)e; screen_open(&screen_speaker); }
 static void open_server(lv_event_t *e) { (void)e; screen_open(&screen_server); }
 static void open_place(lv_event_t *e) { (void)e; place_open(&screen_system); }
 static void open_slogan(lv_event_t *e) { (void)e; screen_open(&screen_slogan); }
-static void open_inner(lv_event_t *e) { (void)e; nav.inner = true; system_refresh(); }
+static void open_inner(lv_event_t *e) { nav.inner = arg_of(e); system_refresh(); }
 static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_enabled()); system_refresh(); }
 static void toggle_chime(lv_event_t *e) { (void)e; chime_set(!chime_enabled()); system_refresh(); }
 static void toggle_quiet(lv_event_t *e) { (void)e; system_no_clock = !quiet_set(!quiet_on(), 0, time(NULL)); system_refresh(); }
 static void toggle_nightly(lv_event_t *e) { (void)e; quiet_set_nightly(!quiet_nightly()); system_refresh(); }
 static void tap_update(lv_event_t *e) { (void)e; updater_tap(); system_refresh(); }
-static int arg_of(lv_event_t *e) { return (int)(intptr_t)lv_event_get_user_data(e); }
 static void pick_size(lv_event_t *e) { text_size_set((text_size_t)arg_of(e)); screen_reload(); }
+static void pick_theme(lv_event_t *e) { theme_set((theme_t)arg_of(e)); screen_reload(); }
 static void pick_lang(lv_event_t *e) { lang_set((lang_t)arg_of(e)); screen_reload(); }
 static void pick_idle(lv_event_t *e) { screensaver_set_idle(arg_of(e)); system_refresh(); }
 static void pick_photos(lv_event_t *e) { photo_frame_set((photos_t)arg_of(e)); system_refresh(); }
@@ -270,6 +272,8 @@ static void build_quiet(void)
     heading(Y + 2 * NEXT + 194, tr("Báo thức và hẹn giờ vẫn reo."));
 }
 
+static const char *const THEME_NAME[THEMES] = { [THEME_BAY] = "Vịnh biển", [THEME_TERRACE] = "Ruộng bậc thang" };
+
 static void build_screen(void)
 {
     static const struct { text_size_t size; const char *name; int px; } SIZE[TEXT_SIZES] = {
@@ -287,7 +291,22 @@ static void build_screen(void)
     int n = 0;
     for (int k = 0; k < SWIPES; k++) n += shown.gesture[k] >= 0;
     snprintf(t, sizeof(t), n ? tr("%d hướng") : tr("Chưa đặt"), n);
-    link_row(Y + 362, "tablet", tr("Vuốt 2 ngón để mở nhanh"), t, open_inner, 0);
+    half_link(0, Y + 362, "image", tr("Cảnh nền"), tr(THEME_NAME[theme_get()]), open_inner, INNER_THEME);
+    half_link(1, Y + 362, "tablet", tr("Vuốt 2 ngón"), t, open_inner, INNER_SWIPES);
+}
+
+/* Ảnh xem trước là cảnh ban ngày của từng theme */
+static void build_theme(void)
+{
+    for (int i = 0; i < THEMES; i++) {
+        picture_t p = theme_picture((theme_t)i, SCENE_DAY);
+        lv_obj_t *o = tile(24 + i * 342, Y, HALF, 386, theme_get() == (theme_t)i, pick_theme, i);
+        lv_obj_t *img = stage_picture(o, p.png, *p.size, false);
+        lv_image_set_pivot(img, 0, 0);
+        lv_image_set_scale(img, LV_SCALE_NONE * 306 / 720);
+        lv_obj_set_pos(img, 12, 12);
+        lv_obj_align(squeeze(word(o, 28, 0, 0, tr(THEME_NAME[i])), HALF - 24), LV_ALIGN_BOTTOM_MID, 0, -18);
+    }
 }
 
 static void build_swipes(void)
@@ -327,8 +346,8 @@ static void build_saver(void)
     }
     level_row(DAY, Y + 148, 112);
     level_row(NIGHT, Y + 272, 112);
-    half_link(0, Y + 396, "image", tr("Ảnh màn chờ"), tr(PHOTOS[shown.photos]), open_inner);
-    half_link(1, Y + 396, "format-quote-close", "Slogan", shown.slogan[0] ? shown.slogan : tr("Chưa đặt"), open_slogan);
+    half_link(0, Y + 396, "image", tr("Ảnh màn chờ"), tr(PHOTOS[shown.photos]), open_inner, INNER_PHOTOS);
+    half_link(1, Y + 396, "format-quote-close", "Slogan", shown.slogan[0] ? shown.slogan : tr("Chưa đặt"), open_slogan, 0);
 }
 
 static void build_photos(void)
@@ -391,9 +410,10 @@ static void build_device(void)
 void group_build(lv_obj_t *p)
 {
     static void (*const INSIDE[GROUPS])(void) = { build_net, build_sound, build_voice, build_quiet, build_screen, build_saver, build_place, build_device };
+    static void (*const INNER[])(void) = { [INNER_PHOTOS] = build_photos, [INNER_SWIPES] = build_swipes, [INNER_THEME] = build_theme };
     page = p;
     if (nav.picking != SWIPE_NONE) build_apps();
-    else if (nav.inner) nav.group == SAVER ? build_photos() : build_swipes();
+    else if (nav.inner) INNER[nav.inner]();
     else INSIDE[nav.group]();
 }
 

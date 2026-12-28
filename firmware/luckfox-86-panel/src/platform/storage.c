@@ -13,7 +13,7 @@ static const char *const SETTING[] = { "voice_server", "place", "pins", "pin_cel
                                        "idle_seconds", "saver_photos", "saver_every", "slogan", "saver_day", "saver_night", "quiet_until", "quiet_nightly", "quiet_from", "quiet_to",
                                        "news_seen",
                                        "gesture_up", "gesture_down", "gesture_left", "gesture_right", "web_on", "web_pin", "web_token",
-                                       "language", "text_size" };
+                                       "language", "text_size", "theme" };
 static const char *const DIR_KEY[] = { "music", "album", "scenery" };
 #define KEEP "voice_client_id"
 #define COUNT(a) (sizeof(a) / sizeof(*(a)))

@@ -43,7 +43,7 @@ Server cũng phải được cấu hình cho panel truy cập, xem [README](../R
 
 - **Vuốt sang phải** từ màn chính: màn ghim. **Vuốt sang trái:** màn ứng dụng.
 - **Về màn chính từ bất kỳ màn nào:** đặt ngón tay ở vạch sát đáy rồi vuốt lên.
-- **Vuốt 2 ngón** lên, xuống, trái, phải: mở ứng dụng đã chọn cho hướng đó ở **Cài đặt → Màn hình → Vuốt 2 ngón để mở nhanh**. Ban đầu cả bốn hướng đều trống.
+- **Vuốt 2 ngón** lên, xuống, trái, phải: mở ứng dụng đã chọn cho hướng đó ở **Cài đặt → Màn hình → Vuốt 2 ngón**. Ban đầu cả bốn hướng đều trống.
 - **Màn chính:** chạm dòng ngày để mở lịch, chạm nhiệt độ để mở thời tiết. Có nhạc, lời nhắc hoặc hẹn giờ thì có ô riêng, chạm để mở.
 - **Màn ứng dụng:** mỗi ngôi nhà là một ứng dụng. Nhà nào chưa có dữ liệu thì không hiện.
 - **Màn ghim:** kéo dọc hai cột để chỉnh âm lượng, độ sáng. Chạm 5, 10, 15 hoặc 30 phút để hẹn giờ ngay. Chạm dấu cộng để ghim thêm. Giữ lâu để sửa: chạm một ô để bỏ, chạm "Xong" khi sửa xong.
@@ -188,12 +188,12 @@ Cài đặt có tám nhóm, mỗi dòng ghi sẵn trạng thái chính. Chạm �
 | Âm thanh | âm lượng, tiếng ting khi nối, loa Bluetooth (khi panel có Bluetooth) |
 | Trợ lý | bật tắt "Alexa", trạng thái và địa chỉ server |
 | Không làm phiền | [im lặng ngay, tự bật mỗi đêm, giờ im lặng](#không-làm-phiền) |
-| Màn hình | độ sáng, [cỡ chữ](#cỡ-chữ), ứng dụng mở khi vuốt 2 ngón theo từng hướng |
+| Màn hình | độ sáng, [cỡ chữ](#cỡ-chữ), cảnh nền (Vịnh biển hoặc Ruộng bậc thang), ứng dụng mở khi vuốt 2 ngón theo từng hướng |
 | Màn chờ | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng ban ngày và ban đêm, chạy ảnh trong album |
 | Nơi ở và ngôn ngữ | nơi dùng cho thời tiết, [ngôn ngữ](#ngôn-ngữ), giờ, múi giờ |
 | Thiết bị | phiên bản và cập nhật, Device ID, khởi động lại, xóa mọi cài đặt |
 
-"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức, ngôn ngữ, cỡ chữ, các mức đã chỉnh, mã PIN của trang web, ảnh bìa nhạc đã tải và mọi ảnh trong album.
+"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức, ngôn ngữ, cỡ chữ, cảnh nền, các mức đã chỉnh, mã PIN của trang web, ảnh bìa nhạc đã tải và mọi ảnh trong album.
 
 ### Ngôn ngữ
 
@@ -205,7 +205,7 @@ Bốn mức **Nhỏ**, **Vừa** (mặc định), **Lớn** và **Rất lớn**,
 
 ### Trang web của panel
 
-Xem trạng thái và chỉnh ngôn ngữ, cỡ chữ trên panel, âm lượng, độ sáng, màn chờ, "Alexa", tiếng ting, im lặng mỗi đêm và giờ im lặng từ điện thoại hoặc máy tính cùng mạng, không cần server.
+Xem trạng thái và chỉnh ngôn ngữ, cỡ chữ và cảnh nền trên panel, âm lượng, độ sáng, màn chờ, "Alexa", tiếng ting, im lặng mỗi đêm và giờ im lặng từ điện thoại hoặc máy tính cùng mạng, không cần server.
 
 1. Mở **Cài đặt → Mạng → Trang web của panel**.
 2. Quét mã QR, hoặc gõ địa chỉ đang hiện vào trình duyệt.

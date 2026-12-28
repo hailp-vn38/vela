@@ -24,6 +24,7 @@ one() {
     case "$1" in anh/a*) page=loi-bai-hat.html ;; esac
     case "$1" in anh/c*) page=loa.html ;; esac
     case "$1" in anh/d[0-9]*) page=tin-tuc.html ;; esac
+    case "$1" in nen/rbt-*) page=ruong-bac-thang.html ;; esac
     case "$1" in anh/c11*) page=he-thong.html ;; esac
     case "$1" in nen/thuyen) size=90,90 ;; nen/hg-thuyen) size=132,132 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; nen/bia-nho*) size=216,216 ;; nen/bia*) size=320,320 ;; esac
     out="$p.png"
@@ -178,6 +179,18 @@ nen/chieu canh=dusk&nen
 nen/ngay canh=day&nen
 nen/dem canh=night&nen
 nen/ngay-mua mai&nen
+nen/rbt-ngay-ghim canh=ngay&man=ghim&nen
+nen/rbt-ngay-chinh canh=ngay&man=chinh&nen
+nen/rbt-ngay-ungdung canh=ngay&man=ungdung&nen
+nen/rbt-mua-ghim canh=mua&man=ghim&nen
+nen/rbt-mua-chinh canh=mua&man=chinh&nen
+nen/rbt-mua-ungdung canh=mua&man=ungdung&nen
+nen/rbt-chieu-ghim canh=chieu&man=ghim&nen
+nen/rbt-chieu-chinh canh=chieu&man=chinh&nen
+nen/rbt-chieu-ungdung canh=chieu&man=ungdung&nen
+nen/rbt-dem-ghim canh=dem&man=ghim&nen
+nen/rbt-dem-chinh canh=dem&man=chinh&nen
+nen/rbt-dem-ungdung canh=dem&man=ungdung&nen
 nen/tl-chao m=chao&nen
 nen/tl-wifi m=wifi&nen
 nen/tl-mat-khau m=pw&nen

@@ -9,6 +9,7 @@
 - Đến giờ nhắc và báo lỗi: [`giao-dien/nhac-loi.html`](giao-dien/nhac-loi.html), cũng mở kèm `?m=<tên màn>`, ví dụ `?m=nhac`.
 - Ba màn vuốt ngang: [`giao-dien/ba-man.html`](giao-dien/ba-man.html), kéo thử được bằng chuột.
 - Thêm, bỏ ghim: [`giao-dien/ghim.html`](giao-dien/ghim.html), chạm và giữ thử được bằng chuột.
+- Cảnh nền Ruộng bậc thang: [`giao-dien/ruong-bac-thang.html`](giao-dien/ruong-bac-thang.html), kéo thử được bằng chuột.
 - Màn thời tiết: [`giao-dien/thoi-tiet.html`](giao-dien/thoi-tiet.html), kéo thử được bằng chuột.
 - Màn hẹn giờ: [`giao-dien/hen-gio.html`](giao-dien/hen-gio.html), kéo thử được bằng chuột.
 - Màn lịch: [`giao-dien/lich.html`](giao-dien/lich.html), vuốt thử được bằng chuột.
@@ -49,6 +50,13 @@ Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên ph�
 | Ghim | Đang vuốt | Ứng dụng |
 | --- | --- | --- |
 | ![](giao-dien/anh/44-ghim.png) | ![](giao-dien/anh/46-dang-vuot.png) | ![](giao-dien/anh/43-ung-dung.png) |
+
+**Cảnh nền:** chọn Vịnh biển (mặc định) hoặc Ruộng bậc thang ở [Cài đặt](#cài-đặt) → Màn hình, hoặc trên trang web.
+
+- Cảnh nào cũng có bốn bản: nắng, mây hoặc mưa, chiều, đêm.
+- Chỉ đổi nền ba màn chính, màu chữ trên nền, thềm giữa hai dãy nhà và phần trống của cột mức. Các màn khác vẫn là cảnh vịnh.
+- Sửa mẫu Ruộng bậc thang xong thì chạy `docs/giao-dien/chup.sh nen/rbt` để xuất lại 12 ảnh. Màu cột mức, thềm và chữ thì chép tay vào `pano.c` và `scene.c`.
+- Thêm cảnh: thêm một dòng vào bảng `THEME` trong `scene.c`, nền hai màn bên trong `pano.c`, tên trong `system_groups.c` và trang web.
 
 **Ứng dụng:** mỗi ứng dụng một nhà, tường ghi thông tin đang có.
 
@@ -655,7 +663,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Vuốt 2 ngón mở ứng dụng | `gestures.c`; đếm ngón và nhận hướng ở `src/platform/fingers.c` | xong trên sim; chưa thử trên bo |
 | Vuốt từ đáy về màn chính | `screens.c` | xong; chưa thử độ nhạy sát mép trên bo |
 | Chuyển màn, vào và ra màn chờ | `bloom.c`, gọi từ `screens.c` và `screensaver.c`; giữ ba ảnh cả màn, khoảng 6 MB, tới khi chạy xong | xong, chưa đo trên bo |
-| Cảnh kéo dài hai bên | `pano.c` | xong |
+| Cảnh kéo dài hai bên | `pano.c`; Ruộng bậc thang giữ hai ảnh trong RAM, khoảng 4 MB | xong, chưa đo trên bo |
 | Phố ứng dụng | `apps.c` | xong; Thời tiết, Hẹn giờ và Cài đặt có dữ liệu thật |
 | Màn ghim, chọn ghim | `pins.c`, `pin_pick.c`, vị trí các ô `pin_grid.c`; cột mức `gauge.c` dùng chung với Cài đặt | xong |
 | Cảnh nền, mưa, chọn cảnh | `scene.c`; ảnh nhúng thẳng từ `assets/nen/` | xong |

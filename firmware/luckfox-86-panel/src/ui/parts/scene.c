@@ -2,14 +2,27 @@
 #include "alert.h"
 #include "answer.h"
 #include "screens.h"
+#include "storage.h"
 #include "src/core/lv_obj_private.h"
 #include "src/libs/lodepng/lodepng.h"
 
 #define DROPS 54
 #define RAIN_MS 40                            /* 25 hình/giây: mỗi vạch chỉ làm mới vùng nhỏ quanh nó */
 
-extern const unsigned char scene_dusk_data[], scene_day_data[], scene_night_data[], scene_wet_data[];
-extern const size_t scene_dusk_size, scene_day_size, scene_night_size, scene_wet_size;
+#define PNG(name) extern const unsigned char name##_data[]; extern const size_t name##_size
+PNG(scene_day); PNG(scene_wet); PNG(scene_dusk); PNG(scene_night);
+PNG(terrace_day); PNG(terrace_wet); PNG(terrace_dusk); PNG(terrace_night);
+
+static const struct { picture_t picture[SCENES]; uint32_t ink[SCENES], rain; } THEME[THEMES] = {
+    [THEME_BAY] = {
+        { [SCENE_DAY] = { scene_day_data, &scene_day_size }, [SCENE_WET] = { scene_wet_data, &scene_wet_size },
+          [SCENE_DUSK] = { scene_dusk_data, &scene_dusk_size }, [SCENE_NIGHT] = { scene_night_data, &scene_night_size } },
+        { [SCENE_DAY] = 0xffffff, [SCENE_WET] = 0xffffff, [SCENE_DUSK] = 0xfff3e2, [SCENE_NIGHT] = 0xdbe2ff }, 0xffd9cf },
+    [THEME_TERRACE] = {
+        { [SCENE_DAY] = { terrace_day_data, &terrace_day_size }, [SCENE_WET] = { terrace_wet_data, &terrace_wet_size },
+          [SCENE_DUSK] = { terrace_dusk_data, &terrace_dusk_size }, [SCENE_NIGHT] = { terrace_night_data, &terrace_night_size } },
+        { [SCENE_DAY] = 0xffffff, [SCENE_WET] = 0xffffff, [SCENE_DUSK] = 0xfff3e2, [SCENE_NIGHT] = 0xdcefe6 }, 0xe3eeee },
+};
 
 static lv_obj_t *img, *rain;
 static lv_timer_t *timer;
@@ -18,6 +31,23 @@ static scene_t shown;
 static bool covered;
 static uint32_t t0;
 static lv_point_t drop[DROPS];
+
+static int theme = -1;                        /* -1: chưa đọc từ file */
+
+theme_t theme_get(void)
+{
+    if (theme < 0) theme = store_get_int("theme", THEME_BAY);
+    if (theme < 0 || theme >= THEMES) theme = THEME_BAY;
+    return (theme_t)theme;
+}
+
+void theme_set(theme_t t)
+{
+    theme = t;
+    store_set_int("theme", t);
+}
+
+picture_t theme_picture(theme_t t, scene_t s) { return THEME[t].picture[s]; }
 
 scene_t scene_for(int hour, sky_t sky)
 {
@@ -28,7 +58,7 @@ scene_t scene_for(int hour, sky_t sky)
 
 lv_color_t scene_ink(scene_t s)
 {
-    return lv_color_hex(s == SCENE_DUSK ? 0xfff3e2 : s == SCENE_NIGHT ? 0xdbe2ff : 0xffffff);
+    return lv_color_hex(THEME[theme_get()].ink[s]);
 }
 
 static void place_drops(void)
@@ -76,7 +106,7 @@ static void rain_draw(lv_event_t *e)
     lv_layer_t *layer = lv_event_get_layer(e);
     lv_draw_line_dsc_t d;
     lv_draw_line_dsc_init(&d);
-    d.color = lv_color_hex(0xffd9cf);
+    d.color = lv_color_hex(THEME[theme_get()].rain);
     d.opa = LV_OPA_50;
     d.width = 3;
     d.round_start = d.round_end = 1;
@@ -128,9 +158,8 @@ lv_draw_buf_t *scene_decode(const unsigned char *png, size_t size, bool alpha)
 
 static void load(scene_t s)
 {
-    const unsigned char *png = s == SCENE_DAY ? scene_day_data : s == SCENE_WET ? scene_wet_data : s == SCENE_DUSK ? scene_dusk_data : scene_night_data;
-    size_t size = s == SCENE_DAY ? scene_day_size : s == SCENE_WET ? scene_wet_size : s == SCENE_DUSK ? scene_dusk_size : scene_night_size;
-    lv_draw_buf_t *next = scene_decode(png, size, false);
+    picture_t p = theme_picture(theme_get(), s);
+    lv_draw_buf_t *next = scene_decode(p.png, *p.size, false);
     if (!next) return;
     lv_image_set_src(img, next);
     if (pic) lv_draw_buf_destroy(pic);

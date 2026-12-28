@@ -14,6 +14,7 @@
 #include "player.h"
 #include "quiet.h"
 #include "reminder.h"
+#include "scene.h"
 #include "scenery.h"
 #include "slogan.h"
 #include "screens.h"
@@ -145,6 +146,7 @@ static void publish(void)
     cJSON_AddNumberToObject(o, "saver_day", screensaver_light(false));
     cJSON_AddNumberToObject(o, "saver_night", screensaver_light(true));
     cJSON_AddNumberToObject(o, "text_size", text_size());
+    cJSON_AddNumberToObject(o, "theme", theme_get());
     cJSON_AddBoolToObject(o, "wake_word", voice_wake_enabled());
     cJSON_AddBoolToObject(o, "chime", chime_enabled());
     cJSON_AddBoolToObject(o, "quiet_nightly", quiet_nightly());
@@ -183,9 +185,11 @@ static void apply(const web_change_t *c)
     screensaver_relight();
     bool lang = c->english != WEB_KEEP && c->english != (lang_get() == LANG_EN);
     bool size = c->text_size != WEB_KEEP && c->text_size != (int)text_size();
+    bool theme = c->theme != WEB_KEEP && c->theme != (int)theme_get();
     if (lang) lang_set(c->english ? LANG_EN : LANG_VI);
     if (size) text_size_set((text_size_t)c->text_size);
-    if (lang || size) screen_reload();
+    if (theme) theme_set((theme_t)c->theme);
+    if (lang || size || theme) screen_reload();
 }
 
 /* id: một bài trong kết quả tìm gần nhất của trang web */

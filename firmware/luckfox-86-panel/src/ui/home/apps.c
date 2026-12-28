@@ -169,6 +169,16 @@ static void house(int i, int x, int y, int wall, int bottom, bool has_text)
     lv_obj_set_size(live[i], wall + 2 * EAVES - in - 8, fonts_make(22)->line_height);
 }
 
+static lv_obj_t *ledge;                       /* NULL: chỉ có một dãy */
+static uint32_t ledge_color = 0x2a1f4d;
+
+void apps_ledge(uint32_t color)
+{
+    if (color == ledge_color) return;
+    ledge_color = color;
+    if (ledge) lv_obj_set_style_bg_color(ledge, lv_color_hex(color), 0);
+}
+
 /* Dãy trước ba nhà, đủ tám thì bốn; còn lại đứng dãy sau; mỗi dãy canh giữa */
 static void build(int mask)
 {
@@ -179,6 +189,7 @@ static void build(int mask)
     int back = LV_MAX(n - (n > 7 ? 4 : 3), 0);
     built = mask;
     lv_obj_clean(street);
+    ledge = NULL;
     memset(live, 0, sizeof(live));
     for (int i = 0; i < COUNT; i++) {
         if (!(mask >> i & 1)) continue;
@@ -191,7 +202,7 @@ static void build(int mask)
         k++;
     }
     if (!back) return;
-    lv_obj_t *ledge = box(street, 720, 10, lv_color_hex(0x2a1f4d));
+    ledge = box(street, 720, 10, lv_color_hex(ledge_color));
     lv_obj_set_style_radius(ledge, 0, 0);
     lv_obj_set_y(ledge, 343);
     lv_obj_remove_flag(ledge, LV_OBJ_FLAG_CLICKABLE);

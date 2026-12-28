@@ -8,7 +8,7 @@ typedef struct {
     int (*get)(void);
     void (*set)(int v, bool save);            /* save = false: đang kéo; thả tay mới ghi file */
     int min;
-    uint32_t color;
+    uint32_t color, back;                     /* phần tô, phần trống */
     const char *icon;
     lv_obj_t *obj, *value, *sign;             /* từ đây trở xuống do gauge.c giữ */
     int shown;

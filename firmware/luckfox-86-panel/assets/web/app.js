@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const EVERY = 2000;
-const LEVELS = ["volume", "brightness", "idle", "saver_day", "saver_night", "text_size", "wake_word", "chime", "quiet_nightly", "quiet_from", "quiet_to", "saver_photos", "saver_every"];
+const LEVELS = ["volume", "brightness", "idle", "saver_day", "saver_night", "text_size", "theme", "wake_word", "chime", "quiet_nightly", "quiet_from", "quiet_to", "saver_photos", "saver_every"];
 const form = $("levels").elements;
 const minutes = (time) => (time ? time.slice(0, 2) * 60 + +time.slice(3) : NaN);
 const dayTime = (m) => [m / 60, m % 60].map((n) => String(Math.floor(n)).padStart(2, "0")).join(":");

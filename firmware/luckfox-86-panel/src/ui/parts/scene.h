@@ -1,11 +1,18 @@
-/* Cảnh vịnh làm nền màn chính: ảnh vẽ sẵn (assets/nen) và lớp mưa chuyển động */
+/* Cảnh làm nền màn chính: ảnh vẽ sẵn (assets/nen) và lớp mưa chuyển động */
 #ifndef SCENE_H
 #define SCENE_H
 #include "lvgl.h"
 #include <stdbool.h>
 
-typedef enum { SCENE_NONE, SCENE_DAY, SCENE_WET, SCENE_DUSK, SCENE_NIGHT } scene_t;
+typedef enum { SCENE_NONE, SCENE_DAY, SCENE_WET, SCENE_DUSK, SCENE_NIGHT, SCENES } scene_t;
+typedef enum { THEME_BAY, THEME_TERRACE, THEMES } theme_t;                  /* lưu ở "theme" bằng số thứ tự này: đừng đổi chỗ */
 typedef enum { SKY_CLEAR, SKY_CLOUDY, SKY_RAIN } sky_t;
+
+typedef struct { const unsigned char *png; const size_t *size; } picture_t;
+
+theme_t theme_get(void);
+void theme_set(theme_t t);                    /* có lưu lại; ba màn chính đổi khi được dựng lại */
+picture_t theme_picture(theme_t t, scene_t s);
 
 scene_t scene_for(int hour, sky_t sky);
 lv_color_t scene_ink(scene_t s);              /* màu chữ trên cảnh */

@@ -210,6 +210,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/saver_every` | mỗi ảnh ở màn chờ đứng mấy giây, 10–86400 | 30 |
 | `/data/slogan` | câu hiện ở màn chờ, tối đa 60 ký tự; không có tệp là không hiện | – |
 | `/data/text_size` | cỡ chữ của cả panel: 0 vừa, 1 lớn, 2 rất lớn, 3 nhỏ | 0 |
+| `/data/theme` | cảnh nền ba màn chính: 0 vịnh biển, 1 ruộng bậc thang | 0 |
 | `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
 | `/data/place` | nơi xem thời tiết | – |
 | `/data/news_seen` | tin mới nhất đã xem | 0 |

@@ -20,10 +20,11 @@ enum { NET, SOUND, VOICE, QUIET, SCREEN, SAVER, PLACE, DEVICE, GROUPS, NONE = -1
 typedef struct { const char *name, *icon; uint32_t water, tile, ink; } group_t;
 extern const group_t GROUP[GROUPS];
 
+enum { INNER_NONE, INNER_PHOTOS, INNER_SWIPES, INNER_THEME };
 /* Đang ở đâu trong màn Cài đặt */
 typedef struct {
     int group;                                /* NONE: màn tổng */
-    bool inner;                               /* bảng bên trong nhóm. Màn hình: bốn hướng vuốt 2 ngón; Màn chờ: ảnh */
+    int inner;                                /* bảng bên trong nhóm */
     int picking;                              /* đang chọn ứng dụng cho hướng này, SWIPE_NONE: không */
 } nav_t;
 extern nav_t nav;

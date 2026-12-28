@@ -129,7 +129,7 @@ static void change_settings(const char *home, const char *cookie)
     pthread_t t;
     web_change_t late;
     static const char *const BAD[] = { "", "[]", "{}", "5", "{\"volume\":101}", "{\"volume\":-1}", "{\"volume\":\"5\"}", "{\"volume\":5.5}", "{\"brightness\":0}",
-                                       "{\"idle\":5}", "{\"idle\":601}", "{\"saver_day\":4}", "{\"saver_night\":101}", "{\"wake_word\":1}", "{\"chime\":\"true\"}", "{\"volume\":true}", "{\"english\":1}", "{\"text_size\":4}", "{\"quiet_from\":1440}", "{\"quiet_to\":-1}", "{\"quiet_to\":\"06:00\"}", "{\"text_size\":true}", "{\"volume\":5,\"web_pin\":1}" };
+                                       "{\"idle\":5}", "{\"idle\":601}", "{\"saver_day\":4}", "{\"saver_night\":101}", "{\"wake_word\":1}", "{\"chime\":\"true\"}", "{\"volume\":true}", "{\"english\":1}", "{\"text_size\":4}", "{\"theme\":2}", "{\"quiet_from\":1440}", "{\"quiet_to\":-1}", "{\"quiet_to\":\"06:00\"}", "{\"text_size\":true}", "{\"volume\":5,\"web_pin\":1}" };
     serving = true;
     pthread_create(&t, NULL, panel, NULL);
     CHECK(ask("POST /api/settings", home, "", "{\"volume\":5}") == 401);
@@ -146,7 +146,8 @@ static void change_settings(const char *home, const char *cookie)
     CHECK(ask("POST /api/settings", home, cookie, "{\"quiet_nightly\":true}") == 200 && seen.quiet_nightly == 1);
     CHECK(ask("POST /api/settings", home, cookie, "{\"saver_photos\":3}") == 400 && ask("POST /api/settings", home, cookie, "{\"saver_every\":0}") == 400);
     CHECK(ask("POST /api/settings", home, cookie, "{\"english\":true}") == 200 && seen.english == 1 && seen.saver_photos == WEB_KEEP);
-    CHECK(ask("POST /api/settings", home, cookie, "{\"text_size\":3}") == 200 && seen.text_size == 3 && seen.english == WEB_KEEP);
+    CHECK(ask("POST /api/settings", home, cookie, "{\"text_size\":3}") == 200 && seen.text_size == 3 && seen.english == WEB_KEEP && seen.theme == WEB_KEEP);
+    CHECK(ask("POST /api/settings", home, cookie, "{\"theme\":1}") == 200 && seen.theme == 1 && seen.text_size == WEB_KEEP);
     CHECK(ask("POST /api/settings", home, cookie, "{\"quiet_from\":0,\"quiet_to\":1439}") == 200 && seen.quiet_from == 0 && seen.quiet_to == 1439 && seen.quiet_nightly == WEB_KEEP);
     int before = taken;
     CHECK(ask("POST /api/action", home, "", "{\"action\":\"x\"}") == 401 && ask("POST /api/action", home, cookie, "[]") == 400 && !did[0]);

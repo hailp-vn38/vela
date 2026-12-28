@@ -47,7 +47,7 @@ const group_t GROUP[GROUPS] = {
 extern const unsigned char timer_boat_data[], setup_sail2_data[];
 extern const size_t timer_boat_size, setup_sail2_size;
 
-nav_t nav = { NONE, false, SWIPE_NONE };
+nav_t nav = { NONE, INNER_NONE, SWIPE_NONE };
 view_t shown;
 bool system_no_clock, system_erasing;
 static lv_obj_t *root_obj, *mic_btn, *title;
@@ -255,7 +255,7 @@ static void back(lv_event_t *e)
     (void)e;
     if (nav.group == NONE) { screen_back(); return; }
     if (nav.picking != SWIPE_NONE) nav.picking = SWIPE_NONE;
-    else if (nav.inner) nav.inner = false;
+    else if (nav.inner) nav.inner = INNER_NONE;
     else nav.group = NONE;
     system_refresh();
 }
@@ -323,7 +323,8 @@ static void build(void)
     lv_obj_set_style_text_color(page, lv_color_hex(CREAM), 0);
     lv_obj_add_event_cb(page, draw, LV_EVENT_DRAW_MAIN, NULL);
     header_btn(page, 8, 8, "chevron-left", back);
-    const char *name = nav.group == NONE ? "Cài đặt" : nav.inner ? (nav.group == SAVER ? "Ảnh màn chờ" : "Vuốt 2 ngón") : GROUP[nav.group].name;
+    static const char *const INNER[] = { [INNER_PHOTOS] = "Ảnh màn chờ", [INNER_SWIPES] = "Vuốt 2 ngón", [INNER_THEME] = "Cảnh nền" };
+    const char *name = nav.group == NONE ? "Cài đặt" : nav.inner ? INNER[nav.inner] : GROUP[nav.group].name;
     title = squeeze(ink(text_at(page, fonts_make(36), C_TEXT, 92, 63, nav.picking != SWIPE_NONE ? swipe_name(nav.picking) : tr(name))), BOAT_X - 98);
     mic_btn = wake_mic(page, 624);
     lv_obj_set_y(mic_btn, 8);
@@ -335,7 +336,7 @@ static void build(void)
     group_build(in);
 }
 
-static int depth(const nav_t *n) { return n->group == NONE ? 0 : 1 + n->inner + (n->picking != SWIPE_NONE); }
+static int depth(const nav_t *n) { return n->group == NONE ? 0 : 1 + (n->inner != INNER_NONE) + (n->picking != SWIPE_NONE); }
 
 static void tick(lv_timer_t *t)
 {
@@ -374,6 +375,6 @@ const screen_t screen_system = { .create = create, .destroy = destroy, .ring = {
 
 void system_open(void)
 {
-    nav = (nav_t){ NONE, false, SWIPE_NONE };
+    nav = (nav_t){ NONE, INNER_NONE, SWIPE_NONE };
     screen_open(&screen_system);
 }

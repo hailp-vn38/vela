@@ -1,7 +1,8 @@
-/* Ba màn vuốt ngang (home.h): phố ứng dụng ở apps.c, màn ghim ở pins.c, còn lại là màn chính: cảnh vịnh đổi theo giờ và thời tiết, giờ lớn, các ô nhạc / lời nhắc / hẹn giờ.
+/* Ba màn vuốt ngang (home.h): phố ứng dụng ở apps.c, màn ghim ở pins.c, còn lại là màn chính: cảnh nền đổi theo giờ và thời tiết, giờ lớn, các ô nhạc / lời nhắc / hẹn giờ.
  * Thiết kế: docs/giao-dien.md. Lúc thoại, lớp thoại (talk.c) nổi lên trên và khu ô tạm ẩn. */
 #include "fault.h"
 #include "apps.h"
+#include "gauge.h"
 #include "home.h"
 #include "home_data.h"
 #include "lang.h"
@@ -63,6 +64,8 @@ static void update_clock(lv_obj_t *root)
     scene_t s = scene_for(known && !ahead ? tm.tm_hour : 12, sky);
     scene_set(s, sky == SKY_RAIN);
     pano_set(s);
+    apps_ledge(pano_ledge());
+    gauge_volume.back = gauge_bright.back = pano_column();
     if (!lv_color_eq(lv_obj_get_style_text_color(root, 0), scene_ink(s))) lv_obj_set_style_text_color(root, scene_ink(s), 0);
 }
 
