@@ -4,7 +4,7 @@
 
 ## [Chưa phát hành]
 
-## [0.5.0] - 2026-12-28
+## [0.5.0] - 2026-12-29
 
 ### Thêm
 - Cập nhật firmware từ Admin Web: tải bản build lên trang **Firmware**, chọn bản cho từng thiết bị, theo dõi kết quả. Thiết bị tự tải và quay về bản cũ nếu bản mới hỏng. Bo ESP32 còn nạp được qua USB ngay trên trình duyệt. Chưa thử trên bo thật. Xem [thiết kế](docs/firmware-update-design.md) và [ADR 0177](docs/adr/0177-device-firmware-updates.md).
