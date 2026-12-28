@@ -263,5 +263,6 @@ int main(void)
     words();
     failures();
     puts("player: ok");
-    return 0;
+    fflush(stdout);
+    _exit(0);                       /* không exit(): luồng nhạc đang chờ đọc giữ khóa của FILE, glibc 2.39 trở lên treo ở đó */
 }

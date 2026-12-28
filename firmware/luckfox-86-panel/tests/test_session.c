@@ -309,5 +309,6 @@ int main(void)
     voice_check(true); expect_link(LINK_UNREACHABLE, "Không kết nối được");
     check(chimes == before, "nối hỏng thì không kêu");
     puts("session: ok");
-    return 0;
+    fflush(stdout);
+    _exit(0);                       /* không exit(): luồng nhạc đang chờ đọc giữ khóa của FILE, glibc 2.39 trở lên treo ở đó */
 }

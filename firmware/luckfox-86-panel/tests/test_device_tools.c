@@ -382,5 +382,6 @@ int main(void)
     player_start(NULL);
     catalog(); levels(); screens(); music(); timers(); reminders(); todos(); status(); quiet(); weather(); calendar();
     printf(fails ? "device_tools: %d lỗi\n" : "device_tools: ok\n", fails);
-    return fails != 0;
+    fflush(stdout);
+    _exit(fails != 0);                       /* không exit(): luồng nhạc đang chờ đọc giữ khóa của FILE, glibc 2.39 trở lên treo ở đó */
 }
