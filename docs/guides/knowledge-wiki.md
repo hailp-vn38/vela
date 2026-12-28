@@ -30,7 +30,7 @@ Khi Orchestrator bật, runtime cũng mở WikiEngine để phục vụ toolkit.
 
 1. **Đưa nguồn vào** `sources/`: tải lên từ Studio (`raw/files`, `raw/batch`, `raw/import-source`), hoặc thu thập tự động ([web-crawl](web-crawl.md), [Flow 17](../flows/17-batch-source-collection.md): playlist, nhiều URL).
 2. **Wiki Auto-Flow** (`wiki_root`) phát hiện Markdown mới trong `sources/`, biên soạn sang `wiki/`, cập nhật tổng hợp và chạy lint. Quy trình do các skill điều khiển: `wiki-ingest` (đọc trọn nguồn, lập inventory, mỗi chi tiết có "nhà" ở trang thực thể/khái niệm), `wiki-page-format`, `wiki-taxonomy`, `wiki-synthesis-filing`, `wiki-lint`.
-3. **Review**: `wiki_reviewer` đối chiếu trang với từng nguồn vừa ingest, `wiki_ingestor` tự sửa một lần. Vẫn còn lỗi thì có thông báo; xử lý ở trang Cài đặt wiki hoặc qua `GET /knowledge/reviews`, `POST …/{approve,reject}`. Tắt agent `wiki_reviewer` để bỏ bước này; nguồn bị cách ly: `GET /knowledge/quarantined-sources`, `POST …/release`.
+3. **Review**: `wiki_reviewer` đối chiếu trang với từng nguồn vừa ingest, `wiki_ingestor` tự sửa một lần. Vẫn còn lỗi thì ghi cảnh báo trong log và đi tiếp, không có bước người duyệt. Tắt agent `wiki_reviewer` để bỏ bước này; nguồn bị cách ly: `GET /knowledge/quarantined-sources`, `POST …/release`.
 4. **Hỏi đáp**: Wiki Chat, truy vấn thông thường, hoặc Voice (mục 6).
 5. **Lưu câu trả lời tốt** trở lại wiki (`wiki-synthesis-filing`) để tri thức tích lũy.
 

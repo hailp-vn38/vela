@@ -123,7 +123,7 @@ Sổ theo dõi bền trong `tasks.db` ghi trạng thái từng video của một
 _Avoid_: danh sách video trong context, tiến độ trong transcript
 
 **Wiki Review**:
-Lượt `wiki_reviewer` đối chiếu các trang Wiki với một nguồn vừa ingest. Lỗi được tự sửa một lần; vẫn còn lỗi thì chờ người vận hành giữ nguyên hoặc cho sửa lại.
+Lượt `wiki_reviewer` đối chiếu các trang Wiki với một nguồn vừa ingest. Lỗi được tự sửa một lần rồi đối chiếu lại; không có bước người duyệt.
 
 **Quarantined Source**:
 Nguồn trong `sources/` mà Wiki Auto-Flow đã thử ingest đủ số lần cho phép nhưng chưa xong, được loại khỏi hàng đợi để không chặn các nguồn khác cho tới khi người vận hành giải phóng hoặc nguồn đã đủ trang.

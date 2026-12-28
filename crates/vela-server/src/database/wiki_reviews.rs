@@ -4,14 +4,16 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 
-/// Repairs the auto-flow tries on its own before it asks a person.
+/// Repairs the auto-flow tries on its own before it moves on.
 pub(crate) const MAX_REPAIRS: i64 = 1;
-/// Review Tasks in a row that end without a verdict before a person is asked.
+/// Review Tasks in a row that end without a verdict before the auto-flow moves on.
 pub(crate) const MAX_REVIEW_ATTEMPTS: i64 = 2;
 
 pub(crate) const PENDING: &str = "pending";
 pub(crate) const REPAIR: &str = "repair";
 pub(crate) const PASSED: &str = "passed";
+/// Still wrong after the repair, or never reviewed to the end. Nothing more is tried.
+pub(crate) const UNRESOLVED: &str = "unresolved";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -46,15 +48,12 @@ pub(crate) struct Finding {
     pub detail: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub(crate) struct WikiReview {
     pub source_rel_path: String,
     pub state: String,
     pub repairs: i64,
-    pub sections_total: Option<i64>,
-    pub sections_covered: Option<i64>,
     pub findings: Vec<Finding>,
-    pub updated_at_ms: i64,
 }
 
 #[derive(Clone)]
@@ -62,18 +61,14 @@ pub(crate) struct WikiReviews {
     pool: SqlitePool,
 }
 
-const SELECT: &str = "SELECT source_rel_path, state, repairs, sections_total, sections_covered,
-    findings, updated_at_ms FROM wiki_reviews ";
+const SELECT: &str = "SELECT source_rel_path, state, repairs, findings FROM wiki_reviews ";
 
 fn review(row: &SqliteRow) -> WikiReview {
     WikiReview {
         source_rel_path: row.get("source_rel_path"),
         state: row.get("state"),
         repairs: row.get("repairs"),
-        sections_total: row.get("sections_total"),
-        sections_covered: row.get("sections_covered"),
         findings: serde_json::from_str(row.get("findings")).unwrap_or_default(),
-        updated_at_ms: row.get("updated_at_ms"),
     }
 }
 
@@ -87,7 +82,7 @@ impl WikiReviews {
     }
 
     /// `source` is about to be ingested, so it needs a review afterwards. For unchanged content
-    /// the repair already spent and a person's acceptance both stay, unless `restart`.
+    /// the repair already spent stays spent, unless `restart`.
     pub(crate) async fn queue(
         &self,
         source: &str,
@@ -103,8 +98,7 @@ impl WikiReviews {
                 repairs = CASE WHEN ?3 OR source_hash <> excluded.source_hash
                                THEN 0 ELSE repairs END,
                 attempts = 0, sections_total = NULL, sections_covered = NULL,
-                findings = '[]', notified = 0, updated_at_ms = excluded.updated_at_ms
-             WHERE ?3 OR source_hash <> excluded.source_hash OR state <> 'accepted'",
+                findings = '[]', updated_at_ms = excluded.updated_at_ms",
         )
         .bind(source)
         .bind(hash)
@@ -133,16 +127,6 @@ impl WikiReviews {
         Ok(rows.iter().map(review).collect())
     }
 
-    /// Reviews only a person can settle, newest first.
-    pub(crate) async fn needing_attention(&self) -> Result<Vec<WikiReview>, sqlx::Error> {
-        let rows = sqlx::query(&format!(
-            "{SELECT} WHERE state = 'needs_attention' ORDER BY updated_at_ms DESC, source_rel_path"
-        ))
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows.iter().map(review).collect())
-    }
-
     /// Records the reviewer's verdict. `None`: `source` is not waiting for one.
     pub(crate) async fn submit(
         &self,
@@ -155,9 +139,9 @@ impl WikiReviews {
             "UPDATE wiki_reviews SET
                 state = CASE WHEN ?2 THEN 'passed'
                              WHEN repairs < ?3 THEN 'repair'
-                             ELSE 'needs_attention' END,
+                             ELSE 'unresolved' END,
                 sections_covered = ?4, sections_total = ?5, findings = ?6,
-                attempts = 0, notified = 0, updated_at_ms = ?7
+                attempts = 0, updated_at_ms = ?7
              WHERE source_rel_path = ?1 AND state = 'pending' RETURNING state",
         )
         .bind(source)
@@ -176,7 +160,7 @@ impl WikiReviews {
         sqlx::query(
             "UPDATE wiki_reviews SET
                 attempts = attempts + 1,
-                state = CASE WHEN attempts + 1 >= ?2 THEN 'needs_attention' ELSE state END,
+                state = CASE WHEN attempts + 1 >= ?2 THEN 'unresolved' ELSE state END,
                 updated_at_ms = ?3
              WHERE source_rel_path = ?1 AND state = 'pending'",
         )
@@ -218,52 +202,6 @@ impl WikiReviews {
         .bind(now_ms())
         .execute(&self.pool)
         .await?;
-        Ok(())
-    }
-
-    /// A person accepts the pages as they are. `false`: nothing was waiting for them.
-    pub(crate) async fn accept(&self, source: &str) -> Result<bool, sqlx::Error> {
-        let done = sqlx::query(
-            "UPDATE wiki_reviews SET state = 'accepted', updated_at_ms = ?2
-             WHERE source_rel_path = ?1 AND state = 'needs_attention'",
-        )
-        .bind(source)
-        .bind(now_ms())
-        .execute(&self.pool)
-        .await?;
-        Ok(done.rows_affected() > 0)
-    }
-
-    /// A person wants another round: repair the findings, or review again when there are none.
-    /// Either way the next failure comes back to them. `false`: nothing was waiting.
-    pub(crate) async fn reject(&self, source: &str) -> Result<bool, sqlx::Error> {
-        let done = sqlx::query(
-            "UPDATE wiki_reviews SET
-                state = CASE WHEN findings = '[]' THEN 'pending' ELSE 'repair' END,
-                repairs = 0, attempts = 0, notified = 0, updated_at_ms = ?2
-             WHERE source_rel_path = ?1 AND state = 'needs_attention'",
-        )
-        .bind(source)
-        .bind(now_ms())
-        .execute(&self.pool)
-        .await?;
-        Ok(done.rows_affected() > 0)
-    }
-
-    pub(crate) async fn unnotified(&self) -> Result<Vec<WikiReview>, sqlx::Error> {
-        let rows = sqlx::query(&format!(
-            "{SELECT} WHERE state = 'needs_attention' AND notified = 0 ORDER BY source_rel_path"
-        ))
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows.iter().map(review).collect())
-    }
-
-    pub(crate) async fn mark_notified(&self, source: &str) -> Result<(), sqlx::Error> {
-        sqlx::query("UPDATE wiki_reviews SET notified = 1 WHERE source_rel_path = ?1")
-            .bind(source)
-            .execute(&self.pool)
-            .await?;
         Ok(())
     }
 }

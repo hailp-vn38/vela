@@ -44,7 +44,7 @@ impl NotificationTopic {
             Self::TaskCompleted => "Tác vụ hoàn tất",
             Self::TaskFailed => "Tác vụ lỗi",
             Self::ScheduleTriggered => "Lịch định kỳ",
-            Self::WikiReviewRequired => "Cần duyệt Wiki",
+            Self::WikiReviewRequired => "Cập nhật Wiki",
             Self::SystemChangeRequest => "Yêu cầu duyệt MCP",
         }
     }

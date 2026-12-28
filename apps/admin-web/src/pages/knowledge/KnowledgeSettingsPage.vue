@@ -8,7 +8,6 @@ import { formatApiError, isApiError } from '@/api/errors'
 import type { BackgroundSettings } from '@/api/types/agent-jobs'
 import DetailHeader from '@/components/admin/DetailHeader.vue'
 import KnowledgeMcpPanel from '@/components/knowledge-mcp/KnowledgeMcpPanel.vue'
-import KnowledgeReviewPanel from '@/components/knowledge-review/KnowledgeReviewPanel.vue'
 import KnowledgeSyncSettingsPanel from '@/components/knowledge-sync/KnowledgeSyncSettingsPanel.vue'
 import ProviderSelect from '@/components/providers/ProviderSelect.vue'
 import { Badge } from '@/components/ui/badge'
@@ -98,8 +97,6 @@ onBeforeUnmount(() => controller?.abort())
         <span>{{ t('knowledgeSettings.subtitle') }}</span>
       </template>
     </DetailHeader>
-
-    <KnowledgeReviewPanel />
 
     <div v-if="loading && !settings" class="studio-panel p-6 text-center text-sm text-muted-foreground" role="status">
       {{ t('common.loading') }}

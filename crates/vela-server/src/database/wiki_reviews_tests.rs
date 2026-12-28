@@ -1,4 +1,4 @@
-use super::wiki_reviews::{Finding, FindingKind, PASSED, PENDING, REPAIR, WikiReviews};
+use super::wiki_reviews::{Finding, FindingKind, PASSED, PENDING, REPAIR, UNRESOLVED, WikiReviews};
 use super::{Database, DatabaseConfig};
 
 const SOURCE: &str = "sources/a/b/c.md";
@@ -29,7 +29,7 @@ async fn state(reviews: &WikiReviews) -> (String, i64) {
 }
 
 #[tokio::test]
-async fn a_source_is_repaired_once_and_then_needs_a_person() {
+async fn a_source_is_repaired_once_and_then_left_alone() {
     let (_dir, reviews) = open().await;
     assert_eq!(
         reviews.submit(SOURCE, (1, 1), &[]).await.unwrap(),
@@ -49,25 +49,19 @@ async fn a_source_is_repaired_once_and_then_needs_a_person() {
     // Ingested again with the same content: the repair stays spent.
     reviews.queue(SOURCE, "h1", false).await.unwrap();
     let verdict = reviews.submit(SOURCE, (1, 2), &[finding()]).await.unwrap();
-    assert_eq!(verdict.as_deref(), Some("needs_attention"));
-    assert_eq!(reviews.unnotified().await.unwrap().len(), 1);
-    reviews.mark_notified(SOURCE).await.unwrap();
-    assert!(reviews.unnotified().await.unwrap().is_empty());
+    assert_eq!(verdict.as_deref(), Some(UNRESOLVED));
 }
 
 #[tokio::test]
-async fn an_accepted_review_stays_closed_until_the_source_changes() {
+async fn an_unfinished_review_is_given_up_until_the_source_changes() {
     let (_dir, reviews) = open().await;
     reviews.queue(SOURCE, "h1", false).await.unwrap();
-    assert!(!reviews.accept(SOURCE).await.unwrap());
     reviews.review_ended(SOURCE).await.unwrap();
     assert_eq!(state(&reviews).await.0, PENDING);
     reviews.review_ended(SOURCE).await.unwrap();
-    assert_eq!(state(&reviews).await.0, "needs_attention");
-    assert!(reviews.accept(SOURCE).await.unwrap());
+    assert_eq!(state(&reviews).await.0, UNRESOLVED);
+    assert!(reviews.open().await.unwrap().is_empty());
 
-    reviews.queue(SOURCE, "h1", false).await.unwrap();
-    assert_eq!(state(&reviews).await.0, "accepted");
     reviews.queue(SOURCE, "h2", false).await.unwrap();
     assert_eq!(state(&reviews).await, (PENDING.into(), 0));
     reviews.submit(SOURCE, (2, 2), &[]).await.unwrap();

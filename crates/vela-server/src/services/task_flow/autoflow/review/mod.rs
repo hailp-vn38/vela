@@ -1,12 +1,11 @@
 //! Review of ingested sources (ADR 0178): `wiki_reviewer` compares the pages with the source,
-//! `wiki_ingestor` repairs what it found once, and what is still wrong goes to a person.
+//! `wiki_ingestor` repairs what it found once and the source is reviewed again. No person takes part.
 
 use wiki::IngestState;
 
 use super::plan::{Step, on_wiki};
 use super::{AutoFlow, FlowError};
 use crate::database::wiki_reviews::{REPAIR, WikiReview};
-use crate::services::notification_hub::bridge::from_wiki_review_attention;
 
 mod submit;
 
@@ -57,16 +56,4 @@ pub(super) async fn next_step(
             Step::Review(r)
         }
     }))
-}
-
-/// Tells a person about every review that needs them and was not announced yet.
-pub(super) async fn announce(flow: &AutoFlow) -> Result<(), FlowError> {
-    let Some(hub) = flow.shared.hub.get() else {
-        return Ok(());
-    };
-    for review in flow.reviews.unnotified().await? {
-        hub.publish(from_wiki_review_attention(&review)).await?;
-        flow.reviews.mark_notified(&review.source_rel_path).await?;
-    }
-    Ok(())
 }

@@ -3,7 +3,6 @@ use super::types::{
     NotificationTopic,
 };
 use crate::database::notifications::DueReminder;
-use crate::database::wiki_reviews::{FindingKind, WikiReview};
 use crate::services::task_flow::admin_views::flow_id_of;
 use crate::services::task_flow::autoflow::review::REVIEWER_AGENT;
 use crate::services::task_flow::wiki_agents::is_wiki_task;
@@ -73,7 +72,7 @@ pub fn from_task_reminder_due(schedule: &ScheduleView) -> NotificationInput {
 
 pub fn from_task_terminal(task: &Task) -> Option<NotificationInput> {
     match task.status {
-        // The auto-flow announces a review itself, and only when a person has to act.
+        // A review is a step of the auto-flow: nobody has to act on it.
         TaskStatus::Completed if task.agent_id == REVIEWER_AGENT => None,
         TaskStatus::Completed => {
             let summary = task
@@ -91,7 +90,7 @@ pub fn from_task_terminal(task: &Task) -> Option<NotificationInput> {
                     content: NotificationContent {
                         topic: NotificationTopic::WikiReviewRequired,
                         severity: NotificationSeverity::Info,
-                        title: format!("Cập nhật Wiki cần xem: {}", excerpt(&task.title, 120)),
+                        title: format!("Cập nhật Wiki: {}", excerpt(&task.title, 120)),
                         body: excerpt(summary, 1000),
                         source_kind: Some(NotificationSourceKind::Wiki),
                         source_id: Some(task.id.clone()),
@@ -225,71 +224,6 @@ pub(crate) async fn forward_task_events(
             }
             None => return,
         }
-    }
-}
-
-/// A review the auto-flow could not settle on its own.
-pub(crate) fn from_wiki_review_attention(review: &WikiReview) -> NotificationInput {
-    const LISTED: usize = 5;
-    let source = &review.source_rel_path;
-    let body = if review.findings.is_empty() {
-        "Agent review không nộp được kết quả, nên nguồn này chưa được kiểm tra.".to_owned()
-    } else {
-        let mut lines = vec![format!(
-            "Đã tự sửa một lần nhưng vẫn còn {} lỗi:",
-            review.findings.len()
-        )];
-        lines.extend(review.findings.iter().take(LISTED).map(|finding| {
-            let kind = match finding.kind {
-                FindingKind::Missing => "Thiếu",
-                FindingKind::Wrong => "Sai",
-                FindingKind::Misplaced => "Nhầm trang",
-                FindingKind::Contradiction => "Mâu thuẫn",
-            };
-            format!(
-                "- {kind} ({}): {}",
-                finding.page,
-                excerpt(&finding.detail, 140)
-            )
-        }));
-        lines.join("\n")
-    };
-    NotificationInput {
-        dedup_key: Some(format!("wiki_review:{source}:{}", review.updated_at_ms)),
-        content: NotificationContent {
-            topic: NotificationTopic::WikiReviewRequired,
-            severity: NotificationSeverity::Warning,
-            title: format!("Wiki cần bạn xem lại: {}", excerpt(source, 120)),
-            body: excerpt(&body, 1000),
-            source_kind: Some(NotificationSourceKind::Wiki),
-            source_id: Some(source.clone()),
-        },
-        metadata: json!({
-            "source_rel_path": source,
-            "resource_href": "/knowledge/settings",
-        }),
-    }
-}
-
-pub fn from_wiki_lint_attention(
-    issue_count: usize,
-    fingerprint: &str,
-    summary: &str,
-) -> NotificationInput {
-    NotificationInput {
-        dedup_key: Some(format!("wiki_lint:{fingerprint}")),
-        content: NotificationContent {
-            topic: NotificationTopic::WikiReviewRequired,
-            severity: NotificationSeverity::Warning,
-            title: format!("Kho tri thức Wiki có {issue_count} mục cần rà soát"),
-            body: excerpt(summary, 1000),
-            source_kind: Some(NotificationSourceKind::Wiki),
-            source_id: Some(fingerprint.to_owned()),
-        },
-        metadata: json!({
-            "issue_count": issue_count,
-            "resource_href": "/knowledge",
-        }),
     }
 }
 

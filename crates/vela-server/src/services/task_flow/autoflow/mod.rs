@@ -9,7 +9,7 @@
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use orchestrator::Orchestrator;
@@ -29,7 +29,6 @@ mod signature;
 mod watch;
 
 use crate::database::wiki_reviews::WikiReviews;
-use crate::services::notification_hub::NotificationHub;
 use ledger::CollectionLedger;
 pub(crate) use prompt::ingest_request;
 
@@ -56,8 +55,6 @@ pub(crate) type FlowError = Box<dyn std::error::Error + Send + Sync>;
 pub(crate) struct Shared {
     notify: Arc<Notify>,
     inner: Mutex<SharedInner>,
-    /// Where reviews that need a person are announced; set once the server has it.
-    hub: OnceLock<Arc<NotificationHub>>,
 }
 
 #[derive(Default)]
@@ -79,7 +76,6 @@ impl Shared {
         Arc::new(Self {
             notify,
             inner: Mutex::new(SharedInner::default()),
-            hub: OnceLock::new(),
         })
     }
 
@@ -173,26 +169,9 @@ impl AutoFlowHandle {
         attempts::release(&self.flow, source_rel_path).await
     }
 
-    /// Announces reviews that need a person through `hub`.
-    pub(crate) fn notify_through(&self, hub: Arc<NotificationHub>) {
-        let _ = self.flow.shared.hub.set(hub);
-        self.flow.shared.notify.notify_one();
-    }
-
     /// An operator started an ingest of `source_rel_path`: review it afresh afterwards.
     pub(crate) async fn expect_review(&self, source_rel_path: &str) -> Result<(), FlowError> {
         review::queue(&self.flow, source_rel_path, true).await
-    }
-
-    pub(crate) fn reviews(&self) -> &WikiReviews {
-        &self.flow.reviews
-    }
-
-    /// Sends a review that needs a person back to be repaired. `false`: it did not need one.
-    pub(crate) async fn reject_review(&self, source_rel_path: &str) -> Result<bool, FlowError> {
-        let rejected = self.flow.reviews.reject(source_rel_path).await?;
-        self.flow.shared.notify.notify_one();
-        Ok(rejected)
     }
 
     /// Stops the loop (cancelling a wait on a Task, not the Task) and waits for it to end.

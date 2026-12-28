@@ -158,8 +158,6 @@ Các route `/jobs*` và `/background/settings` được giữ để tương thí
 | POST | `/knowledge/sources/{id}/analyze` | Phân tích nguồn |
 | GET, POST, PUT | `/knowledge/raw/files`; POST `/knowledge/raw/{batch,import-source,move}` | Raw files |
 | POST | `/knowledge/folders` | Tạo thư mục |
-| GET | `/knowledge/reviews`, `/knowledge/reviews/{id}` | Review nguồn cần người vận hành (`items`), log và lint; `id` là đường dẫn nguồn |
-| POST | `/knowledge/reviews/{id}/{approve,reject}` | Giữ nguyên trang / cho sửa lại |
 | GET, POST | `/knowledge/quarantined-sources`, `…/release` | Nguồn cách ly |
 | POST | `/knowledge/ask` | Hỏi Wiki |
 | GET | `/knowledge/conversations`; GET, PATCH, DELETE `/knowledge/conversations/{id}` | Hội thoại Wiki Chat |

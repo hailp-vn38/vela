@@ -85,7 +85,6 @@ fn knowledge_routes(gate: Arc<super::super::KnowledgeWriteGate>) -> Router<AppSt
             "/knowledge/sources/{id}/analyze",
             axum::routing::post(knowledge::processing::analyze),
         )
-        .route("/knowledge/reviews", get(knowledge::processing::reviews))
         .route(
             "/knowledge/quarantined-sources",
             get(knowledge::processing::quarantined_sources),
@@ -93,18 +92,6 @@ fn knowledge_routes(gate: Arc<super::super::KnowledgeWriteGate>) -> Router<AppSt
         .route(
             "/knowledge/quarantined-sources/release",
             axum::routing::post(knowledge::processing::release_quarantined_source),
-        )
-        .route(
-            "/knowledge/reviews/{id}",
-            get(knowledge::processing::review),
-        )
-        .route(
-            "/knowledge/reviews/{id}/approve",
-            axum::routing::post(knowledge::processing::approve),
-        )
-        .route(
-            "/knowledge/reviews/{id}/reject",
-            axum::routing::post(knowledge::processing::reject),
         )
         .route("/knowledge/tree", get(knowledge::knowledge_tree))
         .route(

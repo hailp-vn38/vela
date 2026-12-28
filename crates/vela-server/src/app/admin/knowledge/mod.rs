@@ -10,8 +10,6 @@ mod page_info;
 mod pages;
 pub(super) mod processing;
 mod raw;
-#[cfg(test)]
-mod review_tests;
 mod sources;
 mod sync_http;
 mod sync_settings_http;

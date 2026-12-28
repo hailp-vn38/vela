@@ -1,13 +1,10 @@
-use std::sync::Arc;
 use std::time::Duration;
 
 use orchestrator::{ModelRole, Task};
 use serde_json::{Value, json};
 
 use super::{Fx, text};
-use crate::database::credentials::CredentialCipher;
-use crate::database::wiki_reviews::{PASSED, REPAIR};
-use crate::services::notification_hub::NotificationHub;
+use crate::database::wiki_reviews::{PASSED, REPAIR, UNRESOLVED};
 
 const PATH: &str = "sources/trading/smc/a.md";
 const REVIEWER: &str = "wiki_reviewer";
@@ -108,7 +105,7 @@ async fn a_failed_review_is_repaired_once_and_reviewed_again() {
 }
 
 #[tokio::test]
-async fn a_second_failure_tells_a_person_once_and_waits_for_them() {
+async fn a_second_failure_ends_the_review_without_a_person() {
     let fx = Fx::reviewed().await;
     fx.add_source("trading/smc", "a", None);
     fx.script_ingest();
@@ -117,36 +114,13 @@ async fn a_second_failure_tells_a_person_once_and_waits_for_them() {
         fx.gateway.push_response(text("repaired, or the synthesis"));
     }
     let handle = fx.start();
-    let secrets = Arc::new(CredentialCipher::new(1, &[9; 32]).unwrap());
-    handle.notify_through(NotificationHub::with_default_adapters(
-        fx.database.clone(),
-        secrets,
-    ));
 
     fx.finished("wiki_curator", 1).await;
-    assert_eq!(fx.state().await, ("needs_attention".into(), 1));
+    assert_eq!(fx.state().await, (UNRESOLVED.into(), 1));
     fx.notify.notify_one();
     fx.assert_no_more(REVIEWER, 2, Duration::from_millis(400))
         .await;
-    let (count, body): (i64, String) =
-        sqlx::query_as("SELECT COUNT(*), MAX(body) FROM notifications_inbox WHERE source_id = ?1")
-            .bind(PATH)
-            .fetch_one(fx.database.pool())
-            .await
-            .unwrap();
-    assert_eq!(count, 1);
-    assert!(
-        body.contains("The transcript detail is on no page"),
-        "{body}"
-    );
-
-    // Rejected by the operator: one more repair and review.
-    fx.gateway.push_response(text("repaired"));
-    fx.script_review(json!([]));
-    assert!(handle.reject_review(PATH).await.unwrap());
-    fx.finished(REVIEWER, 3).await;
-    assert_eq!(fx.state().await, (PASSED.into(), 1));
-    assert!(!handle.reject_review(PATH).await.unwrap());
+    fx.assert_count("wiki_ingestor", 2).await;
     handle.shutdown().await;
 }
 
@@ -163,7 +137,7 @@ async fn a_review_without_a_valid_verdict_does_not_pass_or_block_the_synthesis()
     fx.finished("wiki_curator", 1).await;
     fx.assert_count(REVIEWER, 2).await;
     fx.assert_count("wiki_ingestor", 1).await;
-    assert_eq!(fx.state().await, ("needs_attention".into(), 0));
+    assert_eq!(fx.state().await, (UNRESOLVED.into(), 0));
     let review = fx.reviews.get(PATH).await.unwrap().unwrap();
     assert!(review.findings.is_empty());
     handle.shutdown().await;

@@ -11,6 +11,7 @@ use tracing::{debug, warn};
 use super::signature::Signature;
 use super::{AutoFlow, FlowError, PROVIDER_RETRY_DELAY, SOURCES_POLL_INTERVAL};
 use super::{attempts, plan, plan::Step, prompt, review};
+use crate::database::wiki_reviews::UNRESOLVED;
 use crate::services::task_flow::wiki_agents::is_wiki_task;
 
 /// Fallback check of Task state when no event arrives.
@@ -65,9 +66,6 @@ impl Cycle {
                 }
                 self.hold_until = None;
                 self.last_signature = None;
-            }
-            if let Err(error) = review::announce(&self.flow).await {
-                warn!(%error, "auto-flow could not announce a review that needs a person");
             }
             if !self.wait_for_wiki_idle().await {
                 return;
@@ -172,7 +170,13 @@ impl Cycle {
         };
         match step {
             UnderReview::Review(path) if !did_not_run => {
-                self.flow.reviews.review_ended(&path).await
+                self.flow.reviews.review_ended(&path).await?;
+                if let Some(review) = self.flow.reviews.get(&path).await?
+                    && review.state == UNRESOLVED
+                {
+                    warn!(source = %path, repairs = review.repairs, findings = review.findings.len(), "auto-flow left a Wiki review unresolved");
+                }
+                Ok(())
             }
             UnderReview::Repair(path) if did_not_run => {
                 self.flow.reviews.repair_undone(&path).await
