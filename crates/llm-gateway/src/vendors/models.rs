@@ -46,8 +46,10 @@ pub(crate) async fn fetch(
                 _ => json!({}),
             }),
     }
-    .bearer_auth(&bundle.access_token)
-    .header("Accept", "application/json");
+    .bearer_auth(&bundle.access_token);
+    if vendor != GatewayVendor::Gemini {
+        request = request.header("Accept", "application/json");
+    }
     for (name, value) in headers {
         request = request.header(name, value);
     }

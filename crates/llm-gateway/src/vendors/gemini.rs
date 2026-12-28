@@ -21,12 +21,12 @@ const GEMINI_CLIENT_CANDIDATES: &[(&str, &str)] = &[
     (GEMINI_CLI_CLIENT_ID, GEMINI_CLI_CLIENT_SECRET),
 ];
 
-pub(crate) const ANTIGRAVITY_IDE_VERSION: &str = "2.24.0";
-pub const ANTIGRAVITY_USER_AGENT: &str = "antigravity/hub/2.24.0 darwin/arm64";
+pub(crate) const ANTIGRAVITY_IDE_VERSION: &str = "2.33.0";
+pub const ANTIGRAVITY_USER_AGENT: &str = "antigravity/hub/2.33.0 darwin/arm64";
 
 const GEMINI_AUTHORIZE_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const GEMINI_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-const GEMINI_USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v1/userinfo?alt=json";
+const GEMINI_USERINFO_URL: &str = "https://www.googleapis.com/oauth2/v2/userinfo?alt=json";
 const GEMINI_LOAD_CODE_ASSIST_URL: &str =
     "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist";
 const GEMINI_ONBOARD_USER_URL: &str = "https://cloudcode-pa.googleapis.com/v1internal:onboardUser";
@@ -34,8 +34,11 @@ const GEMINI_FETCH_MODELS_QUOTA_URL: &str =
     "https://daily-cloudcode-pa.googleapis.com/v1internal:fetchAvailableModels";
 const GEMINI_QUOTA_SUMMARY_URL: &str =
     "https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary";
+/// Google answers `done: false` until the project exists and expects the same request again.
+const ONBOARD_ATTEMPTS: u32 = 5;
+const ONBOARD_POLL: Duration = Duration::from_secs(2);
 const GEMINI_REDIRECT_URI: &str = "http://localhost:8085/oauth2callback";
-const GEMINI_SCOPES: &str = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/cclog https://www.googleapis.com/auth/experimentsandconfigs";
+const GEMINI_SCOPES: &str = "https://www.googleapis.com/auth/cloud-platform https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/aicode https://www.googleapis.com/auth/cclog https://www.googleapis.com/auth/experimentsandconfigs";
 
 const IMPORTANT_ANTIGRAVITY_MODELS: &[&str] = &[
     "gemini-4-argon-high",
@@ -195,12 +198,11 @@ impl GeminiOAuthDriver {
                 "pluginType": 2
             }
         });
-        for attempt in 0..3 {
+        for attempt in 0..ONBOARD_ATTEMPTS {
             let Ok(resp) = self
                 .http
                 .post(&self.onboard_user_url)
                 .bearer_auth(access_token)
-                .header("Accept", "application/json")
                 .header("User-Agent", ANTIGRAVITY_USER_AGENT)
                 .json(&body)
                 .send()
@@ -222,8 +224,8 @@ impl GeminiOAuthDriver {
                 }
                 return Self::extract_project_id(&data);
             }
-            if attempt < 2 {
-                tokio::time::sleep(Duration::from_millis(200)).await;
+            if attempt + 1 < ONBOARD_ATTEMPTS {
+                tokio::time::sleep(ONBOARD_POLL).await;
             }
         }
         None
@@ -260,7 +262,6 @@ impl GeminiOAuthDriver {
             .http
             .post(&self.load_code_assist_url)
             .bearer_auth(access_token)
-            .header("Accept", "application/json")
             .header("User-Agent", ANTIGRAVITY_USER_AGENT)
             .json(&body)
             .send()
@@ -358,33 +359,8 @@ impl GeminiOAuthDriver {
                 }
             });
 
-        if run_onboard_if_needed && ineligible_message.is_none() {
-            if project_id.is_none() {
-                project_id = self.onboard_user(access_token, &tier_id).await;
-            } else {
-                // Fire-and-forget onboarding when project_id is already present (matches 9router postExchange)
-                let http = self.http.clone();
-                let url = self.onboard_user_url.clone();
-                let tok = access_token.to_owned();
-                tokio::spawn(async move {
-                    let onboard_body = json!({
-                        "tierId": tier_id,
-                        "metadata": {
-                            "ideType": 9,
-                            "platform": 2,
-                            "pluginType": 2
-                        }
-                    });
-                    let _ = http
-                        .post(&url)
-                        .bearer_auth(&tok)
-                        .header("Accept", "application/json")
-                        .header("User-Agent", ANTIGRAVITY_USER_AGENT)
-                        .json(&onboard_body)
-                        .send()
-                        .await;
-                });
-            }
+        if run_onboard_if_needed && ineligible_message.is_none() && project_id.is_none() {
+            project_id = self.onboard_user(access_token, &tier_id).await;
         }
         CodeAssistContext {
             project_id,
@@ -407,7 +383,6 @@ impl GeminiOAuthDriver {
             .http
             .post(&self.quota_summary_url)
             .bearer_auth(access_token)
-            .header("Accept", "application/json")
             .header("User-Agent", ANTIGRAVITY_USER_AGENT)
             .header("X-Client-Name", "antigravity")
             .header("X-Client-Version", ANTIGRAVITY_IDE_VERSION)
@@ -776,7 +751,6 @@ impl OAuthVendorDriver for GeminiOAuthDriver {
             .http
             .post(&self.retrieve_quota_url)
             .bearer_auth(&bundle.access_token)
-            .header("Accept", "application/json")
             .header("User-Agent", ANTIGRAVITY_USER_AGENT)
             .header("X-Client-Name", "antigravity")
             .header("X-Client-Version", ANTIGRAVITY_IDE_VERSION)

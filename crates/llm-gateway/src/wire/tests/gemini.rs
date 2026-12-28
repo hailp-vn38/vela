@@ -62,7 +62,7 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                         .get("user-agent")
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or("");
-                    assert_eq!(ua, "antigravity/hub/2.24.0 darwin/arm64");
+                    assert_eq!(ua, "antigravity/hub/2.33.0 darwin/arm64");
                     assert!(
                         headers.get("x-goog-cloud-project").is_none(),
                         "internal project header must not be leaked to upstream"
@@ -112,6 +112,25 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                             .and_then(Value::as_str)
                             .is_some_and(|s| s.starts_with('-'))
                     );
+                    let request_id = payload["requestId"].as_str().expect("request id");
+                    let id_parts: Vec<&str> = request_id.split('/').collect();
+                    assert_eq!(id_parts[4], "1");
+                    assert_eq!(
+                        req_obj["labels"],
+                        json!({
+                            "last_step_index": "0",
+                            "trajectory_id": id_parts[3],
+                            "used_claude": "false",
+                            "used_claude_conservative": "false",
+                        })
+                    );
+                    assert_eq!(
+                        headers.get("accept").and_then(|v| v.to_str().ok()),
+                        Some("text/event-stream")
+                    );
+                    assert_eq!(req_obj["generationConfig"]["maxOutputTokens"], 64_000);
+                    assert!(req_obj["generationConfig"].get("temperature").is_some());
+                    assert!(payload.get("requestType").is_none());
                     assert!(req_obj.get("systemInstruction").is_some());
                     assert!(req_obj.get("tools").is_some());
 
@@ -143,6 +162,10 @@ async fn llm_gateway_gemini_antigravity_streams_tools_vision_and_auto_refreshes_
                     .and_then(|v| v.to_str().ok())
                     .unwrap_or("");
                 assert_eq!(auth, "Bearer tok_refreshed_gemini_1");
+                assert_ne!(
+                    headers.get("accept").and_then(|v| v.to_str().ok()),
+                    Some("application/json")
+                );
                 let payload: Value = serde_json::from_slice(&body).expect("vision json");
                 assert_eq!(
                     payload.get("model").and_then(Value::as_str),
@@ -544,9 +567,9 @@ async fn llm_gateway_gemini_returns_the_tool_call_signature_with_the_tool_result
             gateway_binding: GatewayBinding::Pool(GatewayVendor::Gemini),
             model: "gemini-4-hydrogen-medium".to_owned(),
             base_url: Some(Url::parse(&format!("http://{addr}/v1internal")).expect("url")),
-            max_tokens: None,
+            max_tokens: Some(1000),
             reasoning_effort: None,
-            temperature_percent: None,
+            temperature_percent: Some(70),
         },
     );
 
@@ -567,6 +590,9 @@ async fn llm_gateway_gemini_returns_the_tool_call_signature_with_the_tool_result
             content: "{}".to_owned(),
         });
     }
+    request.messages.push(ChatMessage::User {
+        content: "and now?".to_owned(),
+    });
     let _ = provider.stream(request).await.expect("second round");
 
     let bodies = bodies.lock().expect("bodies");
@@ -575,5 +601,21 @@ async fn llm_gateway_gemini_returns_the_tool_call_signature_with_the_tool_result
     assert!(
         parts[1].get("thoughtSignature").is_none(),
         "a call without a signature is sent back without one"
+    );
+    let last_turn = bodies[1]["request"]["contents"][2]["parts"]
+        .as_array()
+        .expect("last turn");
+    assert_eq!(last_turn[0]["text"], "and now?");
+    assert_eq!(last_turn[1]["functionResponse"]["id"], "c1");
+    assert_eq!(last_turn[2]["functionResponse"]["id"], "c2");
+    assert!(
+        bodies[1]["request"]["generationConfig"]
+            .get("temperature")
+            .is_none(),
+        "Gemini 4 rejects sampling parameters"
+    );
+    assert_eq!(
+        bodies[0]["request"]["sessionId"], bodies[1]["request"]["sessionId"],
+        "one conversation keeps one session"
     );
 }

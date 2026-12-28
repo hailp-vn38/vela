@@ -18,6 +18,7 @@ chrono.workspace = true
 futures-util.workspace = true
 http.workspace = true
 llm-types = { path = "../llm-types" }
+regex.workspace = true
 reqwest.workspace = true
 ring.workspace = true
 secrets = { path = "../secrets" }

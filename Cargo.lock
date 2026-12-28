@@ -2387,6 +2387,7 @@ dependencies = [
  "futures-util",
  "http",
  "llm-types",
+ "regex",
  "reqwest 0.13.5",
  "ring",
  "secrets",

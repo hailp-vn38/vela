@@ -1,6 +1,8 @@
 mod anthropic;
 mod codex;
 mod gemini;
+mod gemini_identity;
+mod gemini_prompt;
 mod http;
 mod openai;
 #[cfg(test)]

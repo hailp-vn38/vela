@@ -608,6 +608,7 @@ async fn gemini_antigravity_driver_oauth_onboard_user_and_dual_client_refresh() 
         "client_id=1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
     ));
     assert!(auth_url.contains("cclog"));
+    assert!(auth_url.contains("auth%2Faicode"));
     assert!(auth_url.contains("experimentsandconfigs"));
 
     // 2. Verify PKCE code exchange runs loadCodeAssist -> onboardUser fallback and extracts project ID
