@@ -33,5 +33,5 @@ bool wake_mic_update(lv_obj_t *b);
 #define WAVE_H 6
 const lv_image_dsc_t *wave_strip(void);
 /* trong sự kiện vẽ: tô một phần của object bo góc, góc của object vẫn bo đúng */
-void draw_part(lv_event_t *e, lv_color_t color, int radius, const lv_area_t *part);
+void draw_part(lv_event_t *e, lv_color_t color, lv_opa_t opa, int radius, const lv_area_t *part);
 #endif

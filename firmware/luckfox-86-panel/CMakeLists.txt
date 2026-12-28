@@ -118,11 +118,12 @@ file(WRITE ${FONT_C} "#include <stddef.h>\n")
 foreach(n RANGE 1 7)                       # bìa đĩa ở màn Khám phá và Danh sách
   list(APPEND COVERS "cover_${n}:assets/nen/bia-${n}.png" "cover_small_${n}:assets/nen/bia-nho-${n}.png")
 endforeach()
-foreach(pair "day:ngay" "wet:mua" "dusk:chieu" "night:dem")      # theme Ruộng bậc thang: bốn cảnh, mỗi cảnh ba màn
+foreach(pair "day:ngay" "wet:mua" "dusk:chieu" "night:dem")      # theme Ruộng bậc thang và Thành phố: bốn cảnh, mỗi cảnh ba màn
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 name)
   list(GET pair 1 file)
   list(APPEND TERRACE "terrace_${name}_pins:assets/nen/rbt-${file}-ghim.png" "terrace_${name}:assets/nen/rbt-${file}-chinh.png" "terrace_${name}_apps:assets/nen/rbt-${file}-ungdung.png")
+  list(APPEND CITY "city_${name}_pins:assets/nen/tp-${file}-ghim.jpg" "city_${name}:assets/nen/tp-${file}-chinh.jpg" "city_${name}_apps:assets/nen/tp-${file}-ungdung.jpg")
 endforeach()
 foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.ttf"
   "scene_dusk:assets/nen/chieu.png" "scene_day:assets/nen/ngay.png"
@@ -134,7 +135,7 @@ foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.t
   "bell:assets/nen/nl-chuong.png" "hourglass:assets/nen/nl-dong-ho.png"
   "wave_back:assets/nen/nl-song1.png" "wave_front:assets/nen/nl-song2.png"
   "timer_boat:assets/nen/hg-thuyen.png"
-  "hill_left:assets/nen/doi1.png" "hill_right:assets/nen/doi2.png" ${COVERS} ${TERRACE})
+  "hill_left:assets/nen/doi1.png" "hill_right:assets/nen/doi2.png" ${COVERS} ${TERRACE} ${CITY})
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 name)
   list(GET pair 1 file)

@@ -59,7 +59,7 @@ static void tick(lv_timer_t *t)
     if (color != music_now()->color) {
         color = music_now()->color;
         lv_obj_set_style_bg_color(page, lv_color_hex(color), 0);
-        disc_render(px, PIC_W, PIC_H, 490 - PIC_X, 164, 292, color, music_now()->accent, 0);
+        disc_render(px, PIC_W, PIC_H, 490 - PIC_X, 164, 292, color, music_now()->accent, 0, false);
         music_label_draw(disc);
         lv_obj_invalidate(disc);
     }

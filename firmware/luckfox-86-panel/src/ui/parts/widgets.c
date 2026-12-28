@@ -162,7 +162,7 @@ const lv_image_dsc_t *wave_strip(void)
     return &strip;
 }
 
-void draw_part(lv_event_t *e, lv_color_t color, int radius, const lv_area_t *part)
+void draw_part(lv_event_t *e, lv_color_t color, lv_opa_t opa, int radius, const lv_area_t *part)
 {
     lv_layer_t *layer = lv_event_get_layer(e);
     lv_area_t a, old = layer->_clip_area;
@@ -171,6 +171,7 @@ void draw_part(lv_event_t *e, lv_color_t color, int radius, const lv_area_t *par
     lv_draw_rect_dsc_t d;
     lv_draw_rect_dsc_init(&d);
     d.bg_color = color;
+    d.bg_opa = opa;
     d.radius = radius;
     lv_obj_get_coords(lv_event_get_target_obj(e), &a);
     layer->_clip_area = clip;

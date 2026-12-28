@@ -1,6 +1,7 @@
 #include "tiles.h"
 #include "countdown.h"
 #include "disc.h"
+#include "glass.h"
 #include "lang.h"
 #include "music_data.h"
 #include "reminder.h"
@@ -14,7 +15,7 @@
 #define GAP 14
 #define SIDE 264
 #define LISTED 3                              /* số việc cần làm kể tên trong ô lớn */
-#define DARK lv_color_hex(0x1a1530)
+#define DARK glass_ink(0x1a1530)
 
 static lv_obj_t *area, *count_tile, *count_lbl, *play_icon;
 static music_t shown;
@@ -25,12 +26,13 @@ static int todo_seen, todo_n;                 /* todo_n = 0: không có ô việ
 static uint32_t *disc_px;
 static lv_image_dsc_t disc_dsc;
 
-static lv_obj_t *tile(int x, int y, int w, int h, lv_color_t bg)
+static lv_obj_t *tile(int x, int y, int w, int h, uint32_t bg)
 {
-    lv_obj_t *o = box(area, w, h, bg);
+    lv_obj_t *o = box(area, w, h, lv_color_hex(bg));
     lv_obj_set_style_radius(o, 28, 0);
     lv_obj_set_pos(o, x, y);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    if (glass_on()) glass_tile(o, GLASS_HOME, bg, false);
     return o;
 }
 
@@ -44,12 +46,12 @@ static void open_todo(lv_event_t *e) { (void)e; screen_open(&screen_todo); }
 static void music_tile(int w)
 {
     uint32_t color = music_now()->color;
-    lv_obj_t *o = tile(0, 0, w, H, lv_color_hex(color));
+    lv_obj_t *o = tile(0, 0, w, H, color);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(o, open_music, LV_EVENT_CLICKED, NULL);
     const int dw = 184;
     disc_px = lv_malloc(dw * H * 4);
-    disc_render(disc_px, dw, H, dw - 44, 136, 138, color, music_now()->accent, 28);
+    disc_render(disc_px, dw, H, dw - 44, 136, 138, color, music_now()->accent, 28, glass_on());
     disc_dsc = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_ARGB8888, .w = dw, .h = H, .stride = dw * 4 },
                                  .data_size = dw * H * 4, .data = (uint8_t *)disc_px };
     lv_obj_t *d = lv_image_create(o);
@@ -80,11 +82,11 @@ static void music_tile(int w)
 }
 
 /* Số ở trên, nhãn ở dưới; ô rộng (không có nhạc) dùng chữ lớn hơn, ô thấp (ba ô chồng nhau) chữ nhỏ hơn */
-static lv_obj_t *number_tile(lv_obj_t *o, int w, int h, bool large, const char *num, const char *text)
+static lv_obj_t *number_tile(lv_obj_t *o, int w, int h, bool large, lv_color_t color, const char *num, const char *text)
 {
     bool low = h < 100;
     int top = (h - (large ? 112 : low ? 66 : 88)) / 2;
-    lv_obj_t *n = text_at(o, low ? fonts_exact(34) : fonts_make(large ? 64 : 50), DARK, 22, top + (large ? 61 : low ? 31 : 46), num);
+    lv_obj_t *n = text_at(o, low ? fonts_exact(34) : fonts_make(large ? 64 : 50), color, 22, top + (large ? 61 : low ? 31 : 46), num);
     lv_font_t *f = large ? fonts_make(28) : low ? fonts_exact(20) : FONT_BODY;
     lv_obj_t *t = text_at(o, f, DARK, 22, top + (large ? 104 : low ? 58 : 80), text);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
@@ -120,7 +122,7 @@ static void todo_list(lv_obj_t *o, int w)
 
 static void todo_tile(int x, int y, int w, int h)
 {
-    lv_obj_t *o = tile(x, y, w, h, lv_color_hex(0xffa3bd));
+    lv_obj_t *o = tile(x, y, w, h, 0xffa3bd);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(o, open_todo, LV_EVENT_CLICKED, NULL);
     if (h == H) { todo_list(o, w); return; }
@@ -128,7 +130,7 @@ static void todo_tile(int x, int y, int w, int h)
     int i = 0;
     while (todo[i].ticked) i++;
     lv_snprintf(left, sizeof(left), tr_n("%d việc", todo_n), todo_n);
-    number_tile(o, w, h, false, left, todo[i].text);
+    number_tile(o, w, h, false, glass_glow(0xffa3bd, 0x1a1530), left, todo[i].text);
 }
 
 /* Phần thời gian còn lại */
@@ -140,7 +142,7 @@ static void draw_left(lv_event_t *e)
     lv_area_t part;
     lv_obj_get_coords(lv_event_get_target_obj(e), &part);
     part.x2 = part.x1 + lv_area_get_width(&part) * LV_MIN(countdown_left(i), total) / total - 1;
-    draw_part(e, lv_color_hex(0x7fe0b8), 28, &part);
+    draw_part(e, lv_color_hex(0x7fe0b8), glass_on() ? 66 : LV_OPA_COVER, 28, &part);
 }
 
 static void clear(void)
@@ -162,19 +164,19 @@ static void build(void)
     int w = big ? SIDE : side == 2 ? (W - GAP) / 2 : W, h = big && side ? (H - GAP * (side - 1)) / side : H;
     int x = big ? W - SIDE : 0, y = 0;
     if (rem) {
-        lv_obj_t *o = tile(x, y, w, h, lv_color_hex(0xffc15a));
+        lv_obj_t *o = tile(x, y, w, h, 0xffc15a);
         lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(o, open_reminder, LV_EVENT_CLICKED, NULL);
-        number_tile(o, w, h, !big, rem_at, rem_text);
+        number_tile(o, w, h, !big, glass_glow(0xffc15a, 0x1a1530), rem_at, rem_text);
         if (big) y += h + GAP;
         else x = W - w;
     }
     if (cnt) {
-        count_tile = tile(x, y, w, h, lv_color_hex(0x4b9c80));
+        count_tile = tile(x, y, w, h, 0x4b9c80);
         lv_obj_add_flag(count_tile, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(count_tile, open_timer, LV_EVENT_CLICKED, NULL);
         lv_obj_add_event_cb(count_tile, draw_left, LV_EVENT_DRAW_MAIN_END, NULL);
-        count_lbl = number_tile(count_tile, w, h, !big, "", count_name);
+        count_lbl = number_tile(count_tile, w, h, !big, DARK, "", count_name);
     }
     if (music && todos) todo_tile(x, H - h, w, h);
 }

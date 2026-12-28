@@ -139,7 +139,7 @@ static void draw_music(const char *now)
     if (!disc_px) return;
     dsc.data = (uint8_t *)disc_px;
     disc_color = music_now()->color;
-    disc_render(disc_px, DISC, DISC, DISC - 80, DISC - 80, 470, dim(disc_color, 65), dim(music_now()->accent, 78), 0);
+    disc_render(disc_px, DISC, DISC, DISC - 80, DISC - 80, 470, dim(disc_color, 65), dim(music_now()->accent, 78), 0, false);
     lv_image_set_src(disc, &dsc);
     music_label_draw(disc);
     lv_obj_set_style_bg_color(music, lv_color_hex(dim(disc_color, 65)), 0);

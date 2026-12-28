@@ -1,10 +1,13 @@
 #include "scene.h"
 #include "alert.h"
 #include "answer.h"
+#include "glass.h"
 #include "screens.h"
 #include "storage.h"
 #include "src/core/lv_obj_private.h"
 #include "src/libs/lodepng/lodepng.h"
+#include "src/libs/tjpgd/tjpgd.h"
+#include <string.h>
 
 #define DROPS 54
 #define RAIN_MS 40                            /* 25 hình/giây: mỗi vạch chỉ làm mới vùng nhỏ quanh nó */
@@ -12,6 +15,7 @@
 #define PNG(name) extern const unsigned char name##_data[]; extern const size_t name##_size
 PNG(scene_day); PNG(scene_wet); PNG(scene_dusk); PNG(scene_night);
 PNG(terrace_day); PNG(terrace_wet); PNG(terrace_dusk); PNG(terrace_night);
+PNG(city_day); PNG(city_wet); PNG(city_dusk); PNG(city_night);
 
 static const struct { picture_t picture[SCENES]; uint32_t ink[SCENES], rain; } THEME[THEMES] = {
     [THEME_BAY] = {
@@ -22,6 +26,10 @@ static const struct { picture_t picture[SCENES]; uint32_t ink[SCENES], rain; } T
         { [SCENE_DAY] = { terrace_day_data, &terrace_day_size }, [SCENE_WET] = { terrace_wet_data, &terrace_wet_size },
           [SCENE_DUSK] = { terrace_dusk_data, &terrace_dusk_size }, [SCENE_NIGHT] = { terrace_night_data, &terrace_night_size } },
         { [SCENE_DAY] = 0xffffff, [SCENE_WET] = 0xffffff, [SCENE_DUSK] = 0xfff3e2, [SCENE_NIGHT] = 0xdcefe6 }, 0xe3eeee },
+    [THEME_CITY] = {
+        { [SCENE_DAY] = { city_day_data, &city_day_size }, [SCENE_WET] = { city_wet_data, &city_wet_size },
+          [SCENE_DUSK] = { city_dusk_data, &city_dusk_size }, [SCENE_NIGHT] = { city_night_data, &city_night_size } },
+        { [SCENE_DAY] = 0xffffff, [SCENE_WET] = 0xffffff, [SCENE_DUSK] = 0xfff3e2, [SCENE_NIGHT] = 0xe6e4ff }, 0xe3eeee },
 };
 
 static lv_obj_t *img, *rain;
@@ -137,15 +145,51 @@ void scene_create(lv_obj_t *root)
 void scene_destroy(void)
 {
     lv_timer_delete(timer);
+    glass_scene(GLASS_HOME, NULL, NULL);
     if (pic) lv_draw_buf_destroy(pic);
     pic = NULL;
 }
 
-lv_draw_buf_t *scene_decode(const unsigned char *png, size_t size, bool alpha)
+typedef struct { const unsigned char *at; size_t left; lv_draw_buf_t *out; } jpeg_t;
+
+static size_t jpeg_in(JDEC *jd, uint8_t *to, size_t n)                 /* to = NULL: bỏ qua n byte */
 {
+    jpeg_t *j = jd->device;
+    n = LV_MIN(n, j->left);
+    if (to) memcpy(to, j->at, n);
+    j->at += n;
+    j->left -= n;
+    return n;
+}
+
+static int jpeg_out(JDEC *jd, void *block, JRECT *r)
+{
+    const uint8_t *s = block;                 /* bản tjpgd của LVGL trả về B, G, R */
+    for (uint32_t y = r->top; y <= r->bottom; y++) {
+        uint8_t *px = lv_draw_buf_goto_xy(((jpeg_t *)jd->device)->out, r->left, y);
+        for (uint32_t x = r->left; x <= r->right; x++, s += 3, px += 4) { px[0] = s[0]; px[1] = s[1]; px[2] = s[2]; px[3] = 255; }
+    }
+    return 1;
+}
+
+static lv_draw_buf_t *decode_jpeg(const unsigned char *file, size_t size)
+{
+    static uint8_t work[4096];
+    jpeg_t j = { file, size, NULL };
+    JDEC jd;
+    if (jd_prepare(&jd, jpeg_in, work, sizeof(work), &j) != JDR_OK) return NULL;
+    j.out = lv_draw_buf_create(jd.width, jd.height, LV_COLOR_FORMAT_XRGB8888, 0);
+    if (j.out && jd_decomp(&jd, jpeg_out, 0) == JDR_OK) return j.out;
+    if (j.out) lv_draw_buf_destroy(j.out);
+    return NULL;
+}
+
+lv_draw_buf_t *scene_decode(const unsigned char *file, size_t size, bool alpha)
+{
+    if (file[0] == 0xff) return decode_jpeg(file, size);
     unsigned char *out = NULL;
     unsigned w = 0, h = 0;
-    unsigned err = lodepng_decode32(&out, &w, &h, png, size);
+    unsigned err = lodepng_decode32(&out, &w, &h, file, size);
     lv_draw_buf_t *buf = (lv_draw_buf_t *)out;                        /* bản lodepng của LVGL trả về lv_draw_buf_t */
     if (err) { if (buf) lv_draw_buf_destroy(buf); return NULL; }
     for (uint32_t y = 0; y < h; y++) {
@@ -159,9 +203,10 @@ lv_draw_buf_t *scene_decode(const unsigned char *png, size_t size, bool alpha)
 static void load(scene_t s)
 {
     picture_t p = theme_picture(theme_get(), s);
-    lv_draw_buf_t *next = scene_decode(p.png, *p.size, false);
+    lv_draw_buf_t *next = scene_decode(p.file, *p.size, false);
     if (!next) return;
     lv_image_set_src(img, next);
+    glass_scene(GLASS_HOME, img, glass_on() ? next : NULL);
     if (pic) lv_draw_buf_destroy(pic);
     pic = next;
 }

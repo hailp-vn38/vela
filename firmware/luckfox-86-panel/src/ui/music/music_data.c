@@ -34,7 +34,7 @@ int music_played_ms(void)
 /* Bài mới: hai màu của bài cho tới khi có bìa */
 static void plain_label(void)
 {
-    disc_render(pic, SIDE, SIDE, SIDE / 2, SIDE / 2, SIDE, now.color, now.accent, 0);
+    disc_render(pic, SIDE, SIDE, SIDE / 2, SIDE / 2, SIDE, now.color, now.accent, 0, false);
     turn = 0;
     pics++;
 }

@@ -1,5 +1,5 @@
 /* Cảnh của màn chính kéo dài sang hai màn bên, đổi theo giờ và thời tiết cùng màn chính.
- * Vịnh: một dải đồi tô màu và vài mảng vẽ. Ruộng bậc thang: mỗi màn một ảnh, giữ trong RAM (4 MB) để quay về màn chính khỏi giải nén lại */
+ * Vịnh: một dải đồi tô màu và vài mảng vẽ. Ruộng bậc thang, Thành phố: mỗi màn một ảnh, giữ trong RAM (4 MB) để quay về màn chính khỏi giải nén lại */
 #ifndef PANO_H
 #define PANO_H
 #include "scene.h"

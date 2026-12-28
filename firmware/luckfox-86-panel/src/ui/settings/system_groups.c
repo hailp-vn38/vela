@@ -272,7 +272,7 @@ static void build_quiet(void)
     heading(Y + 2 * NEXT + 194, tr("Báo thức và hẹn giờ vẫn reo."));
 }
 
-static const char *const THEME_NAME[THEMES] = { [THEME_BAY] = "Vịnh biển", [THEME_TERRACE] = "Ruộng bậc thang" };
+static const char *const THEME_NAME[THEMES] = { [THEME_BAY] = "Vịnh biển", [THEME_TERRACE] = "Ruộng bậc thang", [THEME_CITY] = "Thành phố" };
 
 static void build_screen(void)
 {
@@ -300,11 +300,14 @@ static void build_theme(void)
 {
     for (int i = 0; i < THEMES; i++) {
         picture_t p = theme_picture((theme_t)i, SCENE_DAY);
-        lv_obj_t *o = tile(24 + i * 342, Y, HALF, 386, theme_get() == (theme_t)i, pick_theme, i);
-        lv_obj_t *img = stage_picture(o, p.png, *p.size, false);
+        lv_obj_t *o = tile(24 + i % 2 * 342, Y + i / 2 * 284, HALF, 272, theme_get() == (theme_t)i, pick_theme, i);
+        lv_obj_t *view = box(o, 306, 200, lv_color_hex(DARK));         /* phần giữa của cảnh */
+        lv_obj_set_pos(view, 12, 12);
+        lv_obj_remove_flag(view, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_t *img = stage_picture(view, p.file, *p.size, false);
         lv_image_set_pivot(img, 0, 0);
-        lv_image_set_scale(img, LV_SCALE_NONE * 306 / 720);
-        lv_obj_set_pos(img, 12, 12);
+        lv_image_set_scale(img, LV_SCALE_NONE * 306 / 720 + 1);      /* làm tròn lên, không thì hở mép phải */
+        lv_obj_set_pos(img, 0, -46);
         lv_obj_align(squeeze(word(o, 28, 0, 0, tr(THEME_NAME[i])), HALF - 24), LV_ALIGN_BOTTOM_MID, 0, -18);
     }
 }

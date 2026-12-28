@@ -1,5 +1,6 @@
 #include "gauge.h"
 #include "backlight.h"
+#include "glass.h"
 #include "speaker.h"
 #include "widgets.h"
 #include <stdlib.h>
@@ -17,7 +18,7 @@ static void draw(lv_event_t *e)
     lv_area_t part;
     lv_obj_get_coords(g->obj, &part);
     part.y1 = part.y2 + 1 - lv_area_get_height(&part) * g->shown / 100;
-    draw_part(e, lv_color_hex(g->color), lv_obj_get_style_radius(g->obj, 0), &part);
+    draw_part(e, lv_color_hex(g->color), glass_on() ? LV_OPA_80 : LV_OPA_COVER, lv_obj_get_style_radius(g->obj, 0), &part);
 }
 
 void gauge_update(gauge_t *g)

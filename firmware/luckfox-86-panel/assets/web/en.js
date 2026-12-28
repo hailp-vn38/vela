@@ -11,7 +11,7 @@ const EN = {
   "Giờ bắt đầu và kết thúc phải khác nhau.": "The start and end times must differ.", "Hiện ảnh": "Show photos", "Slogan, để trống thì không hiện": "Slogan, leave empty to hide", "Phong cảnh": "Scenery", "Đổi ảnh sau": "Next photo after", "1 giờ": "1 hour",
   "Lấy từ picsum.photos, hai tiếng thêm một ảnh mới.": "From picsum.photos, one new photo every two hours.", "Thay bộ mới ngay": "Get a new set now",
   "Chưa tải được, đang thử lại.": "Couldn't download, retrying.", "Đang tải, còn {0} ảnh.": "Downloading, {0} to go.", "Đang có {0} ảnh.": "{0} photos on the panel.",
-  "Màn chờ": "Screensaver", "Ngôn ngữ": "Language", "Nghỉ màn sau": "Sleep after", "Cỡ chữ trên panel": "Text size on the panel", "Cảnh nền": "Background", "Vịnh biển": "Bay", "Ruộng bậc thang": "Rice terraces", "Nhỏ": "Small", "Vừa": "Normal", "Lớn": "Large", "Rất lớn": "Largest", "30 giây": "30 sec", "1 phút": "1 min", "5 phút": "5 min", "10 phút": "10 min", "Không": "Never",
+  "Màn chờ": "Screensaver", "Ngôn ngữ": "Language", "Nghỉ màn sau": "Sleep after", "Cỡ chữ trên panel": "Text size on the panel", "Cảnh nền": "Background", "Vịnh biển": "Bay", "Ruộng bậc thang": "Rice terraces", "Thành phố": "City", "Nhỏ": "Small", "Vừa": "Normal", "Lớn": "Large", "Rất lớn": "Largest", "30 giây": "30 sec", "1 phút": "1 min", "5 phút": "5 min", "10 phút": "10 min", "Không": "Never",
   "Sáng ban ngày": "Daytime brightness", "Sáng ban đêm": "Night brightness",
   "Đêm tính từ 22h đến 6h. Màn chờ không sáng hơn độ sáng đang dùng.": "Night is 22:00 to 06:00. The screensaver is never brighter than the current brightness.",
   "Mạng": "Network", "Thiết bị": "Device", "Xem ảnh": "View photo", "Đóng": "Close",

@@ -30,7 +30,7 @@ lv_obj_t *disc_picture(lv_obj_t *p, int x, int y, int d, int from, int w, uint32
     lv_image_dsc_t *dsc = lv_malloc(sizeof(*dsc));
     if (!px || !dsc) { lv_free(px); lv_free(dsc); return img; }
     float r = (float)d / 2;
-    disc_render(px, w, d, r - (float)from, r, r, song, accent, 0);
+    disc_render(px, w, d, r - (float)from, r, r, song, accent, 0, false);
     for (int j = 0; j < d; j++)
         for (int i = 0; i < w; i++) {
             float dx = (float)(i + from) + 0.5f - r, dy = (float)j + 0.5f - r, a = LV_CLAMP(0.0f, r - sqrtf(dx * dx + dy * dy) + 0.5f, 1.0f);

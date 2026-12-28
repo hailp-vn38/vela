@@ -201,7 +201,7 @@ Cài đặt có tám nhóm, mỗi dòng ghi sẵn trạng thái chính. Chạm �
 | Âm thanh | âm lượng, tiếng ting khi nối, loa Bluetooth (khi panel có Bluetooth) |
 | Trợ lý | bật tắt "Alexa", trạng thái và địa chỉ server |
 | Không làm phiền | [im lặng ngay, tự bật mỗi đêm, giờ im lặng](#không-làm-phiền) |
-| Màn hình | độ sáng, [cỡ chữ](#cỡ-chữ), cảnh nền (Vịnh biển hoặc Ruộng bậc thang), ứng dụng mở khi vuốt 2 ngón theo từng hướng |
+| Màn hình | độ sáng, [cỡ chữ](#cỡ-chữ), cảnh nền (Vịnh biển, Ruộng bậc thang hoặc Thành phố), ứng dụng mở khi vuốt 2 ngón theo từng hướng |
 | Màn chờ | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng ban ngày và ban đêm, chạy ảnh trong album |
 | Nơi ở và ngôn ngữ | nơi dùng cho thời tiết, [ngôn ngữ](#ngôn-ngữ), giờ, múi giờ |
 | Thiết bị | phiên bản và cập nhật, Device ID, khởi động lại, xóa mọi cài đặt |

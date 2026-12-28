@@ -2,6 +2,7 @@
 #include "countdown.h"
 #include "forecast.h"
 #include "gauge.h"
+#include "glass.h"
 #include "home.h"
 #include "home_data.h"
 #include "lang.h"
@@ -19,6 +20,7 @@
 #define CREAM 0xfff3e2
 #define OFF 0x30294f
 #define MINT 0x7fe0b8
+#define FROST 0x8a93b8                        /* sắc của ô kính đang tắt */
 
 static lv_obj_t *grid, *wake_tile, *quiet_tile, *count_tile, *count_lbl, *count_name, *play_icon, *line[PINS];
 static int built, changes;                    /* built: những gì quyết định cách dựng, xem layout() */
@@ -94,7 +96,7 @@ static void draw_left(lv_event_t *e)
     int total = LV_MAX(countdown[i].total, 1);
     lv_obj_get_coords(lv_event_get_target_obj(e), &part);
     part.y1 = part.y2 + 1 - lv_area_get_height(&part) * LV_MIN(countdown_left(i), total) / total;
-    draw_part(e, lv_color_hex(MINT), 28, &part);
+    draw_part(e, lv_color_hex(MINT), glass_on() ? 66 : LV_OPA_COVER, 28, &part);
 }
 
 /* ---- các ô ---- */
@@ -119,6 +121,10 @@ static lv_obj_t *tile(int k, int w, int h, uint32_t bg, uint32_t ink_color, lv_e
     lv_obj_set_pos(o, 24 + k % 4 * 515 / 3, (editing ? 136 : 22) + k / 4 * step);
     lv_obj_set_style_radius(o, 28, 0);
     lv_obj_set_style_text_color(o, lv_color_hex(ink_color), 0);
+    if (glass_on() && !editing) {
+        glass_tile(o, GLASS_PINS, bg == OFF ? FROST : bg, false);
+        lv_obj_set_style_text_color(o, lv_color_white(), 0);
+    }
     lv_obj_add_event_cb(o, hold, LV_EVENT_LONG_PRESSED, NULL);
     if (!cb) return o;
     lv_obj_set_style_opa(o, LV_OPA_70, LV_STATE_PRESSED);
@@ -169,6 +175,7 @@ static void timer_tiles(int k, bool running, bool hours)
         lv_obj_t *n = ink(text_at(o, fonts_make(80), C_TEXT, 20, 85, ""));
         lv_label_set_text_fmt(n, "%d", MIN[i]);
         lv_obj_set_style_text_letter_space(n, -3, 0);
+        if (glass_on()) lv_obj_set_style_text_color(n, glass_glow(MINT, 0), 0);
         ink(text_at(o, FONT_BODY, C_TEXT, 22, 131, tr("phút")));
     }
 }
@@ -194,6 +201,7 @@ static void music_tile(int k)
 static void gauge_tile(gauge_t *g, int k)
 {
     gauge_create(grid, g, 24 + k % 4 * 515 / 3, 22, 157, 662, 28, 46, 68);
+    if (glass_on()) glass_tile(g->obj, GLASS_PINS, g->color, false);
     lv_obj_add_event_cb(g->obj, hold_gauge, LV_EVENT_LONG_PRESSED, g);
     lv_obj_add_event_cb(g->obj, hold_gauge, LV_EVENT_LONG_PRESSED_REPEAT, g);
 }
@@ -294,6 +302,7 @@ static void light_up(lv_obj_t *o, pin_t p, bool on)
     if (lv_color_eq(bg, lv_obj_get_style_bg_color(o, 0))) return;
     lv_obj_set_style_bg_color(o, bg, 0);
     lv_obj_set_style_text_color(o, lv_color_hex(on ? DARK : CREAM), 0);
+    if (glass_on()) glass_change(o, on ? PIN[p].color : FROST, on);
 }
 
 void pins_update(void)
