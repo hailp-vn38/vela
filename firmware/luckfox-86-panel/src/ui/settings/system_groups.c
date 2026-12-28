@@ -69,6 +69,18 @@ static void link_row(int y, const char *icon, const char *name, const char *valu
     sign(row(y, false, icon, name, value, 490, cb, arg), 44, 604, 40, "chevron-right");
 }
 
+/* Nửa hàng, mở màn khác. i: 0 bên trái, 1 bên phải */
+static void half_link(int i, int y, const char *icon, const char *name, const char *value, lv_event_cb_t cb)
+{
+    lv_obj_t *o = tile(24 + i * 342, y, HALF, ROW, false, cb, 0);
+    sign(o, 48, 20, 38, icon);
+    squeeze(note(o, 22, 84, 46, name), 230);
+    lv_obj_t *l = word(o, 30, 84, 85, value);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
+    lv_obj_set_size(l, 230, lv_obj_get_style_text_font(l, 0)->line_height);
+    squeeze(l, 230);
+}
+
 static void switch_row(int y, bool on, const char *icon, const char *name, const char *value, lv_event_cb_t cb)
 {
     lv_obj_t *o = row(y, on, icon, name, value, 420, cb, 0), *slot = box(o, 100, 56, lv_color_hex(on ? 0xffc15a : DARK));
@@ -122,6 +134,7 @@ static void open_web(lv_event_t *e) { (void)e; screen_open(&screen_web); }
 static void open_speaker(lv_event_t *e) { (void)e; screen_open(&screen_speaker); }
 static void open_server(lv_event_t *e) { (void)e; screen_open(&screen_server); }
 static void open_place(lv_event_t *e) { (void)e; place_open(&screen_system); }
+static void open_slogan(lv_event_t *e) { (void)e; screen_open(&screen_slogan); }
 static void open_inner(lv_event_t *e) { (void)e; nav.inner = true; system_refresh(); }
 static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_enabled()); system_refresh(); }
 static void toggle_chime(lv_event_t *e) { (void)e; chime_set(!chime_enabled()); system_refresh(); }
@@ -314,7 +327,8 @@ static void build_saver(void)
     }
     level_row(DAY, Y + 148, 112);
     level_row(NIGHT, Y + 272, 112);
-    link_row(Y + 396, "image", tr("Ảnh màn chờ"), tr(PHOTOS[shown.photos]), open_inner, 0);
+    half_link(0, Y + 396, "image", tr("Ảnh màn chờ"), tr(PHOTOS[shown.photos]), open_inner);
+    half_link(1, Y + 396, "format-quote-close", "Slogan", shown.slogan[0] ? shown.slogan : tr("Chưa đặt"), open_slogan);
 }
 
 static void build_photos(void)

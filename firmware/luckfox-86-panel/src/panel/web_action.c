@@ -4,6 +4,7 @@
 #include "lang.h"
 #include "reminder.h"
 #include "scenery.h"
+#include "slogan.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -130,6 +131,10 @@ const char *web_action(const cJSON *o)
     if (!strcmp(name, "timer_cancel")) return timer_change(o, true);
     if (!strcmp(name, "reminder_add")) return add_reminder(o);
     if (!strcmp(name, "reminder_remove")) return remove_reminder(o);
+    if (!strcmp(name, "slogan")) {
+        const char *text = cJSON_GetStringValue(get(o, "text"));
+        return text ? slogan_set(text) : BAD;
+    }
     if (!strcmp(name, "scenery_refresh")) return scenery_refresh() ? NULL : BAD;
     return BAD;
 }

@@ -19,7 +19,7 @@ find_package(Threads REQUIRED)
 
 set(CORE_SRC src/net/tcp.c src/net/http.c src/net/ws.c src/net/weather.c src/net/news.c src/net/device.c src/net/sha256.c src/net/update.c src/net/web.c src/net/web_album.c src/net/web_place.c src/net/web_music.c src/audio/mic.c src/audio/speaker.c src/audio/player.c src/audio/player_bin.c src/audio/music_catalog.c src/audio/song_lyrics.c src/audio/chime.c
   src/voice/protocol.c src/voice/model.c src/voice/mcp.c src/voice/session.c src/voice/voice.c src/voice/voice_demo.c src/platform/storage.c src/platform/quiet.c src/platform/log.c src/platform/utf8.c src/platform/lang.c src/platform/lang_en.c
-  src/panel/reminder.c src/panel/countdown.c src/panel/lunar.c src/panel/briefing.c src/panel/pin_grid.c src/panel/album.c src/panel/scenery.c src/panel/web_action.c)
+  src/panel/reminder.c src/panel/countdown.c src/panel/lunar.c src/panel/briefing.c src/panel/pin_grid.c src/panel/album.c src/panel/scenery.c src/panel/slogan.c src/panel/web_action.c)
 set(WARN -Wall -Wextra -Wno-format-truncation -Wno-missing-field-initializers)
 set_source_files_properties(${CORE_SRC} PROPERTIES COMPILE_OPTIONS "${WARN}")
 if(PLATFORM STREQUAL "sim")

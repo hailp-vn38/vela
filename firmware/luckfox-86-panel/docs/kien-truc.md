@@ -208,6 +208,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/pin_cells` | các mục ở màn ghim, dạng `mục:ô` (bảng `PIN` của `pin_grid.c`), `-` là đã bỏ hết | `0:0 1:1 2:2 3:10 5:14` |
 | `/data/saver_photos` | ảnh ở màn chờ: 0 không, 1 album, 2 phong cảnh tải từ mạng | 1 |
 | `/data/saver_every` | mỗi ảnh ở màn chờ đứng mấy giây, 10–86400 | 30 |
+| `/data/slogan` | câu hiện ở màn chờ, tối đa 60 ký tự; không có tệp là không hiện | – |
 | `/data/text_size` | cỡ chữ của cả panel: 0 vừa, 1 lớn, 2 rất lớn, 3 nhỏ | 0 |
 | `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
 | `/data/place` | nơi xem thời tiết | – |

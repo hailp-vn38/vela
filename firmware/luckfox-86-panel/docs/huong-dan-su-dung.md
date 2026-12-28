@@ -171,6 +171,7 @@ Số liệu lấy lại mỗi 30 phút từ Open-Meteo. Tọa độ nơi đã ch
 - Muốn màn chờ chỉ hiện vài ảnh, hoặc một ảnh cố định: mở ảnh đó trong màn Album rồi bấm "Chọn cho màn chờ", hoặc bấm vào ảnh trên trang web rồi bấm "Dùng cho màn chờ". Bỏ chọn hết thì màn chờ lại chạy mọi ảnh.
 - Chạm hoặc gọi trợ lý để trở lại.
 - Đèn nền tối đa 30 %, ban đêm (22 giờ đến 6 giờ) 10 %.
+- **Slogan:** đặt một câu tối đa 60 ký tự để hiện ở màn chờ, trong **Cài đặt → Màn chờ → Slogan** hoặc trên trang web. Bàn phím của panel không gõ được dấu tiếng Việt, muốn có dấu thì nhập trên trang web. Để trống thì không hiện.
 - Thời gian chờ và độ sáng đổi ở **Cài đặt → Màn chờ**.
 
 ## Cài đặt

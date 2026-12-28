@@ -2,6 +2,7 @@
 #include "cJSON.h"
 #include "countdown.h"
 #include "reminder.h"
+#include "slogan.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -116,6 +117,24 @@ static void reminders(void)
     IS("{\"action\":\"reminder_add\",\"text\":\"x\",\"time\":\"07:00\"}", "full");
 }
 
+static void slogans(void)
+{
+    char s[600] = "{\"action\":\"slogan\",\"text\":\"";
+    IS("{\"action\":\"slogan\"}", "bad_request");
+    IS("{\"action\":\"slogan\",\"text\":5}", "bad_request");
+    IS("{\"action\":\"slogan\",\"text\":\"  Nhà là\\nnơi để về \"}", "ok");
+    CHECK(!strcmp(slogan_get(), "Nhà là nơi để về"));
+    for (int i = 0; i < SLOGAN_CHARS; i++) strcat(s, "ề");
+    strcat(s, "\"}");
+    IS(s, "ok");
+    CHECK(strlen(slogan_get()) == SLOGAN_CHARS * 3);
+    strcpy(s + strlen(s) - 2, "ề\"}");
+    IS(s, "too_long");
+    CHECK(strlen(slogan_get()) == SLOGAN_CHARS * 3);
+    IS("{\"action\":\"slogan\",\"text\":\"  \"}", "ok");
+    CHECK(!slogan_get()[0]);
+}
+
 int main(void)
 {
     setenv("TZ", "ICT-7", 1);
@@ -125,6 +144,7 @@ int main(void)
     IS("{\"action\":\"scenery_refresh\"}", "bad_request");      /* đang tắt */
     timers();
     reminders();
+    slogans();
     printf(fails ? "web_action: %d lỗi\n" : "web_action: ok\n", fails);
     return fails != 0;
 }

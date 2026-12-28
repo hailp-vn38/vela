@@ -95,6 +95,7 @@ function showLevels(s) {
     else { input.value = s[id]; label(input); }
   }
   $("odd").textContent = [...form.idle].some((r) => r.checked) ? "" : t("{0} giây", s.idle);
+  if (document.activeElement !== form.slogan && !held.has("slogan")) form.slogan.value = s.slogan;
   const { count, left, failed } = s.scenery;
   $("every").hidden = !s.saver_photos;
   $("scenery").hidden = s.saver_photos !== 2;
@@ -627,6 +628,7 @@ $("levels").addEventListener("change", (e) => {
     refresh();
     return;
   }
+  if (e.target === form.slogan) { act("slogan", { text: form.slogan.value.trim().normalize("NFC") }).finally(() => held.delete("slogan")); return; }
   save(e.target);
 });
 // Kéo đi rồi kéo về chỗ cũ thì không có "change", nên phải tự thả ra

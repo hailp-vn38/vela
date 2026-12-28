@@ -15,6 +15,7 @@
 #include "quiet.h"
 #include "reminder.h"
 #include "scenery.h"
+#include "slogan.h"
 #include "screens.h"
 #include "speaker.h"
 #include "sysinfo.h"
@@ -153,6 +154,7 @@ static void publish(void)
     cJSON_AddNumberToObject(o, "quiet_to", to);
     cJSON_AddNumberToObject(o, "saver_photos", photo_frame_source());
     cJSON_AddNumberToObject(o, "saver_every", photo_frame_every());
+    cJSON_AddStringToObject(o, "slogan", slogan_get());
     scenery_t pictures = scenery_get();
     cJSON *s = cJSON_AddObjectToObject(o, "scenery");
     cJSON_AddNumberToObject(s, "count", pictures.count);

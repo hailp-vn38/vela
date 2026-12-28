@@ -8,7 +8,7 @@ const EN = {
   "Thêm ảnh": "Add photos", "Ảnh được cắt vuông rồi mới gửi. Ảnh gốc không rời máy này.": "Photos are cropped square before sending. Originals stay on this device.",
   "Cài đặt": "Settings", "Âm lượng": "Volume", "Độ sáng": "Brightness", "Gọi bằng \"Alexa\"": "Wake with \"Alexa\"",
   "Tiếng ting khi nối": "Chime on connect", "Âm thanh": "Sound", "Trợ lý": "Assistant", "Không làm phiền": "Do not disturb", "Tự bật mỗi đêm": "Turn on every night", "Báo thức và hẹn giờ vẫn reo.": "Alarms and timers still ring.", "Màn hình": "Display", "Từ": "From", "Đến": "Until",
-  "Giờ bắt đầu và kết thúc phải khác nhau.": "The start and end times must differ.", "Hiện ảnh": "Show photos", "Phong cảnh": "Scenery", "Đổi ảnh sau": "Next photo after", "1 giờ": "1 hour",
+  "Giờ bắt đầu và kết thúc phải khác nhau.": "The start and end times must differ.", "Hiện ảnh": "Show photos", "Slogan, để trống thì không hiện": "Slogan, leave empty to hide", "Phong cảnh": "Scenery", "Đổi ảnh sau": "Next photo after", "1 giờ": "1 hour",
   "Lấy từ picsum.photos, hai tiếng thêm một ảnh mới.": "From picsum.photos, one new photo every two hours.", "Thay bộ mới ngay": "Get a new set now",
   "Chưa tải được, đang thử lại.": "Couldn't download, retrying.", "Đang tải, còn {0} ảnh.": "Downloading, {0} to go.", "Đang có {0} ảnh.": "{0} photos on the panel.",
   "Màn chờ": "Screensaver", "Ngôn ngữ": "Language", "Nghỉ màn sau": "Sleep after", "Cỡ chữ trên panel": "Text size on the panel", "Nhỏ": "Small", "Vừa": "Normal", "Lớn": "Large", "Rất lớn": "Largest", "30 giây": "30 sec", "1 phút": "1 min", "5 phút": "5 min", "10 phút": "10 min", "Không": "Never",

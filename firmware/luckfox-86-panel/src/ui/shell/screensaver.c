@@ -13,6 +13,7 @@
 #include "reminder.h"
 #include "screens.h"
 #include "setup.h"
+#include "slogan.h"
 #include "storage.h"
 #include "widgets.h"
 #include <string.h>
@@ -35,6 +36,7 @@ static const look_t *look;
 static lv_obj_t *cover, *digits, *half[2], *num[2][2], *bell, *bell_at, *sand, *clock_small;
 static lv_obj_t *music, *disc, *music_clock, *music_title;
 static lv_obj_t *due, *due_clock, *moon;
+static lv_obj_t *motto[2];                    /* slogan: bóng đen để đọc được trên ảnh sáng, rồi chữ */
 static const char *due_text;                  /* cái đang hiện trên due; NULL: chưa dựng */
 static uint32_t *disc_px, disc_color;
 static lv_image_dsc_t dsc;
@@ -175,6 +177,38 @@ static void draw_due(const char *now)
     set_text(due_clock, now);
 }
 
+/* ---- slogan ---- */
+
+/* Đồng hồ: một dòng ở khe giữa giờ và phút. Khung ảnh: tối đa hai dòng ngay trên giờ. Chọn cỡ lớn nhất còn vừa */
+static void draw_motto(bool photo)
+{
+    static char text[SLOGAN_MAX];
+    static uint32_t color;
+    static bool on_photo;
+    uint32_t want = photo ? 0xffffff : look->ink;
+    if (!strcmp(text, slogan_get()) && color == want && on_photo == photo) return;
+    lv_strlcpy(text, slogan_get(), sizeof(text));
+    color = want;
+    on_photo = photo;
+    int px = photo ? 40 : 26, w = 652;
+    lv_font_t *f;
+    lv_point_t need;
+    for (;; px--) {
+        f = fonts_exact(px);
+        lv_text_get_size(&need, text, f, 0, 0, photo ? w : LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (px <= 20 || (need.x <= w && need.y <= f->line_height * (photo ? 2 : 1))) break;
+    }
+    int h = photo ? LV_MIN(need.y, 2 * f->line_height) : f->line_height;
+    for (int i = 0; i < 2; i++) {
+        int off = i ? 0 : 2;
+        lv_obj_set_style_text_font(motto[i], f, 0);
+        lv_obj_set_size(motto[i], w, h);
+        lv_obj_set_pos(motto[i], 36 + off, (photo ? 554 - h : 359 - h / 2) + off);
+        lv_label_set_text(motto[i], text);
+    }
+    lv_obj_set_style_text_color(motto[1], lv_color_hex(want), 0);
+}
+
 /* ---- bật, tắt ---- */
 
 static void refresh(void)
@@ -210,6 +244,10 @@ static void refresh(void)
         if (look == &NIGHT) { look = NULL; screensaver_relight(); }      /* vừa hết đêm */
     }
     else draw_clock(&tm, known);
+    bool said = slogan_get()[0] && !due_on && !left && !disc_on;
+    if (said) draw_motto(photo_on);
+    show(motto[0], said && photo_on);
+    show(motto[1], said);
 }
 
 bool screensaver_active(void) { return !lv_obj_has_flag(cover, LV_OBJ_FLAG_HIDDEN); }
@@ -369,6 +407,11 @@ void screensaver_init(void)
     create_digits();
     create_music();
     photo_frame_create(cover);
+    for (int i = 0; i < 2; i++) {
+        motto[i] = lbl(cover, FONT_TITLE, lv_color_black(), 0, 0, "");
+        lv_label_set_long_mode(motto[i], LV_LABEL_LONG_DOT);
+    }
+    lv_obj_set_style_text_opa(motto[0], LV_OPA_70, 0);
     due = layer(cover, 720);
     moon = lbl(cover, icon_font(40), lv_color_hex(0xa78bff), 0, 0, icon_utf8("moon-waning-crescent"));
     lv_obj_align(moon, LV_ALIGN_TOP_RIGHT, -51, 40);

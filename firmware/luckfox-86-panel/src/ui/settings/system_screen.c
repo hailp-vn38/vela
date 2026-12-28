@@ -136,6 +136,7 @@ static void read_view(view_t *v)
         v->every = photo_frame_every();
         v->album = album_count();
         v->scenery = scenery_get();
+        snprintf(v->slogan, sizeof(v->slogan), "%s", slogan_get());
     } else if (g == PLACE) {
         read_clock(v);
     } else if (g == DEVICE) {

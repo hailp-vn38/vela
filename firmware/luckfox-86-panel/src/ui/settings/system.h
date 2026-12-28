@@ -6,6 +6,7 @@
 #include "photo_frame.h"
 #include "power.h"
 #include "scenery.h"
+#include "slogan.h"
 #include "update.h"
 #include "voice.h"
 #include "wifi.h"
@@ -34,6 +35,7 @@ typedef struct {
     int album, every;                         /* số ảnh trong album; mỗi ảnh đứng mấy giây */
     photos_t photos;
     scenery_t scenery;
+    char slogan[SLOGAN_MAX];
     int gesture[SWIPES];
     bool wifi, wake, chime, nightly, quiet, no_clock;
     int speaker;                              /* loa Bluetooth đang dùng, -1: không có */
