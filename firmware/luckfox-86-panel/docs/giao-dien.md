@@ -1,10 +1,22 @@
 # Giao diện đã chốt
 
-Đặc tả để triển khai giao diện mới của panel 720x720. Chốt ngày 22/12/2026.
+Mô tả giao diện của panel 720x720, theo firmware ngày 28/12/2026.
 
 **Đã triển khai** mọi màn ở mục 2, mới kiểm trên bản sim. Phần chưa có dữ liệu thật thì chạy bằng [chế độ demo](phat-trien.md#chế-độ-demo). **Chưa đo trên bo.**
 
-- Mẫu tương tác: mở [`giao-dien/mau.html`](giao-dien/mau.html) bằng trình duyệt. Mỗi nút dưới màn hình thay cho một câu nói. Font icon tải từ mạng.
+**Ảnh** trong [`giao-dien/anh/`](giao-dien/anh) chụp từ bản sim, đúng tỉ lệ 1:1 với màn hình. Đổi giao diện xong thì dựng bản sim rồi chụp lại, đừng sửa ảnh bằng tay:
+
+```bash
+docs/giao-dien/chup-sim.sh
+```
+
+- Thêm vài chữ đầu của tên ảnh để chỉ chụp một phần, ví dụ `chup-sim.sh g1`. Danh sách cảnh nằm ở cuối tệp đó.
+- Tên bài hát, lời nhắc, nhiệt độ, tên mạng trong ảnh đều là dữ liệu mẫu. Ngày giờ cũng đặt sẵn, mặc định 22/12/2026.
+- Ảnh chụp ở [chế độ demo](phat-trien.md#chế-độ-demo) có nút micro ở hầu hết các màn. Trên panel thật nút này chỉ hiện khi không nghe "Alexa".
+
+**Mẫu HTML** là bản phác lúc thiết kế, mở bằng trình duyệt để thử. Mẫu không được sửa theo firmware nên có chỗ đã cũ: lệch nhau thì theo ảnh và firmware.
+
+- Màn chính, nhạc, thoại: [`giao-dien/mau.html`](giao-dien/mau.html). Mỗi nút dưới màn hình thay cho một câu nói. Font icon tải từ mạng.
 - Thiết lập ban đầu và màn chờ: [`giao-dien/thiet-lap-cho.html`](giao-dien/thiet-lap-cho.html), mở kèm `?m=<tên màn>`, ví dụ `?m=wifi`.
 - Đến giờ nhắc và báo lỗi: [`giao-dien/nhac-loi.html`](giao-dien/nhac-loi.html), cũng mở kèm `?m=<tên màn>`, ví dụ `?m=nhac`.
 - Ba màn vuốt ngang: [`giao-dien/ba-man.html`](giao-dien/ba-man.html), kéo thử được bằng chuột.
@@ -21,13 +33,12 @@
 - Tin tức: [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html), chạm và vuốt thử được bằng chuột.
 - Loa Bluetooth: [`giao-dien/loa.html`](giao-dien/loa.html), kéo và chạm thử được bằng chuột.
 - Chuyển màn: [`giao-dien/chuyen-man.html`](giao-dien/chuyen-man.html), chạm thử được bằng chuột.
-- Ảnh trong [`giao-dien/anh/`](giao-dien/anh) đúng tỉ lệ 1:1 với màn hình, dùng để so với ảnh chụp từ sim hoặc bo.
-- Ảnh và tài liệu lệch nhau thì theo `mau.html`. Sửa mẫu xong chạy `docs/giao-dien/chup.sh` để xuất lại ảnh.
-- Tên bài hát, lời nhắc, nhiệt độ, tên mạng trong ảnh đều là dữ liệu mẫu.
+- Cài đặt: [`giao-dien/cai-dat.html`](giao-dien/cai-dat.html). Vuốt xuống: [`giao-dien/vuot-xuong.html`](giao-dien/vuot-xuong.html).
+- Ảnh nền nhúng vào firmware (`assets/nen/`) thì vẫn xuất từ mẫu, bằng `docs/giao-dien/chup.sh`.
 
 ## 1. Nguyên tắc
 
-1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc, ô lời nhắc, ô hẹn giờ và ô việc cần làm (mở màn tương ứng), nút dừng ở ô nhạc, nhiệt độ (mở màn thời tiết), dòng ngày (mở màn lịch), màn thời tiết, màn hẹn giờ, màn lịch, màn lời nhắc, màn việc cần làm, các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
+1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc, sóng báo lỗi, album và tin tức, chỉ chạm được: nút quay lại, ô nhạc, ô lời nhắc, ô hẹn giờ và ô việc cần làm (mở màn tương ứng), nút dừng ở ô nhạc, nhiệt độ (mở màn thời tiết), dòng ngày (mở màn lịch), màn thời tiết, màn hẹn giờ, màn lịch, màn lời nhắc, màn việc cần làm, các nút ở màn nhạc, tấm cài đặt nhanh, các ô trong Cài đặt, và nút micro khi panel không nghe "Alexa".
 2. **Cả màn hình trả lời bằng hình.** Lời đáp đã có giọng đọc, chữ chỉ là phụ đề nhỏ.
 3. **Orb chỉ hiện khi đang thoại**, nổi trên mọi màn, không nằm trong khung. Lúc rảnh không có Orb.
 4. **Chỉ dùng màu phẳng.** Màn 18 bit sẽ lộ sọc nếu dùng dải chuyển màu.
@@ -47,13 +58,18 @@
 
 ### Ba màn vuốt ngang
 
-Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên phải: vuốt sang phải mở màn ghim, vuốt sang trái mở màn ứng dụng. Ba màn là một cảnh vịnh trải ngang, đổi màu cùng nhau theo giờ và thời tiết; ba chấm ở đáy cho biết đang ở đâu.
+Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên phải: vuốt sang phải mở màn ghim, vuốt sang trái mở màn ứng dụng. Ba màn là một cảnh trải ngang, đổi màu cùng nhau theo giờ và thời tiết; ba chấm ở đáy cho biết đang ở đâu.
 
 | Ghim | Đang vuốt | Ứng dụng |
 | --- | --- | --- |
 | ![](giao-dien/anh/44-ghim.png) | ![](giao-dien/anh/46-dang-vuot.png) | ![](giao-dien/anh/43-ung-dung.png) |
 
 **Cảnh nền:** chọn Vịnh biển (mặc định), Ruộng bậc thang hoặc Thành phố ở [Cài đặt](#cài-đặt) → Màn hình, hoặc trên trang web.
+
+| Cảnh | Ghim | Màn chính | Ứng dụng |
+| --- | --- | --- | --- |
+| Ruộng bậc thang | ![](giao-dien/anh/47-canh-ruong-ghim.png) | ![](giao-dien/anh/47-canh-ruong.png) | ![](giao-dien/anh/47-canh-ruong-ung-dung.png) |
+| Thành phố | ![](giao-dien/anh/47-canh-pho-ghim.png) | ![](giao-dien/anh/47-canh-pho.png) | ![](giao-dien/anh/47-canh-pho-ung-dung.png) |
 
 - Cảnh nào cũng có bốn bản: nắng, mây hoặc mưa, chiều, đêm.
 - Chỉ đổi nền ba màn chính, màu chữ trên nền, thềm giữa hai dãy nhà và phần trống của cột mức. Các màn khác vẫn là cảnh vịnh.
@@ -64,9 +80,9 @@ Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên ph�
 
 **Ứng dụng:** mỗi ứng dụng một nhà, tường ghi thông tin đang có.
 
-- Chưa có dữ liệu thì không có nhà. Thời tiết, Lời nhắc, Hẹn giờ, Cần làm và Cài đặt luôn có; Lịch có khi panel đã biết giờ.
-- Dãy trước ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa. Đủ tám nhà thì mỗi dãy bốn nhà ([ảnh](giao-dien/anh/e4-pho-tam-nha.png)). Dãy có bốn nhà thì tường hẹp lại, từ 222 còn 164 px. Đủ chín nhà thì dãy sau năm nhà, tường 129 px, tên cỡ 24.
-- Nhạc, Thời tiết, Lịch, Lời nhắc, Hẹn giờ, Tin tức, Cần làm và Cài đặt mở màn riêng.
+- Thứ tự: Nhạc, Thời tiết, Lịch, Lời nhắc, Hẹn giờ, Tin tức, Album, Cần làm, Cài đặt. Cài đặt luôn đứng cuối.
+- Tin tức chỉ có nhà khi đã có tin, Lịch khi panel đã biết giờ. Các nhà khác luôn có.
+- Đủ chín nhà thì dãy sau năm nhà, tường 129 px, tên cỡ 24; dãy trước bốn nhà, tường 164 px. Chưa có tin tức thì còn tám nhà, mỗi dãy bốn ([ảnh](giao-dien/anh/e4-pho-tam-nha.png)).
 - Nhà Cài đặt mở thẳng [Cài đặt](#cài-đặt). Màn chính không còn nút bánh răng; [cài đặt nhanh](#vuốt-xuống-mở-cài-đặt-nhanh) mở bằng cách vuốt xuống.
 
 **Ghim:** lưới 4×4, ô 157×155.
@@ -77,7 +93,7 @@ Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên ph�
 - **Sửa:** giữ lâu 0,4 giây ở bất kỳ đâu thì mỗi ô hiện dấu trừ ngay tại chỗ. Trên hai cột phải giữ yên khoảng 0,8 giây, để ngập ngừng trước khi kéo không bị tính là giữ. Chạm một ô để bỏ; bỏ nhầm thì có "Hoàn tác". Chạm "Xong", chạm chỗ trống hoặc vuốt sang màn khác là thôi sửa.
 - Trang chọn chỉ liệt kê mục chưa ghim. Mục không vừa chỗ thì xếp sau, mờ đi và ghi lý do, ví dụ "Cần 2 ô ngang".
 - Bỏ một mục thì các ô khác đứng yên. Chưa kéo thả để đổi chỗ được: bỏ rồi thêm ở ô khác.
-- Mặc định có âm lượng, độ sáng, hẹn nhanh, Alexa và nhạc, chừa một ô trống để thấy dấu cộng. Ghim thêm được: nghỉ màn, im lặng, thời tiết, lời nhắc, lịch, khám phá, hệ thống.
+- Mặc định có âm lượng, độ sáng, hẹn nhanh, Alexa và nhạc, chừa một ô trống để thấy dấu cộng. Ghim thêm được: nghỉ màn, im lặng, thời tiết, lời nhắc, lịch, khám phá, cài đặt.
 - Vị trí lưu ở khóa `pin_cells`. Panel đã chọn ghim từ bản trước thì giữ nguyên lựa chọn cũ (khóa `pins`), trừ ô Tin tức đã bỏ vì chưa có nguồn tin.
 
 | Đang sửa | Vừa bỏ một mục | Chọn mục |
@@ -94,9 +110,9 @@ Mở màn khác rồi quay về bằng nút quay lại thì vẫn ở màn vừa
 
 ### Vuốt xuống mở cài đặt nhanh
 
-Mẫu kéo thử: [`giao-dien/vuot-xuong.html`](giao-dien/vuot-xuong.html).
-
-![Màn chính, đang kéo, đã mở trên màn chính và trên màn nhạc](giao-dien/anh/f1-vuot-xuong.jpg)
+| Màn chính | Đang kéo | Đã mở | Trên màn nhạc |
+| --- | --- | --- | --- |
+| ![](giao-dien/anh/f1-1-man-chinh.png) | ![](giao-dien/anh/f1-2-dang-keo.png) | ![](giao-dien/anh/f1-3-da-mo.png) | ![](giao-dien/anh/f1-4-tren-nhac.png) |
 
 - **Mở:** ở màn chính kéo xuống từ đâu cũng được. Ở màn khác, kể cả màn ghim và màn ứng dụng, phải bắt đầu trong 32 px sát mép trên, để không tranh với danh sách và cột mức. Vạch kem ở mép trên là gợi ý.
 - Tấm đi theo ngón tay. Nhả tay khi đã qua một phần tư hoặc đang hất nhanh thì mở hẳn, chưa tới thì tự rút lên.
@@ -128,7 +144,7 @@ Màn mới nở thành đĩa tròn từ chỗ chạm trong 650 ms. Quay lại th
 | --- | --- | --- |
 | ![](giao-dien/anh/48-thoi-tiet-sap-mua.png) | ![](giao-dien/anh/53-thoi-tiet-dang-mua.png) | ![](giao-dien/anh/49-thoi-tiet-dem.png) |
 
-| Kéo tới 17:00 | Chọn nơi | Chưa lấy được |
+| Kéo tới 18:00 | Chọn nơi | Chưa lấy được |
 | --- | --- | --- |
 | ![](giao-dien/anh/50-thoi-tiet-keo-gio.png) | ![](giao-dien/anh/51-chon-noi.png) | ![](giao-dien/anh/52-thoi-tiet-chua-co.png) |
 
@@ -215,7 +231,7 @@ Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, 
 
 ### Việc cần làm
 
-Đã chạy trên bản sim, chưa thử trên bo. Các ảnh màn hình dưới đây chụp từ mẫu HTML. Dành cho việc tự làm, không có giờ và không reo chuông. Việc cần đúng giờ thì dùng Lời nhắc.
+Đã chạy trên bản sim, chưa thử trên bo. Dành cho việc tự làm, không có giờ và không reo chuông. Việc cần đúng giờ thì dùng Lời nhắc.
 
 | Thường | Vừa xong | Ít việc | Một việc dài |
 | --- | --- | --- | --- |
@@ -239,7 +255,7 @@ Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, 
 - Bấm một dòng để đánh dấu xong, bấm lại để làm lại. Dấu X phải bấm hai lần mới bỏ.
 - Việc vừa chạm xong trên panel, còn nút "Hoàn tác", thì web đã ghi là xong; bỏ dấu ở web cũng là hoàn tác.
 
-**Ở màn chính** (mẫu trong `mau.html`, chọn "Việc cần làm" dưới màn hình): ô hồng trong [khu ô](#khu-ô-ở-màn-chính), chỉ có khi còn việc.
+**Ở màn chính:** ô hồng trong [khu ô](#khu-ô-ở-màn-chính), chỉ có khi còn việc.
 
 | Chỉ có việc | Cùng nhạc | Cùng lời nhắc |
 | --- | --- | --- |
@@ -253,13 +269,13 @@ Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, 
 - **Có nhạc:** xuống cột phải, dưới cùng. Một mình thì cao 272, vẫn đủ ba việc; có thêm ô khác thì chỉ ghi số việc và việc đầu tiên. Đủ ba ô thì mỗi ô cao 81, số cỡ 34, chữ cỡ 20.
 - Chạm ô thì mở màn Việc cần làm. Không đánh dấu xong ngay ở màn chính, để khỏi chạm nhầm.
 
-### Nhạc, cài đặt, và khi tắt "Alexa"
+### Màn nhạc, và khi tắt "Alexa"
 
-| Nhạc | Cài đặt | Tắt từ đánh thức: micro hiện ở header |
-| --- | --- | --- |
-| ![](giao-dien/anh/08-nhac.png) | ![](giao-dien/anh/88-cai-dat-nhanh.png) | ![](giao-dien/anh/07-chinh-tat-alexa.png) |
+| Nhạc | Tắt từ đánh thức: micro hiện ở góc phải |
+| --- | --- |
+| ![](giao-dien/anh/08-nhac.png) | ![](giao-dien/anh/07-chinh-tat-alexa.png) |
 
-Ảnh cài đặt ở đây là bản cũ, lúc còn là một màn riêng. Nay là [tấm kéo từ trên xuống](#vuốt-xuống-mở-cài-đặt-nhanh), phần chi tiết ở [Cài đặt](#cài-đặt). Màn nhạc đặt nút micro ở góc phải trên, x = 624.
+Đầu màn nhạc có nút quay lại và kính lúp để tìm bài. Đang phát theo danh sách thì góc phải là nút mở danh sách, micro đứng ở x = 184; không có danh sách thì micro về góc phải, x = 624.
 
 ### Khám phá và danh sách nhạc
 
@@ -286,7 +302,7 @@ Dữ liệu lấy từ YouTube Music, tải sẵn từ lúc panel khởi động
 - Gợi ý dùng ảnh bìa thật, nền lấy màu từ ảnh. Nghệ sĩ là đĩa có ảnh ở giữa. Bìa ở Thịnh hành là số thứ hạng. Bảy bìa vẽ sẵn (`assets/nen/bia-*.png`) chỉ dùng ở demo.
 - **Danh sách:** chạm một bài để phát. Bài đang phát có nền sáng. Cuộn thì phần đầu thu lại còn tên.
 - Thanh đang phát cao 84 ở đáy hai màn, chạm để mở màn nhạc; không có nhạc thì ẩn.
-- [Màn nhạc](giao-dien/anh/98-nhac-co-danh-sach.png) thêm nút ở x = 624 để xem danh sách đang phát, micro dời sang x = 184. Bài phát từ ô tìm kiếm, giọng nói, hoặc bài nối thêm sau khi hết danh sách thì không có danh sách, nên giữ như cũ.
+- Phát từ một danh sách thì [màn nhạc](giao-dien/anh/98-nhac-co-danh-sach.png) có thêm nút để xem danh sách đó. Bài phát từ ô tìm kiếm, giọng nói, hoặc bài nối thêm sau khi hết danh sách thì không có nút này.
 
 ### Lời bài hát
 
@@ -298,7 +314,7 @@ Chạy với nhạc thật; các ảnh dưới chụp ở chế độ demo nên 
 
 | Đang kéo xem | Bài không có mốc thời gian | Nút Lời ở màn nhạc |
 | --- | --- | --- |
-| ![](giao-dien/anh/a4-loi-dang-keo.png) | ![](giao-dien/anh/a5-loi-khong-moc.png) | ![](giao-dien/anh/a6-nhac-co-loi.png) |
+| ![](giao-dien/anh/a4-loi-dang-keo.png) | ![](giao-dien/anh/a5-loi-khong-moc.png) | ![](giao-dien/anh/c1-nut-loa.png) |
 
 - Thử trên sim: `VELA_DEMO=mua,nhac VELA_OPEN=music-lyrics`. Bài đầu có mốc, bấm bài kế là bài không có mốc, bấm lần nữa là bài không có lời.
 - Mở bằng nút Lời hoặc chạm đĩa ở màn nhạc. Chạm đĩa nhỏ hoặc nút quay lại để về. Bài không có lời thì không có nút.
@@ -325,9 +341,9 @@ Chạy với nhạc thật; các ảnh dưới chụp ở chế độ demo nên 
 | --- | --- | --- |
 | ![](giao-dien/anh/c7-nhac-ra-loa.png) | ![](giao-dien/anh/c8-noi-loa-hong.png) | ![](giao-dien/anh/c9-khong-thay-loa.png) |
 
-| Chọn nơi phát, mở từ màn nhạc | Mất loa giữa bài | Lối vào từ Cài đặt (bản cũ) |
+| Chọn nơi phát, mở từ màn nhạc | Mất loa giữa bài | Lối vào từ Cài đặt |
 | --- | --- | --- |
-| ![](giao-dien/anh/c12-chon-noi-phat.png) | ![](giao-dien/anh/c10-mat-loa.png) | ![](giao-dien/anh/c11-he-thong-loa.png) |
+| ![](giao-dien/anh/c12-chon-noi-phat.png) | ![](giao-dien/anh/c10-mat-loa.png) | ![](giao-dien/anh/c11-cai-dat-loa.png) |
 
 - Thử trên sim: `VELA_DEMO=nhac VELA_OPEN=speaker`. "Loa bếp" cố ý nối hỏng lần đầu. Thay `nhac` bằng `nhac,loa` (đã nối sẵn), `nhac,loamat` (mất loa sau 3 giây) hoặc `nhac,loakhong` (không thấy loa nào).
 - **Nút loa ở màn nhạc chỉ để chọn nơi phát**: loa panel hoặc một loa đã từng nối. Chọn xong bảng đóng ngay, nút ghi "Đang nối" rồi tới tên loa. Chạm loa đang dùng để chỉnh âm lượng hoặc quên loa.
@@ -350,7 +366,7 @@ Phần kỹ thuật phải thử trên bo trước khi nối loa thật:
 
 ### Tin tức
 
-Đã có trong firmware, trong `src/ui/news/news_screen.c` và `news_page.c`. Mẫu bấm thử: [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html). Ảnh dưới đây chụp từ mẫu. Tin, tên báo và hình trong ảnh là mẫu tự đặt; bản thật dùng ảnh của bài báo.
+Đã có trong firmware, trong `src/ui/news/news_screen.c` và `news_page.c`. Mẫu bấm thử: [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html). Tin, tên báo và hình trong ảnh là mẫu tự đặt; bản thật dùng ảnh của bài báo.
 
 | Chồng báo | Một tin | Đang đọc |
 | --- | --- | --- |
@@ -360,11 +376,11 @@ Phần kỹ thuật phải thử trên bo trước khi nối loa thật:
 | --- | --- | --- |
 | ![](giao-dien/anh/d3-tieu-de-dai.png) | ![](giao-dien/anh/d4-khong-anh.png) | ![](giao-dien/anh/d5-dang-vuot.png) |
 
-| Chồng báo, đêm | Một tin, đêm | Sáu chủ đề, đã cuộn |
-| --- | --- | --- |
-| ![](giao-dien/anh/d7-tin-dem.png) | ![](giao-dien/anh/d8-mot-tin-dem.png) | ![](giao-dien/anh/d9-sau-chu-de.png) |
+| Chồng báo, đêm | Một tin, đêm |
+| --- | --- |
+| ![](giao-dien/anh/d7-tin-dem.png) | ![](giao-dien/anh/d8-mot-tin-dem.png) |
 
-| Đang lấy | Chưa lấy được | Tin cũ, tắt "Alexa" |
+| Đang lấy | Chưa lấy được | Tin cũ |
 | --- | --- | --- |
 | ![](giao-dien/anh/d10-dang-lay-tin.png) | ![](giao-dien/anh/d11-chua-lay-duoc.png) | ![](giao-dien/anh/d12-tin-cu.png) |
 
@@ -395,9 +411,21 @@ Vì vậy server chọn tin và thu nhỏ ảnh sẵn cho panel ([ADR 0176](../.
 
 ### Cài đặt
 
-Mẫu bấm thử: [`giao-dien/cai-dat.html`](giao-dien/cai-dat.html). Thay cho màn Hệ thống cũ ([`he-thong.html`](giao-dien/he-thong.html), ảnh `80` đến `87`), nơi mỗi tầng khi mở chỉ có khoảng 275 px nên mục mới không còn chỗ.
+| Màn tổng | Mạng | Âm thanh |
+| --- | --- | --- |
+| ![](giao-dien/anh/80-cai-dat.png) | ![](giao-dien/anh/81-cai-dat-mang.png) | ![](giao-dien/anh/82-cai-dat-am-thanh.png) |
 
-![Cài đặt nhanh, màn tổng, tám nhóm và chọn ứng dụng cho cử chỉ 2 ngón](giao-dien/anh/f0-cai-dat.jpg)
+| Trợ lý | Không làm phiền | Màn hình |
+| --- | --- | --- |
+| ![](giao-dien/anh/83-cai-dat-tro-ly.png) | ![](giao-dien/anh/84-cai-dat-khong-lam-phien.png) | ![](giao-dien/anh/85-cai-dat-man-hinh.png) |
+
+| Màn chờ | Nơi ở và ngôn ngữ | Thiết bị |
+| --- | --- | --- |
+| ![](giao-dien/anh/86-cai-dat-man-cho.png) | ![](giao-dien/anh/87-cai-dat-noi-o.png) | ![](giao-dien/anh/88-cai-dat-thiet-bi.png) |
+
+| Chọn cảnh nền | Vuốt 2 ngón | Chọn ứng dụng cho một hướng |
+| --- | --- | --- |
+| ![](giao-dien/anh/89-canh-nen.png) | ![](giao-dien/anh/89-vuot-hai-ngon.png) | ![](giao-dien/anh/89-chon-ung-dung.png) |
 
 - **Màn tổng:** tám nhóm là tám tầng nước cao 76, càng sâu càng tối, bên phải ghi trạng thái chính. Chạm thì nhóm mở ra cả màn, cùng màu nước với tầng của nó.
 - **Chuyển động:** vào một nhóm hay sâu hơn thì phần nước trượt từ phải sang trong 280 ms, quay lại thì trượt ngược. Trời, thuyền và nút đầu màn đứng yên, tên màn hiện dần. Lúc trượt chỉ chép hai ảnh chụp sẵn; chưa đo trên bo.
@@ -405,7 +433,7 @@ Mẫu bấm thử: [`giao-dien/cai-dat.html`](giao-dien/cai-dat.html). Thay cho 
 - Nút quay lại đi từng bước: chọn ứng dụng, bốn hướng vuốt, nhóm, màn tổng, rồi màn trước. Từ màn Wi-Fi, Server hay chọn nơi quay về thì nhóm vừa rời vẫn mở.
 - Panel không có Bluetooth thì nhóm Âm thanh không có ô loa.
 - Trạng thái server là kết quả của lần nối gần nhất, màn này không tự gọi server. Chưa nối lần nào thì chỉ ghi "Server".
-- **Giao diện trang web** ([máy tính](giao-dien/anh/e7-web-may-tinh.jpg), [điện thoại](giao-dien/anh/e8-web-dien-thoai.jpg)): cùng cái vịnh với màn hình. Trời theo giờ (ngày, chiều từ 17:00, đêm từ 22:00) và có mưa khi thời tiết báo mưa. Nội dung nằm trong các tầng nước sâu dần: đang diễn ra, album, cài đặt, mạng, thiết bị. Phần cài đặt chia nhóm và đặt tên như trên panel; hai ảnh là bản cũ, chưa chia nhóm. Chỉ dùng màu phẳng, chuyển động tắt khi máy bật giảm chuyển động.
+- **Giao diện trang web** ([máy tính](giao-dien/anh/e7-web-may-tinh.jpg), [điện thoại](giao-dien/anh/e8-web-dien-thoai.jpg), [phần cài đặt](giao-dien/anh/e10-web-cai-dat.jpg)): cùng cái vịnh với màn hình. Trời theo giờ (ngày, chiều từ 17:00, đêm từ 22:00) và có mưa khi thời tiết báo mưa. Nội dung nằm trong các tầng nước sâu dần: đang diễn ra, album, cài đặt, mạng, thiết bị. Phần cài đặt chia nhóm và đặt tên như trên panel. Chỉ dùng màu phẳng, chuyển động tắt khi máy bật giảm chuyển động.
 - **Thẻ trên trang web:** mỗi việc đang diễn ra là một thẻ có nút tròn; ô "Mở nhạc", "Thêm lời nhắc" và "Hẹn giờ" đứng cuối, mở bảng nhập. Bỏ thì nút X đổi thành "Bỏ?" màu đỏ, bấm lần nữa mới bỏ.
 - **Trang web của panel:** ô ở nhóm Mạng ghi địa chỉ, chạm thì mở [màn có mã QR và mã PIN](giao-dien/anh/e2-trang-web.png).
 - **Album:** ảnh phủ kín màn, [vuốt ngang để đổi](giao-dien/anh/e3-album-dang-vuot.png), chạm để ẩn hoặc hiện dải trên. Giữa dải là nút "Hiện ở màn chờ"; phía dưới là nút [chọn ảnh này cho màn chờ](giao-dien/anh/e9-album-chon-anh.png), vàng khi đã chọn. [Chưa có ảnh](giao-dien/anh/e5-album-trong.png) thì màn chỉ đường tới trang web.
@@ -497,8 +525,6 @@ Phủ kín màn đang mở. Chuông thay chỗ Orb nên màn này không có Orb
 | --- | --- |
 | ![](giao-dien/anh/b1-bao-thuc.png) | ![](giao-dien/anh/b2-ban-tin.png) |
 
-Ảnh chụp từ bản sim, không có mẫu HTML.
-
 - **Báo thức** là lời nhắc có `wake_up`, đặt bằng giọng nói. Trong 60 giây đầu nhạc to dần, trời chuyển từ đêm sang sáng theo 24 nấc, mặt trời mọc dần. Màn đang nghỉ thì đèn nền cũng sáng dần từ 5 %.
 - Nhạc lấy từ YouTube Music, tới âm lượng đã chọn nhưng ít nhất 30 %. Nhạc đứng im 20 giây, hoặc báo lỗi, thì kêu chuông mỗi 1,5 giây.
 - Reo tối đa 10 phút. "Ngủ thêm 10 phút" hoãn lại; chạm chỗ khác là dậy. Lời nhắc và hẹn giờ tới trong lúc này đợi báo thức tắt mới hiện.
@@ -526,15 +552,15 @@ Sóng đỏ dâng từ đáy, đội Orb đã mất màu và mang hình của l�
 
 ## 3. Kích thước
 
-Nhãn trong ảnh ghi `x,y rộng×cao` theo px màn hình.
+Nhãn trong ảnh ghi `x,y rộng×cao` theo px màn hình. Khung đo khai báo trong [`kich-thuoc.html`](giao-dien/kich-thuoc.html).
 
 | Màn chính | Nhạc |
 | --- | --- |
 | ![](giao-dien/anh/do-chinh.png) | ![](giao-dien/anh/do-nhac.png) |
 
-| Cài đặt | Thoại |
-| --- | --- |
-| ![](giao-dien/anh/do-cai-dat.png) | ![](giao-dien/anh/do-thoai.png) |
+| Thoại |
+| --- |
+| ![](giao-dien/anh/do-thoai.png) |
 
 ### Chữ
 
@@ -545,7 +571,7 @@ Font duy nhất: `fonts/Montserrat-Medium.ttf`. LVGL và trình duyệt tính ch
 | Giờ, số trả lời lớn | 206 | 32 | 246 | giãn chữ −9 px |
 | Ngày, nhãn trả lời | 30 | 40 | 304 | |
 | Tên mạng, mô tả thời tiết | 24 | | | nằm trong header |
-| Nhiệt độ | 42 | | | thời tiết canh phải tại x = 612, có micro thì 536 |
+| Nhiệt độ | 42 | | | thời tiết canh phải tại x = 680, có micro thì 616 |
 | Tên bài trong ô nhạc | 42 | 50 | 488, 538 | tối đa hai dòng, rộng 230 |
 | Ca sĩ trong ô nhạc | 24 | 50 | 524 hoặc 572 | ngay dưới tên bài một hoặc hai dòng |
 | Số trong ô nhỏ / ô lớn | 50 / 64 | ô + 22 | | ô lớn: khi không có nhạc |
@@ -554,8 +580,9 @@ Font duy nhất: `fonts/Montserrat-Medium.ttf`. LVGL và trình duyệt tính ch
 | Tên bài ở màn nhạc | 72 | 40 | 488 | giãn chữ −2 px |
 | Ca sĩ ở màn nhạc | 30 | 42 | 536 | |
 | Thời gian ở màn nhạc | 24 | canh phải 680 | 533 | |
-| Tiêu đề cài đặt | 34 | 92 | 63 | |
-| Phần trăm ở cài đặt | 52 | giữa cột | 181 | |
+| Tiêu đề cài đặt | 36 | 92 | 63 | |
+| Tên và phần trăm trên thanh mức | 30 / 46 | ô + 108, canh phải ô + 646 | giữa thanh | cài đặt nhanh và Cài đặt |
+| Phần trăm trên cột ở màn ghim | 46 | giữa cột | 90 | |
 | Câu người dùng nói | 24 | giữa màn | 643 | độ đục 78 % |
 | Lời đáp | 30 | 60 đến 660 | 686 | |
 
@@ -570,6 +597,7 @@ Vùng `24,424` đến `696,696`, khe 14, bo góc 28.
 | Chỉ nhạc | nhạc 672×272 |
 | Lời nhắc và hẹn giờ | hai ô 329×272 đặt cạnh nhau |
 | Chỉ một trong hai | một ô 672×272 |
+| Thêm việc cần làm | xem [Việc cần làm](#việc-cần-làm) |
 | Không có gì | bỏ cả khu, chỉ còn cảnh |
 
 - **Ô lời nhắc:** chỉ hiện mục gần nhất; không phải hôm nay thì ghi ngày trước nội dung, ví dụ "Mai: Mang ô đi làm". Chạm để mở màn lời nhắc.
@@ -594,15 +622,14 @@ Năm nút 100×100, tâm y = 652: xáo trộn x = 84, bài trước 212, phát/d
 
 ### Icon
 
-| Icon | Cỡ | Mã MDI | Trong `mdi-subset.ttf` |
-| --- | --- | --- | --- |
-| `wifi` | 34, ở cài đặt 44 | F05A9 | có |
-| `brightness-6` | 56 | F00DF | có |
-| `cog-outline` | 42 | F08BB | có |
-| `microphone` | 42, ở cài đặt 44 | F036C | có |
-| `chevron-left` | 42 | F0141 | có |
-| `volume-high` | 56 | F057E | có |
-| `server` | 44 | F048B | có |
+Lấy từ Material Design Icons, chỉ nhúng những hình đang dùng (`fonts/mdi-subset.ttf`). Tên và mã nằm trong `src/platform/icons_table.c`.
+
+| Chỗ dùng | Cỡ |
+| --- | --- |
+| Wi-Fi và mặt trăng ở đầu màn chính | 34 |
+| Nút ở đầu màn (quay lại, micro, tìm, danh sách) | 42 |
+| Tầng ở màn tổng của Cài đặt, bánh răng ở cài đặt nhanh | 40 |
+| Cột mức, thanh mức, ô ở cài đặt nhanh, nút ở ô nhạc | 56 |
 
 ## 4. Màu
 
@@ -614,7 +641,7 @@ Năm nút 100×100, tâm y = 652: xáo trộn x = 84, bài trước 212, phát/d
 | Chữ sáng | `#fff3e2` |
 | Ô lời nhắc | `#ffc15a` |
 | Ô hẹn giờ: còn lại / đã trôi | `#7fe0b8` / `#4b9c80` |
-| Ô cài đặt: tắt, nền cột / bật, cột âm lượng | `#30294f` / `#8fd3ff` |
+| Ô ghim và cài đặt nhanh: tắt / bật, mức âm lượng | `#30294f` / `#8fd3ff` |
 | Cột độ sáng | `#ffc15a` |
 | Lớp phủ khi thoại | `#0b0920` |
 | Trả lời hẹn giờ / âm lượng | `#23785d` / `#2468a6` |
@@ -623,24 +650,24 @@ Năm nút 100×100, tâm y = 652: xáo trộn x = 84, bài trước 212, phát/d
 
 ### Cảnh nền
 
-Bốn ảnh nền đã tách sẵn, không có chữ, ô hay mưa:
+Mỗi cảnh có bốn ảnh nền tách sẵn, không có chữ, ô hay mưa. Đây là của Vịnh biển:
 
 | Chiều | Ngày | Đêm | Ngày mưa |
 | --- | --- | --- | --- |
 | ![](../assets/nen/chieu.png) | ![](../assets/nen/ngay.png) | ![](../assets/nen/dem.png) | ![](../assets/nen/ngay-mua.png) |
 | chữ `#fff3e2` | chữ `#ffffff` | chữ `#dbe2ff` | chữ `#ffffff` |
 
-Nên nhúng ảnh có sẵn thay vì vẽ lại cảnh lúc chạy. Mỗi ảnh giải nén ra 720×720×4 = 2,07 MB, chỉ cần giữ một ảnh trong RAM.
+Ảnh nhúng sẵn trong firmware, không vẽ lại cảnh lúc chạy. Mỗi ảnh giải nén ra 720×720×4 = 2,07 MB, chỉ cần giữ một ảnh trong RAM.
 
 **Mưa** là lớp riêng phủ lên cảnh: 54 vạch, mỗi vạch lệch `−5,+23` px, nét 3 px, `#ffd9cf` độ đục 50 %, trôi `−26,+120` px mỗi giây. Firmware vẽ 25 hình/giây và chỉ làm mới vùng quanh từng vạch. Ở màn chính, mưa nằm dưới chữ và ô.
 
-Cách chọn cảnh (đề xuất, cần duyệt vì mẫu mới có bốn trường hợp):
+Cách chọn cảnh ở ba màn chính (`scene_for()`):
 
-| Thời điểm | Trời quang | Có mây | Mưa |
+| Giờ | Trời quang | Có mây | Mưa |
 | --- | --- | --- | --- |
-| Ban ngày | Ngày | Ngày mưa, không vạch mưa | Ngày mưa + mưa |
-| Gần hoàng hôn | Chiều | Chiều | Chiều + mưa |
-| Ban đêm | Đêm | Đêm | Đêm + mưa |
+| 6:00–17:00 | Ngày | Ngày mưa, không vạch mưa | Ngày mưa + mưa |
+| 17:00–19:00 | Chiều | Chiều | Chiều + mưa |
+| 19:00–6:00 | Đêm | Đêm | Đêm + mưa |
 
 ## 5. Thoại
 
@@ -670,7 +697,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 | Tình huống | Lớp phủ | Nội dung |
 | --- | --- | --- |
 | Thoại ở màn chính | 35 % | ẩn khu ô, giữ giờ và cảnh |
-| Thoại ở màn nhạc, cài đặt | 84 % | màn đang mở mờ phía sau |
+| Thoại ở các màn khác | 84 % | màn đang mở mờ phía sau |
 | Trả lời bằng hình | 0 % | cảnh đổi, hoặc lớp trả lời phủ kín |
 
 ### Trả lời bằng hình
@@ -749,22 +776,7 @@ Thứ tự từ dưới lên: màn đang mở, lớp trả lời, lớp phủ t�
 
 Theo nguyên tắc 5, phần chưa có dữ liệu thì ẩn. Vì vậy có thể dựng giao diện trước, nối dữ liệu sau. Chưa chọn nơi hoặc chưa lấy được thời tiết thì chọn cảnh theo giờ, coi như trời quang, và ẩn nhiệt độ.
 
-## 7. Thứ tự làm
-
-| Bước | Xong khi |
-| --- | --- |
-| 1. Icon, cỡ font, ảnh nền | sim hiện đủ bảy icon và bốn cảnh |
-| 2. Màn chính, đủ sáu bố cục ô | ảnh chụp sim khớp `01` đến `07` |
-| 3. Lớp thoại: Orb, phụ đề, lớp phủ | chạy hết một phiên với `tests/mock_server.py` ở cả ba màn |
-| 4. Đo trên bo | mỗi khung dưới 18 ms khi Orb và mưa cùng chạy, tiếng không giật |
-| 5. Cài đặt, nhạc | khớp `08` đến `10` |
-| 6. Device MCP, rồi trả lời bằng hình | khớp `13` đến `15` |
-
-Bước 4 làm sớm vì Orb và mưa là phần tốn CPU nhất trên chip một nhân, và chưa ai đo. Không đạt thì giảm theo thứ tự: bớt vạch mưa, hạ Orb còn 24 khung/giây, dùng chuỗi ảnh Orb vẽ sẵn.
-
-Chụp màn hình sim và bo: xem [phat-trien.md](phat-trien.md#chụp-màn-hình-và-giả-lập-chạm-trên-bo).
-
-## 8. Chưa chốt
+## 7. Chưa chốt
 
 | Vấn đề | Đề xuất |
 | --- | --- |
@@ -772,5 +784,6 @@ Chụp màn hình sim và bo: xem [phat-trien.md](phat-trien.md#chụp-màn-hìn
 | Trạng thái `VOICE_CONNECTING` | Orb màu nghe, dòng nhỏ ghi "Đang kết nối" (đang làm vậy) |
 | Lối vào màn Wi-Fi, server và chọn nơi | chạm ô Wi-Fi trong tấm cài đặt nhanh, hoặc các nhóm trong Cài đặt (đang làm vậy) |
 | Mở lại từ đánh thức khi đã tắt | nói qua nút micro, hoặc chạm ô "Alexa" trong Cài đặt (đang làm vậy) |
+| Orb và mưa cùng chạy | chưa đo trên bo; cần mỗi khung dưới 18 ms và tiếng không giật. Không đạt thì giảm theo thứ tự: bớt vạch mưa, hạ Orb còn 24 khung/giây, dùng chuỗi ảnh Orb vẽ sẵn |
 | Vuốt ngang | chưa đo trên bo; mỗi khung vẽ lại cả màn, là thao tác nặng nhất hiện nay |
 | Chữ số 440 px của màn chờ | chưa đo bộ nhớ và tốc độ vẽ trên bo; mỗi giây hẹn giờ vẽ lại hai chữ số |

@@ -49,6 +49,9 @@ static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t 
     [TODO] = { "Cần làm", "check-circle", 0xffa3bd, DARK, 0xee6a93, SHED, open_todo },
 };
 
+/* Thứ tự nhà trên phố. Số của từng ứng dụng thì không đổi được: cử chỉ 2 ngón đã lưu theo số đó */
+static const int ORDER[COUNT] = { 0, 1, 2, 3, 4, 5, ALBUM, TODO, 6 };
+
 static lv_obj_t *street, *live[COUNT];
 static int built;                             /* bit i: đang có nhà i */
 
@@ -243,7 +246,8 @@ static void build(int mask)
     ledge[0] = ledge[1] = NULL;
     if (glass_on()) glass_reset(GLASS_APPS);
     memset(live, 0, sizeof(live));
-    for (int i = 0; i < COUNT; i++) {
+    for (int o = 0; o < COUNT; o++) {
+        int i = ORDER[o];
         if (!(mask >> i & 1)) continue;
         bool rear = k < back;
         int col = rear ? k : k - back, cols = rear ? back : n - back, wall = cols > 4 ? SLIM : cols > 3 ? NARROW : WALL;

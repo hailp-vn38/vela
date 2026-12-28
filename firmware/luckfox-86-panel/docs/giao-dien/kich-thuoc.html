@@ -1,0 +1,26 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Kích thước</title>
+<!-- Vẽ khung đo lên ảnh chụp từ sim. chup-sim.sh mở kèm ?<bộ>=<ảnh>, ví dụ ?chinh=anh/01-chinh-chieu-mua.png -->
+<style>
+body { margin: 0; width: 720px; height: 720px; position: relative; overflow: hidden; }
+img { position: absolute; inset: 0; opacity: .55; }
+body { background: #000; }
+div { position: absolute; box-sizing: border-box; border: 2px solid #7fffd4; }
+span { position: absolute; left: 0; top: 0; background: #000; color: #7fffd4; font: 14px/18px Menlo, monospace; padding: 0 4px; white-space: nowrap; }
+.r span { left: auto; right: 0; }
+.d span { top: auto; bottom: 0; }
+</style>
+<script>
+const SETS = {
+    chinh: ["40,20 34x34", "86,23 230x29 r", "440,15 176x51 r d", "624,0 84x84 r d", "32,46 522x251", "40,275 370x36 d", "24,424 394x272", "48,590 84x84 d", "432,424 264x129 r", "432,567 264x129 r", "329,704 62x8 d"],
+    nhac: ["8,8 84x84", "96,8 84x84 d", "184,8 84x84", "624,8 84x84 r", "198,-128 584x584 d", "40,336 132x68", "184,336 84x68 d", "40,419 640x87", "42,507 440x36", "480,510 200x29 r", "40,546 640x56 r d", "34,602 100x100 d", "162,602 100x100", "310,602 100x100 d", "458,602 100x100", "586,602 100x100 r d"],
+    thoai: ["32,46 304x251", "40,275 380x36", "565,29 115x29 r d", "270,450 180x180", "312,492 96x96 d", "60,650 600x46 r"],
+};
+const [[name, src]] = new URLSearchParams(location.search);
+document.write(`<img src="${src}">`);
+for (const one of SETS[name]) {
+    const [, x, y, w, h, side] = /^(-?\d+),(-?\d+) (\d+)x(\d+)(.*)$/.exec(one);
+    document.write(`<div class="${side}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><span${y < 0 ? ' style="bottom:0;top:auto"' : ""}>${x},${y} ${w}×${h}</span></div>`);
+}
+</script>

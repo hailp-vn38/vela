@@ -205,7 +205,8 @@ static int level(void)
     return (int)(35 + 60 * fabsf(sinf(t / 170) * sinf(t / 410)));
 }
 
-static bool tap_only(void) { return true; }    /* luôn cần chỗ bấm để diễn */
+static bool wake;                             /* làm như đang nghe "Alexa": không hiện nút micro */
+static bool tap_only(void) { return !wake; }   /* thường thì luôn cần chỗ bấm để diễn */
 
 static const voice_driver_t DRIVER = { .tap = tap, .speak = speak, .read = read_aloud, .read_skip = read_skip, .read_stop = read_stop, .level = level, .tap_only = tap_only };
 
@@ -257,6 +258,7 @@ void demo_init(const char *what)
 {
     if (!what) return;
     enabled = true;
+    wake = strstr(what, "alexa");
     voice_use(&DRIVER);
     demo_music_init(strstr(what, "nhac"));
     if (strstr(what, "mua")) forecast_demo(19, SKY_RAIN);

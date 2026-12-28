@@ -70,6 +70,9 @@ Bản cho bo build bằng GCC ARM của Debian với `-static`, nên không cầ
 | `VELA_DEMO=mua,nhac,viec,hengio` | sim, bo | [chế độ demo](#chế-độ-demo) |
 | `VELA_SHOT=f.raw` | sim | chụp màn hình rồi thoát |
 | `VELA_SHOT_MS` | sim | chờ bao lâu mới chụp, mặc định 1500 |
+| `VELA_TOUCH="800:360,400 1900:360,600>360,200 3000:90,300+1200"` | sim | ngón tay giả: ở mili giây 800 chạm điểm `360,400`; `>x,y` là kéo tới đó, `+ms` là giữ thêm trước khi nhả |
+
+Chụp lại mọi ảnh trong tài liệu: `docs/giao-dien/chup-sim.sh`, xem [giao-dien.md](giao-dien.md).
 
 Chụp một màn trên máy không có màn hình hoặc micro:
 
@@ -113,7 +116,7 @@ Xem các màn chưa có dữ liệu thật mà không cần server:
 VELA_DEMO=mua,nhac,viec,hengio ./build-sim/vela-panel
 ```
 
-Giá trị là các từ cách nhau bằng dấu phẩy: thời tiết `mua`, `may` hoặc `nang`; `nhac`; `viec`, `viec1`…`viec7` (bốn, hoặc một tới bảy lời nhắc sắp tới; `viec1` là câu dài); `hengio`, `hengio2`, `hengio3` (một tới ba hẹn giờ); `canlam42` (việc cần làm: bốn việc còn lại, hai việc đã xong; `canlam10` là một câu dài); `tin` (tin tức mẫu), `tinx01` (mở chủ đề 0, tin 1), `tinnghe` (đang đọc tin); `cau1`…`cau9` (diễn ngay câu đó); `reo`, `reodai` (đến giờ nhắc); `hetgio` (hết giờ hẹn sau 3 giây); `toigio` (đến giờ nhắc sau 3 giây); `baothuc` (báo thức sau 3 giây, chỉ có chuông); `loa`, `loamat`, `loakhong` ([loa Bluetooth](giao-dien.md#loa-bluetooth) đã nối, mất sau 3 giây, không tìm thấy); `loi1`…`loi7` (báo lỗi). Bấm nút micro để diễn lần lượt, trên sim bấm phím 1–9 để chọn câu:
+Giá trị là các từ cách nhau bằng dấu phẩy: thời tiết `mua`, `may` hoặc `nang`; `nhac`; `viec`, `viec1`…`viec7` (bốn, hoặc một tới bảy lời nhắc sắp tới; `viec1` là câu dài); `hengio`, `hengio2`, `hengio3` (một tới ba hẹn giờ); `canlam42` (việc cần làm: bốn việc còn lại, hai việc đã xong; `canlam10` là một câu dài); `tin` (tin tức mẫu), `tinx01` (mở chủ đề 0, tin 1), `tinnghe` (đang đọc tin); `cau1`…`cau9` (diễn ngay câu đó); `reo`, `reodai` (đến giờ nhắc); `hetgio` (hết giờ hẹn sau 3 giây); `toigio` (đến giờ nhắc sau 3 giây); `baothuc` (báo thức sau 3 giây, chỉ có chuông); `loa`, `loamat`, `loakhong` ([loa Bluetooth](giao-dien.md#loa-bluetooth) đã nối, mất sau 3 giây, không tìm thấy); `loi1`…`loi7` (báo lỗi); `alexa` (làm như đang nghe "Alexa": ẩn nút micro khi không có nhạc). Bấm nút micro để diễn lần lượt, trên sim bấm phím 1–9 để chọn câu:
 
 | Phím | Câu | Màn hình |
 | --- | --- | --- |

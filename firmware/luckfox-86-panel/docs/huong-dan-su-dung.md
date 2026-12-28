@@ -1,6 +1,6 @@
 # Tính năng và cách dùng
 
-Hướng dẫn cho người dùng panel Luckfox Pico 86, theo firmware ngày 23/12/2026. Kích thước, màu và ảnh đầy đủ các màn: [giao-dien.md](giao-dien.md).
+Hướng dẫn cho người dùng panel Luckfox Pico 86, theo firmware ngày 28/12/2026. Kích thước, màu và ảnh đầy đủ các màn: [giao-dien.md](giao-dien.md).
 
 Các tính năng dưới đây đã chạy trên bản sim (máy tính), **chưa chạy trên panel thật**.
 
@@ -42,11 +42,15 @@ Server cũng phải được cấu hình cho panel truy cập, xem [README](../R
 
 ## Đi lại giữa các màn
 
+| Màn ghim | Màn chính | Màn ứng dụng |
+| --- | --- | --- |
+| ![](giao-dien/anh/44-ghim.png) | ![](giao-dien/anh/01-chinh-chieu-mua.png) | ![](giao-dien/anh/43-ung-dung.png) |
+
 - **Vuốt sang phải** từ màn chính: màn ghim. **Vuốt sang trái:** màn ứng dụng.
 - **Về màn chính từ bất kỳ màn nào:** đặt ngón tay ở vạch sát đáy rồi vuốt lên.
 - **Vuốt 2 ngón** lên, xuống, trái, phải: mở ứng dụng đã chọn cho hướng đó ở **Cài đặt → Màn hình → Vuốt 2 ngón**. Ban đầu cả bốn hướng đều trống.
-- **Màn chính:** chạm dòng ngày để mở lịch, chạm nhiệt độ để mở thời tiết. Có nhạc, lời nhắc hoặc hẹn giờ thì có ô riêng, chạm để mở.
-- **Màn ứng dụng:** mỗi ngôi nhà là một ứng dụng. Nhà nào chưa có dữ liệu thì không hiện.
+- **Màn chính:** chạm dòng ngày để mở lịch, chạm nhiệt độ để mở thời tiết. Có nhạc, lời nhắc, hẹn giờ hoặc việc cần làm thì có ô riêng, chạm để mở.
+- **Màn ứng dụng:** mỗi ngôi nhà là một ứng dụng. Tin tức và Lịch chỉ hiện khi đã có dữ liệu. Cài đặt luôn đứng cuối.
 - **Màn ghim:** kéo dọc hai cột để chỉnh âm lượng, độ sáng. Chạm 5, 10, 15 hoặc 30 phút để hẹn giờ ngay. Chạm dấu cộng để ghim thêm. Giữ lâu để sửa: chạm một ô để bỏ, chạm "Xong" khi sửa xong.
 
 ## Nói chuyện với trợ lý
@@ -91,6 +95,8 @@ Tắt báo thức trong khoảng 4 đến 11 giờ sáng thì bản tin mở ra:
 - Panel mất điện mà lỡ báo thức quá 30 phút thì chỉ hiện như lời nhắc thường.
 
 ## Tin tức
+
+![Chồng báo](giao-dien/anh/d1-chong-bao.png)
 
 Mở bằng nhà **Tin tức** ở màn ứng dụng, hoặc nói "mở tin tức". Server lấy tin lúc 7:00 và 19:00, panel hỏi lại server mỗi 10 phút.
 
@@ -189,6 +195,10 @@ Số liệu lấy lại mỗi 30 phút từ Open-Meteo. Tọa độ nơi đã ch
 
 ## Cài đặt
 
+| Cài đặt nhanh | Cài đặt đầy đủ |
+| --- | --- |
+| ![](giao-dien/anh/f1-3-da-mo.png) | ![](giao-dien/anh/80-cai-dat.png) |
+
 **Cài đặt nhanh:** vuốt từ trên xuống, như trên điện thoại. Ở màn chính bắt đầu từ đâu cũng được; ở màn khác đặt ngón tay sát mép trên, chỗ có vạch nhỏ. Có Wi-Fi, bật tắt "Alexa", [không làm phiền](#không-làm-phiền), nghỉ màn ngay, âm lượng và độ sáng. Vuốt lên, hoặc chạm phần còn hở bên dưới, để đóng.
 
 **Cài đặt đầy đủ:** chạm bánh răng trong tấm cài đặt nhanh, chạm nhà "Cài đặt" ở màn ứng dụng, hoặc nói "mở cài đặt".
@@ -202,7 +212,7 @@ Cài đặt có tám nhóm, mỗi dòng ghi sẵn trạng thái chính. Chạm �
 | Trợ lý | bật tắt "Alexa", trạng thái và địa chỉ server |
 | Không làm phiền | [im lặng ngay, tự bật mỗi đêm, giờ im lặng](#không-làm-phiền) |
 | Màn hình | độ sáng, [cỡ chữ](#cỡ-chữ), cảnh nền (Vịnh biển, Ruộng bậc thang hoặc Thành phố), ứng dụng mở khi vuốt 2 ngón theo từng hướng |
-| Màn chờ | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng ban ngày và ban đêm, chạy ảnh trong album |
+| Màn chờ | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng ban ngày và ban đêm, ảnh màn chờ, slogan |
 | Nơi ở và ngôn ngữ | nơi dùng cho thời tiết, [ngôn ngữ](#ngôn-ngữ), giờ, múi giờ |
 | Thiết bị | phiên bản và cập nhật, Device ID, khởi động lại, xóa mọi cài đặt |
 
@@ -217,6 +227,8 @@ Panel có tiếng Việt (mặc định) và tiếng Anh. Chọn bằng nút **V
 Bốn mức **Nhỏ**, **Vừa** (mặc định), **Lớn** và **Rất lớn**, áp dụng cho mọi màn của panel. Chọn ở **Cài đặt → Màn hình**, hoặc ở phần Cài đặt của [trang web của panel](#trang-web-của-panel). Panel đổi ngay và nhớ lựa chọn này. Chữ vốn đã to như đồng hồ thì giữ nguyên; chỗ chật thì chữ chỉ to lên vừa khung. Cỡ chữ của trang web theo trình duyệt, không theo mức này.
 
 ### Trang web của panel
+
+![Trang web trên máy tính](giao-dien/anh/e7-web-may-tinh.jpg)
 
 Xem trạng thái và chỉnh ngôn ngữ, cỡ chữ và cảnh nền trên panel, âm lượng, độ sáng, màn chờ, "Alexa", tiếng ting, im lặng mỗi đêm và giờ im lặng từ điện thoại hoặc máy tính cùng mạng, không cần server.
 
