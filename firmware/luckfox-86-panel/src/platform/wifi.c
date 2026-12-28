@@ -3,6 +3,7 @@
  * wpa_cli được gọi bằng fork/exec với argv riêng (không qua shell) -> SSID/mật khẩu có ký tự lạ vẫn an toàn.
  * Trên Mac: dữ liệu giả để dựng giao diện. */
 #include "wifi.h"
+#include "lang.h"
 #include <pthread.h>
 #include <signal.h>
 #include <stdarg.h>
@@ -315,7 +316,7 @@ static void do_connect(const char *ssid, const char *psk, bool has_psk)
     bool added = false;
     if (has_psk || id < 0) {                             /* mạng mới / đổi mật khẩu: tạo mục mới */
         if (id >= 0) { snprintf(id_s, sizeof(id_s), "%d", id); wpa(NULL, 0, "remove_network", id_s, NULL, NULL); }
-        if (wpa(out, sizeof(out), "add_network", NULL, NULL, NULL)) { report(WIFI_FAIL, "Không tạo được cấu hình mạng"); return; }
+        if (wpa(out, sizeof(out), "add_network", NULL, NULL, NULL)) { report(WIFI_FAIL, tr("Không tạo được cấu hình mạng")); return; }
         id = atoi(out); added = true;
         snprintf(id_s, sizeof(id_s), "%d", id);
         hex_of(ssid, hex, sizeof(hex));
@@ -325,7 +326,7 @@ static void do_connect(const char *ssid, const char *psk, bool has_psk)
             char q[80]; snprintf(q, sizeof(q), "\"%s\"", psk);
             if (wpa(out, sizeof(out), "set_network", id_s, "psk", q) || strstr(out, "FAIL")) {
                 wpa(NULL, 0, "remove_network", id_s, NULL, NULL);
-                report(WIFI_FAIL, "Mật khẩu phải dài 8-63 ký tự"); return;
+                report(WIFI_FAIL, tr("Mật khẩu phải dài 8-63 ký tự")); return;
             }
         } else wpa(NULL, 0, "set_network", id_s, "key_mgmt", "NONE");   /* mạng mở */
     } else snprintf(id_s, sizeof(id_s), "%d", id);
@@ -345,12 +346,12 @@ static void do_connect(const char *ssid, const char *psk, bool has_psk)
         run(cp, NULL, 0);
         dhcp_now();
         wifi_status_t s; read_status(&s);
-        report(WIFI_OK, s.ip[0] ? "Đã kết nối %s · IP %s" : "Đã kết nối %s, đang chờ IP", ssid, s.ip);
+        report(WIFI_OK, s.ip[0] ? tr("Đã kết nối %s · IP %s") : tr("Đã kết nối %s, đang chờ IP"), ssid, s.ip);
     } else {
         if (added) wpa(NULL, 0, "remove_network", id_s, NULL, NULL);
         wpa(NULL, 0, "reconnect", NULL, NULL, NULL);     /* quay về mạng đã lưu trước đó */
-        if (handshake) report(WIFI_BAD_PASS, "Sai mật khẩu");
-        else report(WIFI_FAIL, "Không kết nối được tới %s", ssid);
+        if (handshake) report(WIFI_BAD_PASS, tr("Sai mật khẩu"));
+        else report(WIFI_FAIL, tr("Không kết nối được tới %s"), ssid);
     }
 }
 
@@ -363,7 +364,7 @@ static void do_forget(const char *ssid)
     wpa(NULL, 0, "save_config", NULL, NULL, NULL);
     char *cp[] = { "cp", "/data/wpa_supplicant.conf", "/etc/wpa_supplicant.conf", NULL };
     run(cp, NULL, 0);
-    report(WIFI_IDLE, "Đã quên mạng %s", ssid);
+    report(WIFI_IDLE, tr("Đã quên mạng %s"), ssid);
 }
 
 bool wifi_forget_all(void)
@@ -407,16 +408,16 @@ static void do_scan(void)
 static void do_connect(const char *ssid, const char *psk, bool has_psk)
 {
     sleep(2);
-    if (has_psk && strcmp(psk, "12345678")) { report(WIFI_BAD_PASS, "Sai mật khẩu"); return; }
+    if (has_psk && strcmp(psk, "12345678")) { report(WIFI_BAD_PASS, tr("Sai mật khẩu")); return; }
     snprintf(mock_cur, sizeof(mock_cur), "%s", ssid);
     for (int i = 0; i < 4; i++) if (!mock_saved[i][0] || !strcmp(mock_saved[i], ssid)) { snprintf(mock_saved[i], WIFI_SSID_MAX, "%s", ssid); break; }
-    report(WIFI_OK, "Đã kết nối %s · IP 192.168.1.88", ssid);
+    report(WIFI_OK, tr("Đã kết nối %s · IP 192.168.1.88"), ssid);
 }
 static void do_forget(const char *ssid)
 {
     for (int i = 0; i < 4; i++) if (!strcmp(mock_saved[i], ssid)) mock_saved[i][0] = 0;
     if (!strcmp(mock_cur, ssid)) mock_cur[0] = 0;
-    report(WIFI_IDLE, "Đã quên mạng %s", ssid);
+    report(WIFI_IDLE, tr("Đã quên mạng %s"), ssid);
 }
 #endif
 
@@ -448,7 +449,7 @@ static void *worker(void *arg)
         req_t r = next_req();
         if (r.kind == REQ_SCAN) { set_op(WIFI_SCANNING); do_scan(); set_op(WIFI_IDLE); }
         else if (r.kind == REQ_CONNECT) {
-            report(WIFI_CONNECTING, "Đang kết nối %s…", r.ssid);
+            report(WIFI_CONNECTING, tr("Đang kết nối %s…"), r.ssid);
             do_connect(r.ssid, r.psk, r.has_psk);
             memset(r.psk, 0, sizeof(r.psk));
             do_scan(); bump();                            /* cập nhật danh sách + trạng thái */

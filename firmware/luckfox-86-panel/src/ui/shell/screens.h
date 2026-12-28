@@ -36,6 +36,7 @@ extern const screen_t screen_hello, screen_code, screen_done;      /* thiết l�
 void screens_init(void);
 void screen_open(const screen_t *s);
 void screen_back(void);                       /* về màn đã mở ra màn này */
+void screen_reload(void);                     /* dựng lại màn đang mở, ví dụ vừa đổi ngôn ngữ */
 bool screen_is(const screen_t *s);
 
 void talk_init(void);                         /* lớp thoại nổi trên mọi màn */

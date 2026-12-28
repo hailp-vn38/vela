@@ -2,6 +2,7 @@
  * Không nối được thì trả lại địa chỉ cũ. Server đòi mã đăng ký thì lớp thoại (talk.c) tự mở màn mã. */
 #include "device.h"
 #include "keyboard.h"
+#include "lang.h"
 #include "screens.h"
 #include "setup.h"
 #include "stage.h"
@@ -34,7 +35,7 @@ static void submit(lv_event_t *e)
     int r = server_set_address(addr);
     sailing = r == 0;
     if (sailing) voice_check(true);
-    else snprintf(error, sizeof(error), r == -1 ? "Địa chỉ chưa đúng, ví dụ 192.168.1.10" : "Panel không lưu được địa chỉ này");
+    else snprintf(error, sizeof(error), r == -1 ? tr("Địa chỉ chưa đúng, ví dụ 192.168.1.10") : tr("Panel không lưu được địa chỉ này"));
     lv_async_call(build, NULL);
 }
 
@@ -87,7 +88,7 @@ static void build_edit(void)
     stage_backdrop(root_obj, setup_server_data, setup_server_size);
     stage_header_btn(root_obj, 8, 8, "chevron-left", leave);
     bool bad = error[0], small = strlen(error) > 60;
-    lv_obj_t *t = stage_text(root_obj, 92, 55, bad ? error : "Địa chỉ server");
+    lv_obj_t *t = stage_text(root_obj, 92, 55, bad ? error : tr("Địa chỉ server"));
     lv_label_set_long_mode(t, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(t, 604);
     if (small) {
@@ -111,7 +112,7 @@ static void build_edit(void)
     } else keypad();
     if (bad || !setup_running()) {
         t = lbl(root_obj, FONT_SMALL, STAGE_INK, 28, letters ? 248 : 231, "");
-        lv_label_set_text_fmt(t, "Device ID %s · bản %s", device_id(), FIRMWARE_VERSION);
+        lv_label_set_text_fmt(t, tr("Device ID %s · bản %s"), device_id(), FIRMWARE_VERSION);
         lv_obj_set_style_text_opa(t, LV_OPA_70, 0);
     }
 }
@@ -123,7 +124,7 @@ static void build(void *unused)
     lv_obj_clean(root_obj);
     if (!sailing) { build_edit(); return; }
     char t[SERVER_MAX + 32];
-    snprintf(t, sizeof(t), "Đang kết nối %s", addr);
+    snprintf(t, sizeof(t), tr("Đang kết nối %s"), addr);
     stage_sail(root_obj, setup_sail2_data, setup_sail2_size, 0x221a45, 0xff8d5c, "Server", t);
 }
 
@@ -135,7 +136,7 @@ static void tick(lv_timer_t *t)
     if (l == LINK_OK) { sailing = false; error[0] = 0; if (setup_running()) screen_open(&screen_done); else screen_back(); return; }
     if (l != LINK_FAIL && l != LINK_UNREACHABLE) return;
     sailing = false;
-    if (l == LINK_UNREACHABLE) snprintf(error, sizeof(error), "Không tìm thấy server ở địa chỉ này");
+    if (l == LINK_UNREACHABLE) snprintf(error, sizeof(error), tr("Không tìm thấy server ở địa chỉ này"));
     store_set_str("voice_server", old);
     build(NULL);
 }

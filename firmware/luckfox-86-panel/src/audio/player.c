@@ -1,5 +1,6 @@
 #include "player.h"
 #include "cJSON.h"
+#include "lang.h"
 #include "log.h"
 #include "song_lyrics.h"
 #include "music_catalog.h"
@@ -163,7 +164,7 @@ static void open_l(int i, int at)
     st.at = at;
     place_l(at * 1000);
     st.error[0] = 0;
-    if (!send_l("play", "id", st.track.id, at)) { broken_l("Không chạy được trình phát nhạc"); return; }
+    if (!send_l("play", "id", st.track.id, at)) { broken_l(tr("Không chạy được trình phát nhạc")); return; }
     if (i == queued - 1) send_l("radio", "id", st.track.id, -1);
 }
 
@@ -242,7 +243,7 @@ static void on_results_l(const cJSON *e)
     }
     if (!wanted[0] || strcmp(query, wanted)) return;
     wanted[0] = 0;
-    if (!cJSON_GetArraySize(list)) { broken_l("Không tìm thấy bài này"); return; }
+    if (!cJSON_GetArraySize(list)) { broken_l(tr("Không tìm thấy bài này")); return; }
     bool was = asked;                         /* phiên thoại đã xong từ lâu thì không tính là vừa yêu cầu */
     track_t first = player_track(cJSON_GetArrayItem(list, 0));
     play_l(&first);
@@ -269,7 +270,7 @@ static void on_error_l(const char *why)
     log_line("nhạc: %s", why);
     if (!strncmp(why, "search:", 7)) {
         if (founds == -1) founds = -2;
-        if (wanted[0]) { wanted[0] = 0; broken_l("Chưa tìm được, kiểm tra Wi-Fi"); }
+        if (wanted[0]) { wanted[0] = 0; broken_l(tr("Chưa tìm được, kiểm tra Wi-Fi")); }
     }
     if (!strncmp(why, "radio:", 6) && starving) st.on = starving = false;
 }
@@ -284,9 +285,9 @@ static void on_failed_l(const char *reason)
         again_at = st.at;
         open_l(now, st.at);
         if (paused) { st.paused = true; send_l("pause", NULL, NULL, -1); }
-    } else if (!strcmp(reason, "network")) broken_l("Mất mạng, chưa phát được");
-    else if (!strcmp(reason, "forbidden")) broken_l("YouTube đang từ chối, thử lại sau");      /* sang bài khác cũng vậy */
-    else if (++fails >= FAILS || !advance_l()) broken_l("Không phát được bài này");
+    } else if (!strcmp(reason, "network")) broken_l(tr("Mất mạng, chưa phát được"));
+    else if (!strcmp(reason, "forbidden")) broken_l(tr("YouTube đang từ chối, thử lại sau"));      /* sang bài khác cũng vậy */
+    else if (++fails >= FAILS || !advance_l()) broken_l(tr("Không phát được bài này"));
 }
 
 static void on_cover_l(const char *path)
@@ -349,7 +350,7 @@ static void *events_thread(void *arg)
     to_child = -1;
     wanted[0] = 0;
     if (founds == -1) founds = -2;
-    if (st.on) broken_l("Trình phát nhạc vừa dừng");
+    if (st.on) broken_l(tr("Trình phát nhạc vừa dừng"));
     pthread_mutex_unlock(&mu);
     notify();
     return NULL;
@@ -495,8 +496,8 @@ void player_play_query(const char *query)
     wanted[0] = 0;
     utf8_append(wanted, sizeof(wanted), query);
     utf8_append(st.track.title, sizeof(st.track.title), query);
-    snprintf(st.track.artist, sizeof(st.track.artist), "Đang tìm…");
-    if (!send_l("search", "query", wanted, -1)) { wanted[0] = 0; broken_l("Không chạy được trình phát nhạc"); }
+    snprintf(st.track.artist, sizeof(st.track.artist), tr("Đang tìm…"));
+    if (!send_l("search", "query", wanted, -1)) { wanted[0] = 0; broken_l(tr("Không chạy được trình phát nhạc")); }
     pthread_mutex_unlock(&mu);
     notify();
 }

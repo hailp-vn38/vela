@@ -20,7 +20,7 @@ void web_pin(char out[WEB_PIN]);              /* rỗng nếu chưa có */
 bool web_new_pin(void);                       /* đổi mã, mọi trình duyệt phải nhập lại */
 /* Các mức đổi từ trang web; WEB_KEEP: giữ nguyên */
 #define WEB_KEEP (-1)
-typedef struct { int volume, brightness, idle, saver_day, saver_night, wake_word, chime, quiet_nightly, saver_photos; } web_change_t;       /* idle: giây, như screensaver_idle(); bốn mục cuối: 0 hoặc 1 */
+typedef struct { int volume, brightness, idle, saver_day, saver_night, wake_word, chime, quiet_nightly, saver_photos, english; } web_change_t;       /* idle: giây, như screensaver_idle(); năm mục cuối: 0 hoặc 1 */
 /* Luồng giao diện gọi đều đặn. true: áp dụng *out, rồi web_publish() số liệu mới; trình duyệt đang chờ bản đó */
 bool web_take(web_change_t *out);
 void web_publish(char *status);               /* JSON cho /api/status; do malloc, hàm này giữ luôn */

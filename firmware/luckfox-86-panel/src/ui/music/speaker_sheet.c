@@ -1,4 +1,5 @@
 /* Bảng "Phát nhạc ở": dâng từ đáy màn nhạc, chọn giữa loa panel và các loa đã từng nối. Tìm loa mới thì sang screen_speaker */
+#include "lang.h"
 #include "music_parts.h"
 #include "screens.h"
 #include "speakers.h"
@@ -40,12 +41,12 @@ static void add_row(lv_obj_t *list, int i)
     lv_obj_add_event_cb(r, pick, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     lv_obj_align(lbl(r, icon_font(48), used || i < 0 ? c : lv_color_hex(0xffc15a), 0, 0, icon_utf8(i == PANEL ? "tablet" : i == ADD ? "plus" : "speaker")), LV_ALIGN_LEFT_MID, 24, 0);
     lv_font_t *f = fonts_make(32);
-    lv_obj_t *l = lbl(r, f, c, 0, 0, i == PANEL ? "Loa panel" : i == ADD ? "Thêm loa Bluetooth" : speaker_at(i)->name);
+    lv_obj_t *l = lbl(r, f, c, 0, 0, i == PANEL ? tr("Loa panel") : i == ADD ? tr("Thêm loa Bluetooth") : speaker_at(i)->name);
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
     lv_obj_set_size(l, 370, f->line_height);
     lv_obj_align(l, LV_ALIGN_LEFT_MID, 96, 0);
-    if (used && i >= 0) lv_snprintf(t, sizeof(t), "Âm lượng %d%%", s->volume);
-    else if (used) lv_snprintf(t, sizeof(t), "Đang dùng");
+    if (used && i >= 0) lv_snprintf(t, sizeof(t), tr("Âm lượng %d%%"), s->volume);
+    else if (used) lv_snprintf(t, sizeof(t), tr("Đang dùng"));
     bool more = i == ADD || (used && i >= 0);      /* mở màn khác */
     if (more) lv_obj_align(lbl(r, icon_font(40), c, 0, 0, icon_utf8("chevron-right")), LV_ALIGN_RIGHT_MID, -16, 0);
     lv_obj_align(lbl(r, FONT_BODY, c, 0, 0, t), LV_ALIGN_RIGHT_MID, more ? -60 : -28, 0);
@@ -73,7 +74,7 @@ void speaker_sheet_open(lv_obj_t *page)
     lv_obj_t *sheet = box(cover, 720, h, MUSIC_DARK);      /* nhận chạm để chạm vào khe không đóng bảng */
     lv_obj_set_style_bg_opa(sheet, 0, 0);
     lv_obj_add_event_cb(sheet, draw, LV_EVENT_DRAW_MAIN, NULL);
-    text_at(sheet, fonts_make(34), MUSIC_INK, 32, 60, "Phát nhạc ở");
+    text_at(sheet, fonts_make(34), MUSIC_INK, 32, 60, tr("Phát nhạc ở"));
     lv_obj_t *list = lv_obj_create(sheet);
     lv_obj_remove_style_all(list);
     lv_obj_set_pos(list, 24, HEAD);

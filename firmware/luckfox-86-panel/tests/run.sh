@@ -6,6 +6,7 @@ scripts/fetch-deps.sh
 cmake -S . -B build-test -DPLATFORM=test >/dev/null
 cmake --build build-test -j"$(getconf _NPROCESSORS_ONLN)" >build-test/build.log 2>&1 || { grep -E 'error|warning' build-test/build.log; exit 1; }
 export VELA_MUSIC_PLAYER="$PWD/tests/fake_music_player.py"      # không gọi YouTube khi test
+python3 tests/check_lang.py
 sh tests/test_slots.sh
 ./build-test/test_protocol
 ./build-test/test_mcp
@@ -20,11 +21,12 @@ python3 tests/mock_server.py "$PORT" >build-test/mock.log 2>&1 &
 MOCK=$!
 HOME=$(mktemp -d); export HOME
 trap 'kill $MOCK 2>/dev/null; wait $MOCK 2>/dev/null || true; rm -rf "$HOME"' EXIT
-mkdir "$HOME/update" "$HOME/tools" "$HOME/store" "$HOME/reminder" "$HOME/briefing" "$HOME/quiet" "$HOME/pins" "$HOME/web" "$HOME/album"           # các test có lưu file, để riêng
+mkdir "$HOME/update" "$HOME/tools" "$HOME/store" "$HOME/reminder" "$HOME/briefing" "$HOME/quiet" "$HOME/pins" "$HOME/web" "$HOME/album" "$HOME/lang"           # các test có lưu file, để riêng
 HOME=$HOME/tools ./build-test/test_device_tools
 HOME=$HOME/tools ./build-test/test_player
 HOME=$HOME/store ./build-test/test_storage
 HOME=$HOME/quiet ./build-test/test_quiet
+HOME=$HOME/lang ./build-test/test_lang
 HOME=$HOME/pins ./build-test/test_pin_grid
 PANEL_WEB_PORT=$((PORT + 1)) HOME=$HOME/web ./build-test/test_web
 HOME=$HOME/album ./build-test/test_album

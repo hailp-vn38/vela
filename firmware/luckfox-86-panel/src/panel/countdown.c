@@ -1,4 +1,5 @@
 #include "countdown.h"
+#include "lang.h"
 #include <stdio.h>
 #include <time.h>
 
@@ -79,7 +80,7 @@ void countdown_name(int i, char *out, size_t cap)
 {
     int more = countdown_count() - 1;
     if (i < 0) out[0] = 0;
-    else if (countdown[i].held) snprintf(out, cap, "Đang dừng");
+    else if (countdown[i].held) snprintf(out, cap, tr("Đang dừng"));
     else if (more) snprintf(out, cap, "%s +%d", countdown[i].text, more);
     else snprintf(out, cap, "%s", countdown[i].text);
 }

@@ -1,6 +1,7 @@
 #include "weather.h"
 #include "cJSON.h"
 #include "http.h"
+#include "lang.h"
 #include "log.h"
 #include "storage.h"
 #include <math.h>
@@ -105,25 +106,25 @@ int weather_hour(const wx_t *w, time_t now)
 const char *weather_name(wx_kind_t k, bool night)
 {
     static const char *const NAME[] = { "Trời nắng", "Có mây", "Nhiều mây", "Sương mù", "Có tuyết", "Mưa nhỏ", "Mưa to", "Có dông" };
-    return k == WX_CLEAR && night ? "Trời quang" : NAME[k];
+    return k == WX_CLEAR && night ? tr("Trời quang") : tr(NAME[k]);
 }
 
 void weather_summary(const wx_t *w, int from, bool night, char *out, size_t cap)
 {
     const char *now = weather_name(w->hour[from].kind, night);
-    const char *rain = w->hour[from].kind == WX_DRIZZLE || w->hour[from].kind == WX_HEAVY ? now : "Mưa";      /* "Mưa nhỏ đến 05:00", không lặp hai lần */
+    const char *rain = w->hour[from].kind == WX_DRIZZLE || w->hour[from].kind == WX_HEAVY ? now : tr("Mưa");      /* "Mưa nhỏ đến 05:00", không lặp hai lần */
     char lead[48] = "";
     if (rain != now) snprintf(lead, sizeof(lead), "%s. ", now);
     int a = 0, b;
     while (a < 24 && w->hour[from + a].kind < WX_DRIZZLE) a++;
-    if (a == 24) { snprintf(out, cap, "%s24 giờ tới không mưa", lead); return; }
+    if (a == 24) { snprintf(out, cap, tr("%s24 giờ tới không mưa"), lead); return; }
     b = a;
     for (int i = a + 1; i < 24 && i <= b + 3; i++) if (w->hour[from + i].kind >= WX_DRIZZLE) b = i;      /* tạnh 1-2 giờ thì vẫn là một đợt */
     int first = (from + a) % 24, last = (from + b + 1) % 24;
-    if (!a && b == 23) snprintf(out, cap, "%s%s suốt 24 giờ tới", lead, rain);
-    else if (!a) snprintf(out, cap, "%s%s đến %02d:00", lead, rain, last);
-    else if (b == 23) snprintf(out, cap, "%s%s từ %02d:00", lead, rain, first);
-    else snprintf(out, cap, "%s%s từ %02d:00 đến %02d:00", lead, rain, first, last);
+    if (!a && b == 23) snprintf(out, cap, tr("%s%s suốt 24 giờ tới"), lead, rain);
+    else if (!a) snprintf(out, cap, tr("%s%s đến %02d:00"), lead, rain, last);
+    else if (b == 23) snprintf(out, cap, tr("%s%s từ %02d:00"), lead, rain, first);
+    else snprintf(out, cap, tr("%s%s từ %02d:00 đến %02d:00"), lead, rain, first, last);
 }
 
 /* ---- luồng nền ---- */
@@ -180,9 +181,9 @@ static void get_weather(char *reply)
 
 static void find_places(char *reply)
 {
-    char path[320] = "/v1/search?language=vi&count=5&name=", asked[sizeof(query)];
+    char path[320], asked[sizeof(query)];
     place_t got[WX_FOUND];
-    size_t n = strlen(path);
+    size_t n = (size_t)snprintf(path, sizeof(path), "/v1/search?language=%s&count=5&name=", lang_get() == LANG_EN ? "en" : "vi");
     pthread_mutex_lock(&lock);
     memcpy(asked, query, sizeof(asked));
     pthread_mutex_unlock(&lock);

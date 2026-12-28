@@ -7,6 +7,7 @@
 #include "device.h"
 #include "forecast.h"
 #include "home_data.h"
+#include "lang.h"
 #include "music_data.h"
 #include "photo_frame.h"
 #include "quiet.h"
@@ -114,6 +115,7 @@ static void add_activity(cJSON *o)
 static void publish(void)
 {
     cJSON *o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "lang", lang_get() == LANG_EN ? "en" : "vi");
     add_network(o);
     add_device(o);
     add_activity(o);
@@ -144,6 +146,9 @@ static void apply(const web_change_t *c)
     if (c->quiet_nightly != WEB_KEEP) quiet_set_nightly(c->quiet_nightly);
     if (c->saver_photos != WEB_KEEP) photo_frame_set(c->saver_photos);
     screensaver_relight();
+    if (c->english == WEB_KEEP || c->english == (lang_get() == LANG_EN)) return;
+    lang_set(c->english ? LANG_EN : LANG_VI);
+    screen_reload();
 }
 
 static void tick(lv_timer_t *t)

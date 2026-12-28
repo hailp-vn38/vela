@@ -1,4 +1,5 @@
 /* Danh sách nhạc: phần đầu có bìa và nút phát, bên dưới là các bài. Cuộn thì phần đầu thu lại còn tên. Thiết kế: docs/giao-dien.md */
+#include "lang.h"
 #include "music_data.h"
 #include "music_parts.h"
 #include "screens.h"
@@ -39,7 +40,7 @@ static void refresh(void)
     }
     for (int i = 0; i < 4; i++) lv_obj_set_height(bar[i], playing ? H[lv_tick_get() / 200 % 4][i] : 8);
     set_text(play_icon, icon_utf8(playing ? "pause" : "play"));
-    set_text(play_text, playing ? "Dừng" : "Phát");
+    set_text(play_text, playing ? tr("Dừng") : tr("Phát"));
     lv_obj_set_style_bg_color(shuffle, mix ? MUSIC_INK : MUSIC_DARK, 0);
     lv_obj_set_style_text_color(shuffle, mix ? MUSIC_DARK : MUSIC_INK, 0);
     show(name, lv_obj_get_scroll_y(view) > HEAD - BAR - 40);
@@ -170,7 +171,7 @@ static void build(void)
     lv_obj_add_event_cb(view, scrolled, LV_EVENT_SCROLL, NULL);
     create_head();
     for (int i = 0; i < count; i++) create_row(i);
-    if (count < 0) text_at(view, FONT_TITLE, MUSIC_INK, 40, HEAD + 60, count == -1 ? "Đang tải các bài" : "Chưa tải được, kiểm tra Wi-Fi rồi mở lại");
+    if (count < 0) text_at(view, FONT_TITLE, MUSIC_INK, 40, HEAD + 60, count == -1 ? tr("Đang tải các bài") : tr("Chưa tải được, kiểm tra Wi-Fi rồi mở lại"));
     bars = box(view, 34, 34, MUSIC_DARK);
     lv_obj_set_x(bars, 37);
     lv_obj_set_style_bg_opa(bars, 0, 0);

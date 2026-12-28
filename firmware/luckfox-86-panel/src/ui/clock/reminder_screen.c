@@ -1,5 +1,6 @@
 /* Màn lời nhắc: mỗi việc một dải màu tràn viền, màu theo buổi, việc gần nhất cao nhất; chuông mọc dần trong giờ cuối.
  * Chạm một dải để mở các nút, kéo dọc khi có nhiều. Thiết kế: docs/giao-dien.md, docs/giao-dien/loi-nhac.html */
+#include "lang.h"
 #include "reminder.h"
 #include "scene.h"
 #include "screens.h"
@@ -249,13 +250,13 @@ static void draw_big(lv_layer_t *l, int i, int y)
     rect(l, 0, ground, 720, ACTS, 0, mix(c->bg, c->deep, 55));
     uint32_t face = night ? 0x000000 : c->ink == DARK ? c->bg : DARK;
     if (reminder[i].days) {
-        button(l, 24, ground + 12, 214, 88, c->ink, face, "Lùi 15 phút");
-        button(l, 253, ground + 12, 214, 88, c->bg, c->ink, "Bỏ lần này");
-        button(l, 482, ground + 12, 214, 88, c->bg, c->ink, "Bỏ hẳn");
+        button(l, 24, ground + 12, 214, 88, c->ink, face, tr("Lùi 15 phút"));
+        button(l, 253, ground + 12, 214, 88, c->bg, c->ink, tr("Bỏ lần này"));
+        button(l, 482, ground + 12, 214, 88, c->bg, c->ink, tr("Bỏ hẳn"));
         return;
     }
-    button(l, 24, ground + 12, 328, 88, c->ink, face, "Lùi 15 phút");
-    button(l, 368, ground + 12, 328, 88, c->bg, c->ink, "Bỏ nhắc");
+    button(l, 24, ground + 12, 328, 88, c->ink, face, tr("Lùi 15 phút"));
+    button(l, 368, ground + 12, 328, 88, c->bg, c->ink, tr("Bỏ nhắc"));
 }
 
 static void draw_row(lv_layer_t *l, int i, int y)
@@ -263,9 +264,9 @@ static void draw_row(lv_layer_t *l, int i, int y)
     const band_t *b = &band[i];
     int mid = i ? y + b->h / 2 : y + HEAD + (b->h - HEAD) / 2 - (reminder[i].gone ? 0 : 8);
     if (reminder[i].gone) {
-        word(l, "Đã bỏ", 34, mid + 10, 28, b->look.sub);
+        word(l, tr("Đã bỏ"), 34, mid + 10, 28, b->look.sub);
         word(l, b->text, 150, mid + 12, 34, b->look.ink);
-        button(l, 486, mid - 36, 210, 72, CREAM, DARK, "Hoàn tác");
+        button(l, 486, mid - 36, 210, 72, CREAM, DARK, tr("Hoàn tác"));
         return;
     }
     word(l, b->clock, 34, mid + 15, 42, b->look.ink);
@@ -280,11 +281,11 @@ static void draw_empty(lv_layer_t *l)
     rect(l, 0, 0, 720, 720, 0, night ? 0x000000 : 0xffc15a);
     for (int k = 0; k < 3; k++) disc(l, 540, 700, (int[]){ 430, 310, 200 }[k], (night ? NIGHT : DAY)[k]);
     draw_bell(l, 540, 700, BELL, 0, night ? 0xa8682c : DARK);
-    word(l, "Chưa có", 34, 196, 96, text);
-    word(l, "gì phải nhớ", 34, 292, 96, text);
-    word(l, voice_wake_enabled() ? "Nói “Alexa” rồi bảo" : "Chạm micro rồi nói", 38, 360, 30, night ? 0xa8682c : 0x4a3530);
-    word(l, "“7 giờ sáng mai", 38, 408, 36, text);
-    word(l, "nhắc mình mang ô”", 38, 452, 36, text);
+    word(l, tr("Chưa có"), 34, 196, 96, text);
+    word(l, tr("gì phải nhớ"), 34, 292, 96, text);
+    word(l, voice_wake_enabled() ? tr("Nói “Alexa” rồi bảo") : tr("Chạm micro rồi nói"), 38, 360, 30, night ? 0xa8682c : 0x4a3530);
+    word(l, tr("“7 giờ sáng mai"), 38, 408, 36, text);
+    word(l, tr("nhắc mình mang ô”"), 38, 452, 36, text);
 }
 
 /* Dải nằm sau phần đầu màn */
@@ -316,11 +317,11 @@ static void draw(lv_event_t *e)
     l->_clip_area = old;
     if (reminder_count && y < 720) rect(l, 0, y, 720, 720 - y, 0, night ? 0x000000 : DARK);
     if (scroll > 0) rect(l, 0, 0, 720, HEAD, 0, band[head_band()].look.bg);
-    word(l, "Lời nhắc", 92, 61, 30, head_ink);
+    word(l, tr("Lời nhắc"), 92, 61, 30, head_ink);
     if (live > 1) {
         char n[16];
-        snprintf(n, sizeof(n), "%d việc", live);
-        word(l, n, 92 + width("Lời nhắc", 30) + 16, 61, 24, band[head_band()].look.sub);
+        snprintf(n, sizeof(n), tr_n("%d việc", live), live);
+        word(l, n, 92 + width(tr("Lời nhắc"), 30) + 16, 61, 24, band[head_band()].look.sub);
     }
 }
 

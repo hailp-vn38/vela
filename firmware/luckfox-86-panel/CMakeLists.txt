@@ -18,7 +18,7 @@ target_compile_options(opus PRIVATE -w)
 find_package(Threads REQUIRED)
 
 set(CORE_SRC src/net/tcp.c src/net/http.c src/net/ws.c src/net/weather.c src/net/news.c src/net/device.c src/net/sha256.c src/net/update.c src/net/web.c src/net/web_album.c src/audio/mic.c src/audio/speaker.c src/audio/player.c src/audio/music_catalog.c src/audio/song_lyrics.c src/audio/chime.c
-  src/voice/protocol.c src/voice/model.c src/voice/mcp.c src/voice/session.c src/voice/voice.c src/voice/voice_demo.c src/platform/storage.c src/platform/quiet.c src/platform/log.c src/platform/utf8.c
+  src/voice/protocol.c src/voice/model.c src/voice/mcp.c src/voice/session.c src/voice/voice.c src/voice/voice_demo.c src/platform/storage.c src/platform/quiet.c src/platform/log.c src/platform/utf8.c src/platform/lang.c src/platform/lang_en.c
   src/panel/reminder.c src/panel/countdown.c src/panel/lunar.c src/panel/briefing.c src/panel/pin_grid.c src/panel/album.c)
 set(WARN -Wall -Wextra -Wno-format-truncation -Wno-missing-field-initializers)
 set_source_files_properties(${CORE_SRC} PROPERTIES COMPILE_OPTIONS "${WARN}")
@@ -28,7 +28,7 @@ endif()
 # Trang web của panel, nhúng thành mảng C
 set(WEB_C ${CMAKE_CURRENT_BINARY_DIR}/web_pages.c)
 file(WRITE ${WEB_C} "#include <stddef.h>\n")
-foreach(pair "web_html:index.html" "web_js:app.js" "web_css:style.css")
+foreach(pair "web_html:index.html" "web_js:app.js" "web_en:en.js" "web_css:style.css")
   string(REPLACE ":" ";" pair ${pair})
   list(GET pair 0 name)
   list(GET pair 1 file)
@@ -80,7 +80,7 @@ if(PLATFORM STREQUAL "test")
   add_executable(test_wake_word tests/test_wake_word.c)
   target_link_libraries(test_wake_word PRIVATE wake_word)
   target_compile_definitions(core PRIVATE LOCK_S=1 WAKE_QUIET_S=1 TRIAL_ALIVE_S=1 TRIAL_LIMIT_S=2 TRIAL_RETRY_S=1)
-  foreach(t protocol mcp session update weather news storage quiet player countdown reminder briefing pin_grid lunar web album)
+  foreach(t protocol mcp session update weather news storage quiet player countdown reminder briefing pin_grid lunar lang web album)
     add_executable(test_${t} tests/test_${t}.c)
     target_link_libraries(test_${t} PRIVATE core)
   endforeach()
@@ -139,7 +139,7 @@ foreach(pair "font_ttf:fonts/Montserrat-Medium.ttf" "icon_ttf:fonts/mdi-subset.t
 endforeach()
 
 file(GLOB UI_SRC CONFIGURE_DEPENDS src/ui/*.c src/ui/*/*.c src/platform/*.c src/audio/pcm_*.c)
-list(REMOVE_ITEM UI_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/storage.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/quiet.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/log.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/utf8.c)   # đã ở trong core
+list(REMOVE_ITEM UI_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/storage.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/quiet.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/log.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/utf8.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/lang.c ${CMAKE_CURRENT_SOURCE_DIR}/src/platform/lang_en.c)   # đã ở trong core
 add_executable(vela-panel ${UI_SRC} ${FONT_C})
 target_include_directories(vela-panel PRIVATE ${UI_DIRS})
 target_link_libraries(vela-panel PRIVATE core wake_word lvgl)

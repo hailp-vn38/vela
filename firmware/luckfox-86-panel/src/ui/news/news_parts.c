@@ -1,5 +1,6 @@
 #include "news_parts.h"
 #include "home_data.h"
+#include "lang.h"
 #include "screens.h"
 #include "storage.h"
 #include <time.h>
@@ -37,9 +38,9 @@ static void count(void)
     char *t = home_data.news.text;
     size_t cap = sizeof(home_data.news.text);
     home_data.news.on = state != NEWS_OFF;
-    if (fresh) lv_snprintf(t, cap, "%d tin mới", fresh);
+    if (fresh) lv_snprintf(t, cap, tr("%d tin mới"), fresh);
     else if (!news.count) t[0] = 0;
-    else if (news_old(news.fetched, now)) lv_strlcpy(t, "Tin cũ", cap);
+    else if (news_old(news.fetched, now)) lv_strlcpy(t, tr("Tin cũ"), cap);
     else news_fetched(news.fetched, now, t, cap);
 }
 

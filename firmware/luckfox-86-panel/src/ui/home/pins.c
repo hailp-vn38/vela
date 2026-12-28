@@ -4,6 +4,7 @@
 #include "gauge.h"
 #include "home.h"
 #include "home_data.h"
+#include "lang.h"
 #include "music_data.h"
 #include "pin_grid.h"
 #include "quiet.h"
@@ -79,7 +80,7 @@ static void undo(lv_event_t *e)
 
 static void start_timer(lv_event_t *e)
 {
-    countdown_start((int)(intptr_t)lv_event_get_user_data(e) * 60, "Hẹn giờ");
+    countdown_start((int)(intptr_t)lv_event_get_user_data(e) * 60, tr("Hẹn giờ"));
     pins_update();
 }
 
@@ -168,14 +169,14 @@ static void timer_tiles(int k, bool running, bool hours)
         lv_obj_t *n = ink(text_at(o, fonts_make(80), C_TEXT, 20, 85, ""));
         lv_label_set_text_fmt(n, "%d", MIN[i]);
         lv_obj_set_style_text_letter_space(n, -3, 0);
-        ink(text_at(o, FONT_BODY, C_TEXT, 22, 131, "phút"));
+        ink(text_at(o, FONT_BODY, C_TEXT, 22, 131, tr("phút")));
     }
 }
 
 static void info_tile(pin_t p, int k, uint32_t bg, uint32_t ink_color, lv_event_cb_t cb)
 {
     lv_obj_t *o = tile(k, 2, 1, bg, ink_color, cb, 0);
-    square(o, PIN[p].icon, PIN[p].name);
+    square(o, PIN[p].icon, tr(PIN[p].name));
     line[p] = text_line(o, 28, 57);
     lv_obj_set_x(line[p], 92);
     lv_obj_set_width(line[p], 220);
@@ -203,13 +204,13 @@ static void live_tile(pin_t p, int k)
     case PIN_VOLUME: gauge_tile(&gauge_volume, k); break;
     case PIN_BRIGHT: gauge_tile(&gauge_bright, k); break;
     case PIN_TIMER: timer_tiles(k, built & 6, built & 4); break;
-    case PIN_WAKE: square(wake_tile = tile(k, 1, 1, OFF, CREAM, toggle_wake, 0), PIN[p].icon, PIN[p].name); break;
-    case PIN_QUIET: square(quiet_tile = tile(k, 1, 1, OFF, CREAM, toggle_quiet, 0), PIN[p].icon, PIN[p].name); break;
-    case PIN_REST: square(tile(k, 1, 1, OFF, CREAM, rest, 0), PIN[p].icon, "Nghỉ"); break;
+    case PIN_WAKE: square(wake_tile = tile(k, 1, 1, OFF, CREAM, toggle_wake, 0), PIN[p].icon, tr(PIN[p].name)); break;
+    case PIN_QUIET: square(quiet_tile = tile(k, 1, 1, OFF, CREAM, toggle_quiet, 0), PIN[p].icon, tr(PIN[p].name)); break;
+    case PIN_REST: square(tile(k, 1, 1, OFF, CREAM, rest, 0), PIN[p].icon, tr("Nghỉ")); break;
     case PIN_MUSIC: music_tile(k); break;
     case PIN_WEATHER: info_tile(p, k, PIN[p].color, DARK, open_weather); break;
     case PIN_REMINDER: info_tile(p, k, PIN[p].color, DARK, open_reminder); break;
-    default: square(tile(k, 1, 1, PIN[p].color, DARK, p == PIN_CALENDAR ? open_calendar : p == PIN_EXPLORE ? open_explore : open_system, 0), PIN[p].icon, PIN[p].name);
+    default: square(tile(k, 1, 1, PIN[p].color, DARK, p == PIN_CALENDAR ? open_calendar : p == PIN_EXPLORE ? open_explore : open_system, 0), PIN[p].icon, tr(PIN[p].name));
     }
 }
 
@@ -218,7 +219,7 @@ static void edit_tile(pin_t p, int k)
     const pin_info_t *t = &PIN[p];
     lv_obj_t *o = tile(k, t->w, t->h, t->color, DARK, drop, p);
     ink(lbl(o, icon_font(52), C_TEXT, 20, 14, icon_utf8(t->icon)));
-    ink(text_at(o, FONT_BODY, C_TEXT, 22, t->h * 140 - 36, t->name));
+    ink(text_at(o, FONT_BODY, C_TEXT, 22, t->h * 140 - 36, tr(t->name)));
     lv_obj_t *badge = box(o, 44, 44, lv_color_hex(DARK));
     lv_obj_set_style_radius(badge, 22, 0);
     lv_obj_align(badge, LV_ALIGN_TOP_RIGHT, -12, 12);
@@ -254,15 +255,15 @@ static void button(int x, int w, uint32_t bg, uint32_t color, const char *text, 
 static void header(void)
 {
     lv_obj_t *t;
-    button(546, 150, 0xffc15a, DARK, "Xong", finish);
+    button(546, 150, 0xffc15a, DARK, tr("Xong"), finish);
     if (gone < 0) {
-        t = text_at(grid, fonts_make(60), lv_color_hex(CREAM), 40, 91, "Sửa ghim");
+        t = text_at(grid, fonts_make(60), lv_color_hex(CREAM), 40, 91, tr("Sửa ghim"));
         lv_obj_set_style_text_letter_space(t, -2, 0);
         return;
     }
     t = text_at(grid, FONT_TITLE, lv_color_hex(CREAM), 40, 80, "");
-    lv_label_set_text_fmt(t, "Đã bỏ %s", PIN[gone].name);
-    button(336, 196, OFF, CREAM, "Hoàn tác", undo);
+    lv_label_set_text_fmt(t, tr("Đã bỏ %s"), tr(PIN[gone].name));
+    button(336, 196, OFF, CREAM, tr("Hoàn tác"), undo);
 }
 
 static void build(void)
@@ -313,17 +314,17 @@ void pins_update(void)
         countdown_name(next, text, sizeof(text));
         set_text(count_name, text);
     }
-    set_text(line[PIN_MUSIC], music_now()->on ? music_now()->title : "Chưa phát");
+    set_text(line[PIN_MUSIC], music_now()->on ? music_now()->title : tr("Chưa phát"));
     set_text(play_icon, icon_utf8(music_now()->paused ? "play" : "pause"));
     if (home_data.weather.on) lv_snprintf(text, sizeof(text), "%d° %s", home_data.weather.temp, home_data.weather.text);
-    else lv_strlcpy(text, forecast_place(text, sizeof(text)) ? "Chưa có số" : "Chọn nơi", sizeof(text));
+    else lv_strlcpy(text, forecast_place(text, sizeof(text)) ? tr("Chưa có số") : tr("Chọn nơi"), sizeof(text));
     set_text(line[PIN_WEATHER], text);
     if (r) {
         char when[24], day[16];
         reminder_when(r->at, time(NULL), when, sizeof(when));
         reminder_day(r->at, time(NULL), day, sizeof(day));
         lv_snprintf(text, sizeof(text), "%s %s", when, day[0] ? "" : r->text);   /* có thêm ngày thì hết chỗ cho nội dung */
-    } else lv_strcpy(text, "Chưa có");
+    } else lv_strcpy(text, tr("Chưa có"));
     set_text(line[PIN_REMINDER], text);
 }
 

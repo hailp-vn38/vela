@@ -3,6 +3,7 @@
 #include "briefing.h"
 #include "forecast.h"
 #include "home.h"
+#include "lang.h"
 #include "reminder.h"
 #include "screens.h"
 #include "voice.h"
@@ -50,14 +51,14 @@ static void weather(lv_obj_t *root)
     int hour;
     const wx_t *w = forecast_get(&hour);
     if (!w || hour / 24 >= w->days || !forecast_place(place, sizeof(place))) {
-        line(root, FONT_TITLE, 36, 256, "Chưa có dự báo thời tiết");
+        line(root, FONT_TITLE, 36, 256, tr("Chưa có dự báo thời tiết"));
         return;
     }
     const wx_day_t *d = &w->day[hour / 24];
     lbl(root, icon_font(76), lv_color_hex(0x9a4a14), 32, 176, icon_utf8(forecast_icon(w->hour[hour].kind, forecast_night(w, hour))));
     lv_snprintf(text, sizeof(text), "%d°", w->hour[hour].temp);
     line(root, fonts_make(96), 128, 248, text);
-    lv_snprintf(text, sizeof(text), "%s, %d đến %d°", place, d->low, d->high);
+    lv_snprintf(text, sizeof(text), tr("%s, %d đến %d°"), place, d->low, d->high);
     line(root, FONT_TITLE, 296, 224, text);
     weather_summary(w, hour, false, text, sizeof(text));
     line(root, FONT_TITLE, 36, 304, text);
@@ -80,7 +81,7 @@ static void create(lv_obj_t *root)
     line(sky, fonts_make(56), 36, 84, a);
     line(sky, FONT_TITLE, 38, 134, b);
     weather(sky);
-    if (!n) line(sky, FONT_TITLE, 36, 372, "Hôm nay không có lời nhắc");
+    if (!n) line(sky, FONT_TITLE, 36, 372, tr("Hôm nay không có lời nhắc"));
     for (int i = 0; i < n && i < BRIEFING_WORK; i++) {
         reminder_clock(reminder[work[i]].at, a, sizeof(a));
         line(sky, FONT_TITLE, 36, 372 + 44 * i, a);

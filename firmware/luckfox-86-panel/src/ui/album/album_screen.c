@@ -1,5 +1,6 @@
 /* Album: ảnh phủ kín màn, vuốt ngang để đổi, chạm để ẩn hoặc hiện nút. Nút trên: bật tắt ảnh ở màn chờ; nút dưới: chọn ảnh này cho màn chờ. Ảnh do trang web tải lên (album.h) */
 #include "album.h"
+#include "lang.h"
 #include "photo_frame.h"
 #include "screens.h"
 #include "stage.h"
@@ -47,7 +48,7 @@ static void fill(sheet_t *s, int i, int x)
         s->dsc = (lv_image_dsc_t){ .header = { .magic = LV_IMAGE_HEADER_MAGIC, .cf = LV_COLOR_FORMAT_XRGB8888, .w = ALBUM_SIDE, .h = ALBUM_SIDE, .stride = ALBUM_SIDE * 4 },
                                    .data_size = ALBUM_SIDE * ALBUM_SIDE * 4, .data = (uint8_t *)s->px };
         lv_image_set_src(lv_image_create(s->o), &s->dsc);
-    } else if (state == ALBUM_GONE) lv_obj_center(text_at(s->o, FONT_TITLE, lv_color_hex(CREAM), 0, 0, "Không đọc được ảnh này"));
+    } else if (state == ALBUM_GONE) lv_obj_center(text_at(s->o, FONT_TITLE, lv_color_hex(CREAM), 0, 0, tr("Không đọc được ảnh này")));
 }
 
 /* ---- đổi ảnh ---- */
@@ -57,7 +58,7 @@ static void draw_pick(void)
     bool on = album_chosen(ids[at]);
     lv_obj_clean(pick_btn);
     lv_obj_set_style_bg_color(pick_btn, lv_color_hex(on ? 0xffc15a : 0x1a1530), 0);
-    lv_obj_center(text_at(pick_btn, fonts_make(26), lv_color_hex(on ? 0x1a1530 : CREAM), 0, 0, on ? "Đã chọn cho màn chờ" : "Chọn cho màn chờ"));
+    lv_obj_center(text_at(pick_btn, fonts_make(26), lv_color_hex(on ? 0x1a1530 : CREAM), 0, 0, on ? tr("Đã chọn cho màn chờ") : tr("Chọn cho màn chờ")));
 }
 
 static void settle(void)                      /* cur vừa đổi: ghi số thứ tự, nạp sẵn hai ảnh bên cạnh */
@@ -132,7 +133,7 @@ static void draw_saver(void)
     saver_on = photo_frame_enabled();
     lv_obj_clean(saver_btn);
     lv_obj_set_style_bg_color(saver_btn, lv_color_hex(saver_on ? CREAM : 0x43286a), 0);
-    lv_obj_center(text_at(saver_btn, fonts_make(26), lv_color_hex(saver_on ? 0x1a1530 : CREAM), 0, 0, saver_on ? "Hiện ở màn chờ: Bật" : "Hiện ở màn chờ: Tắt"));
+    lv_obj_center(text_at(saver_btn, fonts_make(26), lv_color_hex(saver_on ? 0x1a1530 : CREAM), 0, 0, saver_on ? tr("Hiện ở màn chờ: Bật") : tr("Hiện ở màn chờ: Tắt")));
 }
 
 static void toggle_saver(lv_event_t *e) { (void)e; photo_frame_set(!saver_on); draw_saver(); }
@@ -151,12 +152,12 @@ static void build_empty(void)
     lv_obj_t *l;
     stage_header_btn(root_obj, 8, 8, "chevron-left", back);
     text_at(root_obj, fonts_make(34), ink, 92, 63, "Album");
-    text_at(root_obj, fonts_make(56), ink, 28, 270, "Chưa có ảnh");
-    l = text_at(root_obj, FONT_TITLE, ink, 28, 330, "Tải ảnh lên từ điện thoại hoặc máy tính, trong trang web của panel.");
+    text_at(root_obj, fonts_make(56), ink, 28, 270, tr("Chưa có ảnh"));
+    l = text_at(root_obj, FONT_TITLE, ink, 28, 330, tr("Tải ảnh lên từ điện thoại hoặc máy tính, trong trang web của panel."));
     lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
     lv_obj_set_width(l, 664);
     lv_obj_t *b = stage_button(root_obj, 24, 584, 672, 112, lv_color_hex(0xffc15a), open_web);
-    lv_obj_center(text_at(b, FONT_TITLE, lv_color_hex(0x1a1530), 0, 0, "Mở trang web của panel"));
+    lv_obj_center(text_at(b, FONT_TITLE, lv_color_hex(0x1a1530), 0, 0, tr("Mở trang web của panel")));
 }
 
 /* keep: số của ảnh đang xem; không còn thì hiện ảnh ở chỗ đó */

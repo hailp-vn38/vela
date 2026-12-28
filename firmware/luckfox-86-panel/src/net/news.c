@@ -2,6 +2,7 @@
 #include "cJSON.h"
 #include "device.h"
 #include "http.h"
+#include "lang.h"
 #include "log.h"
 #include <pthread.h>
 #include <stdio.h>
@@ -77,10 +78,10 @@ int news_parse(const char *json, news_t *out)
 void news_ago(time_t at, time_t now, char *out, size_t cap)
 {
     long m = (long)(now - at) / 60;
-    if (m < 1) snprintf(out, cap, "vừa xong");
-    else if (m < 60) snprintf(out, cap, "%ld phút trước", m);
-    else if (m < 24 * 60) snprintf(out, cap, "%ld giờ trước", m / 60);
-    else snprintf(out, cap, "%ld ngày trước", m / 60 / 24);
+    if (m < 1) snprintf(out, cap, tr("vừa xong"));
+    else if (m < 60) snprintf(out, cap, tr("%ld phút trước"), m);
+    else if (m < 24 * 60) snprintf(out, cap, tr("%ld giờ trước"), m / 60);
+    else snprintf(out, cap, tr_n("%ld ngày trước", m / 60 / 24), m / 60 / 24);
 }
 
 bool news_old(time_t at, time_t now) { return now - at > OLD_S; }
@@ -89,14 +90,14 @@ void news_fetched(time_t at, time_t now, char *out, size_t cap)
 {
     struct tm t, today, yesterday;
     time_t before = now - 86400;
-    if (!at) { snprintf(out, cap, "Server chưa lấy tin"); return; }
+    if (!at) { snprintf(out, cap, tr("Server chưa lấy tin")); return; }
     localtime_r(&at, &t);
     localtime_r(&now, &today);
     localtime_r(&before, &yesterday);
-    if (!news_old(at, now)) snprintf(out, cap, "Lấy lúc %02d:%02d", t.tm_hour, t.tm_min);
-    else if (t.tm_yday == today.tm_yday) snprintf(out, cap, "Tin từ %02d:%02d", t.tm_hour, t.tm_min);
-    else if (t.tm_yday == yesterday.tm_yday) snprintf(out, cap, "Tin từ %02d:%02d hôm qua", t.tm_hour, t.tm_min);
-    else snprintf(out, cap, "Tin từ %02d:%02d ngày %d/%d", t.tm_hour, t.tm_min, t.tm_mday, t.tm_mon + 1);
+    if (!news_old(at, now)) snprintf(out, cap, tr("Lấy lúc %02d:%02d"), t.tm_hour, t.tm_min);
+    else if (t.tm_yday == today.tm_yday) snprintf(out, cap, tr("Tin từ %02d:%02d"), t.tm_hour, t.tm_min);
+    else if (t.tm_yday == yesterday.tm_yday) snprintf(out, cap, tr("Tin từ %02d:%02d hôm qua"), t.tm_hour, t.tm_min);
+    else snprintf(out, cap, tr("Tin từ %02d:%02d ngày %d/%d"), t.tm_hour, t.tm_min, t.tm_mday, t.tm_mon + 1);
 }
 
 void news_speech(const news_item_t *n, char *out, size_t cap)

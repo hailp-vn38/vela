@@ -1,5 +1,7 @@
 #include "setup.h"
 #include "device.h"
+#include "lang.h"
+#include "lang_switch.h"
 #include "screens.h"
 #include "stage.h"
 #include "voice.h"
@@ -39,9 +41,10 @@ static void create_hello(lv_obj_t *root)
 {
     running = true;
     stage_backdrop(root, setup_hello_data, setup_hello_size);
-    stage_title(root, 144, 36, 210, "Xin chào");
-    stage_text(root, 42, 291, "Mình cần Wi-Fi và địa chỉ server\nđể bắt đầu.");
-    wide_button(root, "Bắt đầu", start);
+    stage_title(root, 144, 36, 210, tr("Xin chào"));
+    stage_text(root, 42, 291, tr("Mình cần Wi-Fi và địa chỉ server\nđể bắt đầu."));
+    lang_switch(root, 544, 24);
+    wide_button(root, tr("Bắt đầu"), start);
 }
 
 const screen_t screen_hello = { .create = create_hello };
@@ -79,7 +82,7 @@ static void create_code(lv_obj_t *root)
         code_lbl[i] = text_at(root, fonts_make(318), STAGE_INK, 30, 254 + 240 * i, "");
         lv_obj_set_style_text_letter_space(code_lbl[i], -10, 0);
     }
-    stage_text(root, 40, 625, "Mở trang quản trị, chọn Agent rồi nhập\nmã này. Mình sẽ tự vào tiếp.");
+    stage_text(root, 40, 625, tr("Mở trang quản trị, chọn Agent rồi nhập\nmã này. Mình sẽ tự vào tiếp."));
     lv_obj_t *touch = lv_obj_create(root);
     lv_obj_remove_style_all(touch);
     lv_obj_set_size(touch, 720, 720);
@@ -110,9 +113,9 @@ static void create_done(lv_obj_t *root)
 {
     running = false;
     stage_backdrop(root, scene_day_data, scene_day_size);
-    stage_title(root, 144, 36, 210, "Xong rồi");
-    stage_text(root, 42, 291, voice_wake_enabled() ? "Gọi thử nhé:\n\"Alexa, mấy giờ rồi?\"" : "Muốn gọi mình, bạn bấm\nmicro ở góc trên nhé.");
-    wide_button(root, "Về màn chính", go_home);
+    stage_title(root, 144, 36, 210, tr("Xong rồi"));
+    stage_text(root, 42, 291, voice_wake_enabled() ? tr("Gọi thử nhé:\n\"Alexa, mấy giờ rồi?\"") : tr("Muốn gọi mình, bạn bấm\nmicro ở góc trên nhé."));
+    wide_button(root, tr("Về màn chính"), go_home);
     timer = lv_timer_create(done_tick, 200, NULL);
 }
 

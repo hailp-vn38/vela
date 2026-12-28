@@ -48,9 +48,12 @@ label > :focus-visible, .meter > :focus-visible { outline: none; }
 .rain { fill: none; stroke: #e5d6d0; stroke-width: 3; stroke-linecap: round; opacity: .55; }
 html:not([data-sky="night"]) .stars, [data-rain] .stars, html:not([data-rain]) .rain { display: none; }
 .sky { position: relative; padding-top: max(20px, env(safe-area-inset-top)); color: var(--hero); }
-.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+.top { display: flex; align-items: center; gap: 16px; margin-bottom: 22px; }
 .top h1 { font-size: 24px; }
-#live { display: flex; align-items: center; gap: 9px; font-size: 16px; }
+#lang { display: flex; padding: 4px; border-radius: 26px; background: var(--dark); }
+#lang button { min-width: 52px; min-height: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; color: var(--cream); cursor: pointer; }
+#lang [aria-pressed="true"] { background: var(--cream); color: var(--dark); }
+#live { margin-left: auto; display: flex; align-items: center; gap: 9px; font-size: 16px; }
 #live::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--mint); }
 #live.bad { padding: 6px 14px; border-radius: 20px; background: var(--red); color: var(--cream); }
 #live.bad::before { background: var(--cream); }

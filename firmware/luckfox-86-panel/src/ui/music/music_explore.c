@@ -1,4 +1,5 @@
 /* Khám phá nhạc: kệ đĩa kéo ngang, đĩa than trượt ra khỏi bìa đang chọn, nền theo màu bìa. Thiết kế: docs/giao-dien.md */
+#include "lang.h"
 #include "music_data.h"
 #include "music_parts.h"
 #include "screens.h"
@@ -176,7 +177,7 @@ static void show_renew(void)
     }
     if (!asked || now != LIBRARY_FAILED) return;
     asked = false;
-    if (state == LIBRARY_READY) lv_label_set_text(sub, "Chưa làm mới được, kiểm tra Wi-Fi");
+    if (state == LIBRARY_READY) lv_label_set_text(sub, tr("Chưa làm mới được, kiểm tra Wi-Fi"));
 }
 
 static void layout(void)
@@ -215,8 +216,8 @@ static void show_state(void)
     show(play, !(state == LIBRARY_LOADING));
     lv_label_set_text(play_icon, icon_utf8(failed ? "refresh" : "play"));
     if (ready) return;
-    lv_label_set_text(title, failed ? "Chưa tải được nhạc" : "Đang tải nhạc");
-    lv_label_set_text(sub, failed ? "Kiểm tra Wi-Fi rồi thử lại" : "");
+    lv_label_set_text(title, failed ? tr("Chưa tải được nhạc") : tr("Đang tải nhạc"));
+    lv_label_set_text(sub, failed ? tr("Kiểm tra Wi-Fi rồi thử lại") : "");
 }
 
 /* Kho nhạc vừa có hoặc vừa đổi; đang chạm thì để lát nữa */
@@ -237,7 +238,7 @@ static void show_waiting(void)
 {
     if (!waiting) return;
     int n = library_count(waiting);
-    set_text(sub, n == -1 ? "Đang mở danh sách" : n == -2 ? "Chưa mở được, kiểm tra Wi-Fi" : waiting->sub);
+    set_text(sub, n == -1 ? tr("Đang mở danh sách") : n == -2 ? tr("Chưa mở được, kiểm tra Wi-Fi") : waiting->sub);
     if (n > 0) waiting = NULL;
 }
 
@@ -258,7 +259,7 @@ static void create(lv_obj_t *root)
     lv_obj_set_style_text_color(page, MUSIC_INK, 0);
     lv_obj_add_event_cb(page, touch, LV_EVENT_ALL, NULL);
     header_btn(page, 8, 8, "chevron-left", back);
-    ink(text_at(page, fonts_make(34), MUSIC_INK, 92, 63, "Khám phá"));
+    ink(text_at(page, fonts_make(34), MUSIC_INK, 92, 63, tr("Khám phá")));
     header_btn(page, 624, 8, "magnify", find);
     renew_icon = lv_obj_get_child(header_btn(page, 532, 8, "refresh", renew), 0);
     lv_obj_set_style_transform_pivot_x(renew_icon, lv_pct(50), 0);
@@ -270,7 +271,7 @@ static void create(lv_obj_t *root)
     lv_obj_set_style_bg_opa(tabs, 0, 0);
     int x = 24;
     for (int i = 0; i < SHELVES; i++) {
-        const char *name = library_shelf[i].name;
+        const char *name = tr(library_shelf[i].name);
         int w = lv_text_get_width(name, lv_strlen(name), fonts_make(26), 0) + 48;
         pill[i] = box(tabs, w, 56, MUSIC_INK);
         lv_obj_set_x(pill[i], x);

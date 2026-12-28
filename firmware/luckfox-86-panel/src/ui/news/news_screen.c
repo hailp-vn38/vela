@@ -1,5 +1,6 @@
 /* Chồng báo: mỗi chủ đề một tờ, ghi tin mới nhất; chủ đề có tin mới nhất nằm trên, kèm ảnh. Chạm một tờ để đọc.
  * Thiết kế: docs/giao-dien.md, docs/giao-dien/tin-tuc.html */
+#include "lang.h"
 #include "news_parts.h"
 #include "screens.h"
 
@@ -68,16 +69,16 @@ static void build_empty(news_state_t s, const char *why, lv_color_t pen, lv_colo
     lv_obj_set_style_radius(o, 0, 0);
     lv_obj_set_y(o, HEAD);
     if (s == NEWS_LOADING) {
-        news_text(o, 48, 58, pen, 40, 44, 640, 1, "Đang lấy tin");
+        news_text(o, 48, 58, pen, 40, 44, 640, 1, tr("Đang lấy tin"));
         for (int i = 0; i < 3; i++) {
             lv_obj_t *bar = box(o, (int[]){ 600, 520, 340 }[i], 36, lv_color_hex(night ? 0x30294f : 0xd8c3a5));
             lv_obj_set_pos(bar, 40, 150 + 64 * i);
         }
         return;
     }
-    news_text(o, 48, 58, pen, 40, 44, 640, 1, s == NEWS_READY ? "Chưa có tin" : "Chưa lấy được tin");
-    lv_obj_set_style_text_opa(news_text(o, 28, 36, pen, 41, 116, 600, 2, s == NEWS_READY ? "Server chưa lấy được tin nào" : s == NEWS_OFF ? "Chưa đặt địa chỉ server" : why), 204, 0);
-    news_pill(o, 40, 196, 212, 84, pen, paper, "refresh", false, "Thử lại", retry);
+    news_text(o, 48, 58, pen, 40, 44, 640, 1, s == NEWS_READY ? tr("Chưa có tin") : tr("Chưa lấy được tin"));
+    lv_obj_set_style_text_opa(news_text(o, 28, 36, pen, 41, 116, 600, 2, s == NEWS_READY ? tr("Server chưa lấy được tin nào") : s == NEWS_OFF ? tr("Chưa đặt địa chỉ server") : tr(why)), 204, 0);
+    news_pill(o, 40, 196, 212, 84, pen, paper, "refresh", false, tr("Thử lại"), retry);
 }
 
 static void build(void)
@@ -95,7 +96,7 @@ static void build(void)
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_text_color(page, pen, 0);
     header_btn(page, 8, 8, "chevron-left", back);
-    news_text(page, 34, 40, pen, 92, news.count ? 16 : 30, 330, 1, "Tin tức");
+    news_text(page, 34, 40, pen, 92, news.count ? 16 : 30, 330, 1, tr("Tin tức"));
     mic_btn = wake_mic(page, 432);
     lv_obj_set_y(mic_btn, 8);
     if (!news.count) { build_empty(s, text, pen, paper); return; }
@@ -105,7 +106,7 @@ static void build(void)
     lv_obj_t *l = news_text(page, 22, 28, pen, 93, 58, 335, 1, text);
     if (news_old(news.fetched, now)) lv_obj_set_style_text_color(l, lv_color_hex(night ? 0xff8d5c : 0xa8452f), 0);
     else lv_obj_set_style_text_opa(l, 179, 0);
-    news_pill(page, 528, 14, 168, 72, pen, paper, "play", false, "Nghe", hear);
+    news_pill(page, 528, 14, 168, 72, pen, paper, "play", false, tr("Nghe"), hear);
     list = lv_obj_create(page);
     lv_obj_remove_style_all(list);
     lv_obj_set_size(list, 720, 720 - HEAD);

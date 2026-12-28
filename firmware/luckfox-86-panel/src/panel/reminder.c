@@ -1,5 +1,6 @@
 #include "reminder.h"
 #include "cJSON.h"
+#include "lang.h"
 #include "log.h"
 #include "storage.h"
 #include <stdio.h>
@@ -222,8 +223,8 @@ void reminder_day(time_t at, time_t now, char *out, size_t cap)
     struct tm tm;
     localtime_r(&at, &tm);
     if (n == 0) out[0] = 0;
-    else if (n == 1) snprintf(out, cap, "Mai");
-    else if (n > 1 && n < 7) snprintf(out, cap, "%s %d/%d", DAY_NAME[tm.tm_wday], tm.tm_mday, tm.tm_mon + 1);
+    else if (n == 1) snprintf(out, cap, tr("Mai"));
+    else if (n > 1 && n < 7) snprintf(out, cap, "%s %d/%d", tr(DAY_NAME[tm.tm_wday]), tm.tm_mday, tm.tm_mon + 1);
     else snprintf(out, cap, "%d/%d", tm.tm_mday, tm.tm_mon + 1);
 }
 
@@ -240,11 +241,11 @@ void reminder_when(time_t at, time_t now, char *out, size_t cap)
 void reminder_left(time_t at, time_t now, char *out, size_t cap)
 {
     long min = (long)(at / 60 - now / 60);
-    if (min < 1) snprintf(out, cap, "sắp đến giờ");
-    else if (min < 60) snprintf(out, cap, "còn %ld phút", min);
+    if (min < 1) snprintf(out, cap, tr("sắp đến giờ"));
+    else if (min < 60) snprintf(out, cap, tr("còn %ld phút"), min);
     else if (min >= 600) out[0] = 0;
-    else if (min % 60) snprintf(out, cap, "còn %ld giờ %ld phút", min / 60, min % 60);
-    else snprintf(out, cap, "còn %ld giờ", min / 60);
+    else if (min % 60) snprintf(out, cap, tr("còn %ld giờ %ld phút"), min / 60, min % 60);
+    else snprintf(out, cap, tr("còn %ld giờ"), min / 60);
 }
 
 void reminder_repeat(int days, char *out, size_t cap)
@@ -255,8 +256,8 @@ void reminder_repeat(int days, char *out, size_t cap)
         if (days >> d & 1) n++;
         else off = d;
     }
-    if (n == 7) snprintf(out, cap, "hằng ngày");
-    else if (days == 31) snprintf(out, cap, "T2 đến T6");
-    else if (n == 6) snprintf(out, cap, "trừ %s", DAY_NAME[(off + 1) % 7]);
-    else for (int d = 0; d < 7; d++) if (days >> d & 1) snprintf(out + strlen(out), cap - strlen(out), "%s%s", out[0] ? " " : "", DAY_NAME[(d + 1) % 7]);
+    if (n == 7) snprintf(out, cap, tr("hằng ngày"));
+    else if (days == 31) snprintf(out, cap, tr("T2 đến T6"));
+    else if (n == 6) snprintf(out, cap, tr("trừ %s"), tr(DAY_NAME[(off + 1) % 7]));
+    else for (int d = 0; d < 7; d++) if (days >> d & 1) snprintf(out + strlen(out), cap - strlen(out), "%s%s", out[0] ? " " : "", tr(DAY_NAME[(d + 1) % 7]));
 }

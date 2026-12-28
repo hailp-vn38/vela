@@ -1,4 +1,5 @@
 #include "briefing.h"
+#include "lang.h"
 #include "lunar.h"
 #include "reminder.h"
 #include "utf8.h"
@@ -45,11 +46,11 @@ void briefing_day(time_t now, char *date, size_t date_cap, char *lunar, size_t l
     char event[64], which[16];
     int day = day_of(now);
     date_t d = day_solar(day), l = day_lunar(day);
-    snprintf(date, date_cap, "%s, %d/%d", WEEKDAY[day % 7], d.d, d.m);
+    snprintf(date, date_cap, "%s, %d/%d", tr(WEEKDAY[day % 7]), d.d, d.m);
     bool has = day_event(day, event, sizeof(event)) >= DAY_EVENT;       /* rằm, mùng một thường đã nằm trong tên ngày */
-    if (l.d == 15) snprintf(which, sizeof(which), "Rằm");
-    else snprintf(which, sizeof(which), l.d <= 10 ? "Mùng %d" : "%d", l.d);
-    snprintf(lunar, lunar_cap, "%s tháng %s%s âm lịch%s%s", which, lunar_month(l.m), l.leap ? " nhuận" : "", has ? ". " : "", has ? event : "");
+    if (l.d == 15) snprintf(which, sizeof(which), tr("Rằm"));
+    else snprintf(which, sizeof(which), l.d <= 10 || lang_get() == LANG_EN ? tr("Mùng %d") : "%d", l.d);
+    snprintf(lunar, lunar_cap, tr("%s tháng %s%s âm lịch%s%s"), which, lunar_month(l.m), l.leap ? tr(" nhuận") : "", has ? ". " : "", has ? event : "");
 }
 
 static void add(char *out, size_t cap, const char *format, ...)
@@ -86,20 +87,22 @@ void briefing_text(time_t now, const char *place, const wx_t *w, int hour, char 
     int work[BRIEFING_WORK], n = briefing_work(now, work), day = day_of(now), d = hour / 24;
     date_t solar = day_solar(day);
     briefing_day(now, a, sizeof(a), b, sizeof(b));
-    add(s, sizeof(s), "Chào buổi sáng! Hôm nay là %s, ngày %d tháng %d, tức %s. ", WEEKDAY[day % 7], solar.d, solar.m, b);
+    if (lang_get() == LANG_EN) add(s, sizeof(s), "Good morning! Today is %s, %d %s. %s. ", tr(WEEKDAY[day % 7]), solar.d, month_en(solar.m), b);
+    else add(s, sizeof(s), "Chào buổi sáng! Hôm nay là %s, ngày %d tháng %d, tức %s. ", WEEKDAY[day % 7], solar.d, solar.m, b);
     if (w && d < w->days) {
         weather_summary(w, hour, false, b, sizeof(b));
-        add(s, sizeof(s), "%s bây giờ %d độ, hôm nay từ %d đến %d độ. ", place, w->hour[hour].temp, w->day[d].low, w->day[d].high);
+        add(s, sizeof(s), tr("%s bây giờ %d độ, hôm nay từ %d đến %d độ. "), place, w->hour[hour].temp, w->day[d].low, w->day[d].high);
         add(s, sizeof(s), "%s. ", b);
     }
-    if (!n) add(s, sizeof(s), "Hôm nay bạn không có lời nhắc nào. ");
-    else add(s, sizeof(s), "Hôm nay bạn có %d lời nhắc. ", n);
+    if (!n) add(s, sizeof(s), tr("Hôm nay bạn không có lời nhắc nào. "));
+    else add(s, sizeof(s), tr_n("Hôm nay bạn có %d lời nhắc. ", n), n);
     for (int i = 0; i < n && i < BRIEFING_WORK; i++) {
         reminder_clock(reminder[work[i]].at, a, sizeof(a));
         add(s, sizeof(s), "%s, %s. ", a, reminder[work[i]].text);
     }
-    if (n > BRIEFING_WORK) add(s, sizeof(s), "Và %d việc khác. ", n - BRIEFING_WORK);
-    add(s, sizeof(s), "Chúc bạn một ngày tốt lành!");
+    if (n > BRIEFING_WORK) add(s, sizeof(s), tr("Và %d việc khác. "), n - BRIEFING_WORK);
+    add(s, sizeof(s), tr("Chúc bạn một ngày tốt lành!"));
     out[0] = 0;
-    add_spoken(out, cap, s);
+    if (lang_get() == LANG_EN) utf8_append(out, cap, s);
+    else add_spoken(out, cap, s);
 }

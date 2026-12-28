@@ -1,6 +1,8 @@
 /* Màn cài đặt nhanh (chi tiết ở system_screen.c): hai cột mức (gauge.c) và năm ô. Thiết kế: docs/giao-dien.md */
 #include "forecast.h"
 #include "gauge.h"
+#include "lang.h"
+#include "lang_switch.h"
 #include "quiet.h"
 #include "reminder.h"
 #include "screens.h"
@@ -54,16 +56,16 @@ static void tick(lv_timer_t *t)
     gauge_update(&gauge_volume);                  /* mức có thể đổi bằng giọng nói */
     gauge_update(&gauge_bright);
     bool wifi = wifi_link(text, sizeof(text), NULL);
-    tile_update(wifi_tile, wifi ? BLUE : 0, wifi ? text : "Chưa kết nối");
+    tile_update(wifi_tile, wifi ? BLUE : 0, wifi ? text : tr("Chưa kết nối"));
     tile_update(wake_tile, voice_wake_enabled() ? BLUE : 0, "\"" WAKE_WORD "\"");
     time_t now = time(NULL);
     bool quiet = quiet_at(now);
     if (quiet) {
         reminder_clock(quiet_end(now), clock, sizeof(clock));
-        lv_snprintf(text, sizeof(text), "Đến %s", clock);
+        lv_snprintf(text, sizeof(text), tr("Đến %s"), clock);
     }
-    tile_update(quiet_tile, quiet ? 0xa78bff : 0, quiet ? text : no_clock ? "Chưa có giờ" : "Tắt");
-    tile_update(place_tile, 0, forecast_place(text, sizeof(text)) ? text : "Chưa chọn");
+    tile_update(quiet_tile, quiet ? 0xa78bff : 0, quiet ? text : no_clock ? tr("Chưa có giờ") : tr("Tắt"));
+    tile_update(place_tile, 0, forecast_place(text, sizeof(text)) ? text : tr("Chưa chọn"));
     wake_mic_update(mic_btn);
 }
 
@@ -80,15 +82,17 @@ static void create(lv_obj_t *root)
     lv_obj_set_style_radius(page, 0, 0);
     lv_obj_set_style_text_color(page, lv_color_hex(CREAM), 0);
     header_btn(page, 8, 8, "chevron-left", back);
-    ink(text_at(page, fonts_make(34), C_TEXT, 92, 63, "Cài đặt"));
-    mic_btn = wake_mic(page, 624);
+    ink(text_at(page, fonts_make(34), C_TEXT, 92, 63, tr("Cài đặt")));
+    mic_btn = wake_mic(page, 448);
+    lv_obj_set_y(mic_btn, 8);
+    lang_switch(page, 544, 21);
     gauge_create(page, &gauge_volume, 24, 104, 206, 592, 36, 52, 77);
     gauge_create(page, &gauge_bright, 250, 104, 206, 592, 36, 52, 77);
     wifi_tile = tile(page, 104, "wifi", "Wi-Fi", open_wifi);
-    wake_tile = tile(page, 225, "microphone", "Gọi bằng", toggle_wake);
-    quiet_tile = tile(page, 346, "moon-waning-crescent", "Không làm phiền", toggle_quiet);
-    place_tile = tile(page, 467, "map-marker", "Nơi ở", open_place);
-    tile_update(tile(page, 589, "cog", "Hệ thống", open_system), 0, "Tất cả cài đặt");
+    wake_tile = tile(page, 225, "microphone", tr("Gọi bằng"), toggle_wake);
+    quiet_tile = tile(page, 346, "moon-waning-crescent", tr("Không làm phiền"), toggle_quiet);
+    place_tile = tile(page, 467, "map-marker", tr("Nơi ở"), open_place);
+    tile_update(tile(page, 589, "cog", tr("Hệ thống"), open_system), 0, tr("Tất cả cài đặt"));
     no_clock = false;
     tick(NULL);
     timer = lv_timer_create(tick, 200, NULL);

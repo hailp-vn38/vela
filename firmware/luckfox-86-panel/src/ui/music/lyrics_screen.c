@@ -1,5 +1,6 @@
 /* Lời bài hát: câu đang hát đứng yên một chỗ, màu nhấn phủ dần theo lời; con thuyền trên mặt nước là vị trí trong bài.
  * Bài không có mốc thời gian thì lời tự cuộn chậm. Thiết kế: docs/giao-dien.md */
+#include "lang.h"
 #include "lyrics.h"
 #include "music_data.h"
 #include "music_parts.h"
@@ -257,7 +258,7 @@ static void refresh(bool first)
     set_text(title, music_now()->title);
     set_text(artist, music_now()->artist);
     set_text(play, icon_utf8(music_now()->paused ? "play" : "pause"));
-    set_text(none, lyrics_loading() ? "Đang tìm lời" : "Bài này không có lời");
+    set_text(none, lyrics_loading() ? tr("Đang tìm lời") : tr("Bài này không có lời"));
     int ms = music_played_ms();
     if (lines) follow(ms, fresh);
     sail(finger.seek >= 0 ? finger.seek * 1000 : ms);
@@ -363,7 +364,7 @@ static void create(lv_obj_t *root)
     title = name(30, 92, 45);
     artist = name(22, 93, 76);
     lv_obj_set_style_text_opa(artist, 191, 0);
-    none = text_at(page, fonts_make(PX), MUSIC_INK, X0, LIVE_Y + 40, "Bài này không có lời");
+    none = text_at(page, fonts_make(PX), MUSIC_INK, X0, LIVE_Y + 40, tr("Bài này không có lời"));
     clock_lbl = text_at(page, FONT_BODY, MUSIC_INK, 40, 672, "");
     length_lbl = text_at(page, FONT_BODY, MUSIC_INK, 580, 672, "");
     lv_obj_set_width(length_lbl, 100);
@@ -386,7 +387,7 @@ static void create(lv_obj_t *root)
     lv_obj_set_style_opa(live_btn, LV_OPA_50, LV_STATE_PRESSED);
     lv_obj_add_event_cb(live_btn, to_live, LV_EVENT_CLICKED, NULL);
     live_icon = lbl(live_btn, icon_font(34), MUSIC_DARK, 16, 15, "");
-    lbl(live_btn, fonts_make(26), MUSIC_DARK, 56, (64 - fonts_make(26)->line_height) / 2, "Đang hát");
+    lbl(live_btn, fonts_make(26), MUSIC_DARK, 56, (64 - fonts_make(26)->line_height) / 2, tr("Đang hát"));
 
     disc = NULL;
     boat = BOAT_X0;

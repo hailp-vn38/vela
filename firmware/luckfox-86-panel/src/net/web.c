@@ -1,5 +1,6 @@
 #include "web.h"
 #include "cJSON.h"
+#include "lang.h"
 #include "log.h"
 #include "storage.h"
 #include "web_http.h"
@@ -25,8 +26,8 @@
 #define HEAD "X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n" \
              "Content-Security-Policy: default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\r\nConnection: close\r\n"
 
-extern const unsigned char web_html_data[], web_js_data[], web_css_data[];
-extern const size_t web_html_size, web_js_size, web_css_size;
+extern const unsigned char web_html_data[], web_js_data[], web_en_data[], web_css_data[];
+extern const size_t web_html_size, web_js_size, web_en_size, web_css_size;
 
 static struct { const char *uri, *type; const void *data; size_t size; } file[2];      /* web_add_file() */
 static int files;
@@ -196,9 +197,9 @@ static bool parse_change(const cJSON *o, web_change_t *out)
         { "volume", 0, 100, &out->volume }, { "brightness", 5, 100, &out->brightness }, { "idle", 15, 600, &out->idle },
         { "saver_day", 5, 100, &out->saver_day }, { "saver_night", 5, 100, &out->saver_night },
         { "wake_word", 0, SWITCH, &out->wake_word }, { "chime", 0, SWITCH, &out->chime }, { "quiet_nightly", 0, SWITCH, &out->quiet_nightly },
-        { "saver_photos", 0, SWITCH, &out->saver_photos } };
+        { "saver_photos", 0, SWITCH, &out->saver_photos }, { "english", 0, SWITCH, &out->english } };
     const cJSON *v;
-    *out = (web_change_t){ WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP };
+    *out = (web_change_t){ WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP };
     cJSON_ArrayForEach(v, o) {
         size_t i = 0;
         while (i < sizeof(FIELD) / sizeof(*FIELD) && strcmp(v->string, FIELD[i].name)) i++;
@@ -247,10 +248,11 @@ static int handle(struct mg_connection *c)
     if (!get && !good_origin(c, host)) return web_reply_json(c, 403, "", "{\"error\":\"bad_origin\"}");
     if (get && !strcmp(uri, "/")) return web_reply(c, 200, "text/html; charset=utf-8", "", web_html_data, web_html_size);
     if (get && !strcmp(uri, "/app.js")) return web_reply(c, 200, "text/javascript; charset=utf-8", "", web_js_data, web_js_size);
+    if (get && !strcmp(uri, "/en.js")) return web_reply(c, 200, "text/javascript; charset=utf-8", "", web_en_data, web_en_size);
     if (get && !strcmp(uri, "/style.css")) return web_reply(c, 200, "text/css; charset=utf-8", "", web_css_data, web_css_size);
     for (int i = 0; get && i < files; i++) if (!strcmp(uri, file[i].uri)) return web_reply(c, 200, file[i].type, "Cache-Control: max-age=604800\r\n", file[i].data, file[i].size);
     if (post && !strcmp(uri, "/api/login")) return login(c);
-    if (!strncmp(uri, "/api/", 5) && !logged_in(c)) return web_reply_json(c, 401, "", "{\"error\":\"login\"}");
+    if (!strncmp(uri, "/api/", 5) && !logged_in(c)) return web_reply_json(c, 401, "", lang_get() == LANG_EN ? "{\"error\":\"login\",\"lang\":\"en\"}" : "{\"error\":\"login\",\"lang\":\"vi\"}");
     if (get && !strcmp(uri, "/api/status")) return status(c);
     if (post && !strcmp(uri, "/api/settings")) return settings(c);
     if (!strncmp(uri, "/api/photos", 11)) {

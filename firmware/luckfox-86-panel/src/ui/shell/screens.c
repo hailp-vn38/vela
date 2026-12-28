@@ -3,6 +3,7 @@
 #include "answer.h"
 #include "bloom.h"
 #include "fault.h"
+#include "forecast.h"
 #include "home.h"
 #include "setup.h"
 #include "theme.h"
@@ -60,6 +61,12 @@ void screen_open(const screen_t *s)
 }
 
 void screen_back(void) { screen_open(path[LV_MAX(depth - 1, 0)].screen); }
+
+void screen_reload(void)
+{
+    forecast_update();                        /* tên thời tiết theo ngôn ngữ mới */
+    screen_open(current);
+}
 
 bool screen_is(const screen_t *s) { return current == s; }
 

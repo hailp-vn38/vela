@@ -1,5 +1,6 @@
 /* Tìm và nối loa Bluetooth. Đĩa ở đáy là panel, loa sóng mạnh nằm vòng trong; nối xong thì mặt nước là âm lượng của loa.
  * Có gì đổi thì dựng lại cả trang, trừ lúc ngón tay còn trên màn. Mẫu: docs/giao-dien/loa.html */
+#include "lang.h"
 #include "music_data.h"
 #include "music_parts.h"
 #include "screens.h"
@@ -154,26 +155,26 @@ static void build_map(void)
         for (int i = 0; i < DOTS; i++) dot[i] = circle(360, 584 - i * 38, 10, KNOWN);
         lv_obj_center(lbl(circle(360, 280, 90, MUSIC_INK), icon_font(104), MUSIC_DARK, 0, 0, icon_utf8("speaker")));
         record(240, CY - 120, 240);
-        lv_snprintf(t, sizeof(t), "Đang nối %s", speaker_at(s->linking)->name);
+        lv_snprintf(t, sizeof(t), tr("Đang nối %s"), speaker_at(s->linking)->name);
         header(t, 440);
-        pill(560, 14, 136, 72, 36, false, "Hủy", back);
+        pill(560, 14, 136, 72, 36, false, tr("Hủy"), back);
         return;
     }
     record(240, CY - 120, 240);
     for (int i = 0; i < LV_MIN(s->count, ON_MAP); i++) add_device(i);
-    header(s->finding ? "Đang tìm loa" : s->count ? "Chạm loa để nối" : "Chưa thấy loa nào", 390);
+    header(s->finding ? tr("Đang tìm loa") : s->count ? tr("Chạm loa để nối") : tr("Chưa thấy loa nào"), 390);
     if (!s->finding) header_btn(page, 624, 8, "refresh", find);
     if (s->count > ON_MAP) {
-        lv_snprintf(t, sizeof(t), "+%d loa", s->count - ON_MAP);
+        lv_snprintf(t, sizeof(t), tr("+%d loa"), s->count - ON_MAP);
         pill(486, 14, 132, 72, 36, false, t, open_list);
     }
     if (s->count) return;
     lv_font_t *f = fonts_make(32);
-    lv_obj_t *l = lbl(page, f, MUSIC_INK, 0, 196, "Bật loa, giữ nút Bluetooth trên loa\nđến khi đèn nháy.");
+    lv_obj_t *l = lbl(page, f, MUSIC_INK, 0, 196, tr("Bật loa, giữ nút Bluetooth trên loa\nđến khi đèn nháy."));
     lv_obj_set_width(l, 720);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_line_space(l, 44 - f->line_height, 0);
-    if (!s->finding) pill_icon(pill(230, 316, 260, 88, 44, true, "Tìm lại", find), "refresh");
+    if (!s->finding) pill_icon(pill(230, 316, 260, 88, 44, true, tr("Tìm lại"), find), "refresh");
 }
 
 /* ---- danh sách đủ ---- */
@@ -189,7 +190,7 @@ static void add_row(lv_obj_t *list, int i)
     lv_obj_align(lbl(r, icon_font(48), used ? MUSIC_DARK : s->known ? KNOWN : FRESH, 0, 0, icon_utf8("speaker")), LV_ALIGN_LEFT_MID, 24, 0);
     lv_obj_align(one_line(lbl(r, fonts_make(32), c, 0, 0, s->name), s->known ? 380 : 540), LV_ALIGN_LEFT_MID, 96, 0);
     if (!s->known) return;
-    lv_obj_t *l = lbl(r, FONT_BODY, c, 0, 0, used ? "Đang dùng" : "Đã từng nối");
+    lv_obj_t *l = lbl(r, FONT_BODY, c, 0, 0, used ? tr("Đang dùng") : tr("Đã từng nối"));
     lv_obj_set_style_text_opa(l, 191, 0);
     lv_obj_align(l, LV_ALIGN_RIGHT_MID, -24, 0);
 }
@@ -209,7 +210,7 @@ static void build_list(void)
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
     for (int known = 1; known >= 0; known--)
         for (int i = 0; i < n; i++) if (speaker_at(i)->known == known) add_row(list, i);
-    lv_snprintf(t, sizeof(t), "%d loa quanh đây", n);
+    lv_snprintf(t, sizeof(t), tr_n("%d loa quanh đây", n), n);
     header(t, 500);
     header_btn(page, 624, 8, "refresh", find);
 }
@@ -276,15 +277,15 @@ static void build_done(void)
     record(468, 258, 188);
     percent = text_at(page, fonts_make(80), MUSIC_INK, 40, 0, "");
     lv_obj_set_style_text_letter_space(percent, -1, 0);
-    caption = lbl(page, FONT_BODY, MUSIC_INK, 42, 0, "Âm lượng");
+    caption = lbl(page, FONT_BODY, MUSIC_INK, 42, 0, tr("Âm lượng"));
     show_volume(sea());
     one_line(text_at(page, fonts_make(48), MUSIC_INK, 40, 555, speaker_at(on)->name), 640);
     playing = one_line(text_at(page, fonts_make(26), MUSIC_INK, 42, 594, ""), 640);
     lv_obj_set_style_text_opa(playing, 204, 0);
-    pill_icon(pill(24, 616, 284, 84, 28, true, "Phát ở panel", to_panel), "tablet");
-    pill(320, 616, 200, 84, 28, false, "Loa khác", find);
-    pill(532, 616, 164, 84, 28, false, "Quên loa", forget);
-    header("Loa đang nối", 500);
+    pill_icon(pill(24, 616, 284, 84, 28, true, tr("Phát ở panel"), to_panel), "tablet");
+    pill(320, 616, 200, 84, 28, false, tr("Loa khác"), find);
+    pill(532, 616, 164, 84, 28, false, tr("Quên loa"), forget);
+    header(tr("Loa đang nối"), 500);
     mic_btn = wake_mic(page, 624);
     lv_obj_set_y(mic_btn, 8);
 }
@@ -292,7 +293,7 @@ static void build_done(void)
 static void update_done(void)
 {
     char t[96];
-    lv_snprintf(t, sizeof(t), music_now()->on && !music_now()->paused ? "Đang phát %s" : "Nhạc sẽ phát ra loa này", music_now()->title);
+    lv_snprintf(t, sizeof(t), music_now()->on && !music_now()->paused ? tr("Đang phát %s") : tr("Nhạc sẽ phát ra loa này"), music_now()->title);
     set_text(playing, t);
     wake_mic_update(mic_btn);
 }

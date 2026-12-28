@@ -4,6 +4,7 @@
 #include "backlight.h"
 #include "cJSON.h"
 #include "countdown.h"
+#include "lang.h"
 #include "lunar.h"
 #include "player.h"
 #include "quiet.h"
@@ -312,7 +313,7 @@ static char *start_timer(const cJSON *args)
     const char *given = str_arg(args, "name");
     int seconds = 0;
     if (int_arg(args, "seconds", 1, COUNTDOWN_MAX, &seconds) != ARG_OK) return FAIL("seconds phải là số nguyên từ 1 đến %d (3 giờ).", COUNTDOWN_MAX);
-    utf8_append(name, sizeof(name), given && given[0] ? given : "Hẹn giờ");
+    utf8_append(name, sizeof(name), given && given[0] ? given : tr("Hẹn giờ"));
     for (char *c = name; *c; c++) if ((unsigned char)*c < ' ') *c = ' ';
     int i = countdown_start(seconds, name);
     if (i < 0) {

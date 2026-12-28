@@ -1,4 +1,5 @@
 #include "forecast.h"
+#include "lang.h"
 
 #define TOO_OLD (24 * 3600)
 
@@ -37,13 +38,15 @@ bool forecast_night(const wx_t *w, int h)
 static void tick(lv_timer_t *t)
 {
     (void)t;
+    static lang_t said;                       /* chữ trong home_data theo ngôn ngữ này */
     uint32_t v = weather_version();
     if (!demo) {
         if (v != seen || age >= 0) weather_get(&wx, &age);
     }
     int now = age < 0 || age > TOO_OLD ? -1 : weather_hour(&wx, time(NULL));
-    if (v == seen && now == hour) return;
+    if (v == seen && now == hour && said == lang_get()) return;
     seen = v;
+    said = lang_get();
     hour = now;
     version++;
     home_data.weather.on = now >= 0;
@@ -53,6 +56,8 @@ static void tick(lv_timer_t *t)
     home_data.weather.sky = forecast_sky(h->kind);
     lv_strlcpy(home_data.weather.text, weather_name(h->kind, forecast_night(&wx, now)), sizeof(home_data.weather.text));
 }
+
+void forecast_update(void) { tick(NULL); }
 
 /* Hôm nay và bảy ngày sau: nóng nhất lúc 15 giờ, bây giờ đúng temp độ; mưa thì rơi trong năm giờ tới và mỗi hai ngày */
 void forecast_demo(int temp, sky_t sky)

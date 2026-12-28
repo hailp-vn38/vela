@@ -1,5 +1,6 @@
 /* Chọn nơi xem thời tiết: tám thành phố có sẵn, hoặc gõ tên rồi chọn trong các nơi tìm được */
 #include "keyboard.h"
+#include "lang.h"
 #include "screens.h"
 #include "stage.h"
 #include "weather.h"
@@ -43,7 +44,7 @@ static void choose(lv_event_t *e)
     screen_open(origin ? origin : &screen_weather);
 }
 
-static void other(lv_event_t *e) { (void)e; typed[0] = 0; title = "Bạn ở đâu?"; go(TYPING); }
+static void other(lv_event_t *e) { (void)e; typed[0] = 0; title = tr("Bạn ở đâu?"); go(TYPING); }
 static void space(lv_event_t *e) { (void)e; lv_textarea_add_char(ta, ' '); }
 
 static void search(lv_event_t *e)
@@ -79,8 +80,8 @@ static void build_tiles(void)
         if (on) any = false;
         tile(i, "map-marker", CITY[i].name, on, choose, &CITY[i]);
     }
-    tile(CITIES, "magnify", any ? now : "Nơi khác", any, other, NULL);
-    lv_obj_t *t = text_at(page, FONT_SMALL, STAGE_INK, 40, 696, "Dữ liệu thời tiết của Open-Meteo.com");
+    tile(CITIES, "magnify", any ? now : tr("Nơi khác"), any, other, NULL);
+    lv_obj_t *t = text_at(page, FONT_SMALL, STAGE_INK, 40, 696, tr("Dữ liệu thời tiết của Open-Meteo.com"));
     lv_obj_set_style_text_opa(t, 179, 0);
 }
 
@@ -88,13 +89,13 @@ static void build_typing(void)
 {
     ta = stage_input(page, 104, 552, 112, 54, false);
     lv_textarea_set_max_length(ta, 40);
-    lv_textarea_set_placeholder_text(ta, "Tên nơi ở");
+    lv_textarea_set_placeholder_text(ta, tr("Tên nơi ở"));
     lv_textarea_set_text(ta, typed);
     lv_obj_t *b = stage_button(page, 588, 104, 108, 112, lv_color_hex(0xffc15a), search);
     lv_obj_center(lbl(b, icon_font(50), DARK, 0, 0, icon_utf8("arrow-right")));
     b = stage_button(page, 24, 230, 672, 70, TILE, space);           /* bàn phím chung không có phím cách */
     lv_obj_set_style_radius(b, 20, 0);
-    lv_obj_center(lbl(b, FONT_BODY, STAGE_INK, 0, 0, "dấu cách"));
+    lv_obj_center(lbl(b, FONT_BODY, STAGE_INK, 0, 0, tr("dấu cách")));
     keyboard_create(page, ta, lv_color_hex(0x443a78), lv_color_hex(0x372f68), TILE);
 }
 
@@ -121,7 +122,7 @@ static void build(void *unused)
     lv_obj_clean(page);
     int n = step == RESULTS ? weather_found(found) : 0;
     header_btn(page, 8, 8, "chevron-left", back);
-    stage_title(page, step == TYPING ? 30 : 60, 92, step == TYPING ? 62 : 77, step == TILES ? "Bạn ở đâu?" : step == TYPING ? title : step == WAITING ? "Đang tìm" : "Chọn nơi");
+    stage_title(page, step == TYPING ? 30 : 60, 92, step == TYPING ? 62 : 77, step == TILES ? tr("Bạn ở đâu?") : step == TYPING ? title : step == WAITING ? tr("Đang tìm") : tr("Chọn nơi"));
     if (step == TILES) build_tiles();
     if (step == TYPING) build_typing();
     if (step == RESULTS) build_results(n);
@@ -133,7 +134,7 @@ static void tick(lv_timer_t *t)
     if (step != WAITING) return;
     int n = weather_found(found);
     if (n == -1) return;
-    if (n <= 0) title = n ? "Chưa tìm được, kiểm tra Wi-Fi" : "Không thấy nơi này, thử tên khác";
+    if (n <= 0) title = n ? tr("Chưa tìm được, kiểm tra Wi-Fi") : tr("Không thấy nơi này, thử tên khác");
     step = n > 0 ? RESULTS : TYPING;
     build(NULL);
 }

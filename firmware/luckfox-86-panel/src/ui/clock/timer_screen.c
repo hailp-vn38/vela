@@ -1,6 +1,7 @@
 /* Màn hẹn giờ: mặt nước là thời gian còn lại, kéo lên xuống để đặt hoặc thêm bớt; con thuyền nổi trên đó.
  * Có từ hai hẹn giờ thì mỗi cái một cột nước. Thiết kế: docs/giao-dien.md, docs/giao-dien/hen-gio.html */
 #include "countdown.h"
+#include "lang.h"
 #include "scene.h"
 #include "screens.h"
 #include "stage.h"
@@ -119,7 +120,7 @@ static void draw_one(lv_layer_t *l, uint32_t color)
         if (want % 60 && hours) snprintf(a, sizeof(a), "%d:%02d", want / 60, want % 60);
         else snprintf(a, sizeof(a), "%d", hours ? want / 60 : want);
         big(l, a, 32, want % 60 && hours ? 310 : 330, want % 60 && hours ? 230 : 290, color);
-        word(l, hours ? "giờ" : "phút", 38, 440, 112, -3, color);
+        word(l, hours ? tr("giờ") : tr("phút"), 38, 440, 112, -3, color);
         return;
     }
     face(shown_s[view], a, b);
@@ -238,7 +239,7 @@ static void add(lv_event_t *e) { (void)e; want = 10; go(SETTING); }
 static void start(lv_event_t *e)
 {
     (void)e;
-    int i = countdown_start(want * 60, "Hẹn giờ");
+    int i = countdown_start(want * 60, tr("Hẹn giờ"));
     go(i < 0 ? ALL : i);
 }
 
@@ -288,14 +289,14 @@ static void ring_time(char *out, size_t cap)
     time_t t = time(NULL) + (view == SETTING ? want * 60 : countdown_left(view));
     struct tm tm;
     localtime_r(&t, &tm);
-    if (view >= 0 && countdown[view].held) snprintf(out, cap, "đang dừng");
+    if (view >= 0 && countdown[view].held) snprintf(out, cap, tr("đang dừng"));
     else if (tm.tm_year + 1900 < 2024) out[0] = 0;            /* chưa có giờ NTP/RTC */
-    else snprintf(out, cap, "reo lúc %02d:%02d", tm.tm_hour, tm.tm_min);
+    else snprintf(out, cap, tr("reo lúc %02d:%02d"), tm.tm_hour, tm.tm_min);
 }
 
 static void build_header(void)
 {
-    const char *name = view >= 0 ? countdown[view].text : "Hẹn giờ";
+    const char *name = view >= 0 ? countdown[view].text : tr("Hẹn giờ");
     bool room = view != SETTING && countdown_count() < COUNTDOWNS;
     lv_obj_set_style_text_color(page, STAGE_INK, 0);
     header_btn(page, 8, 8, "chevron-left", back);
@@ -326,11 +327,11 @@ static void build(void)
     build_header();
     if (view == SETTING) {
         const look_t *c = &LOOK[free_slot()];
-        button(24, 672, c->water[0], c->in, "play", "Bắt đầu", start, 0);
+        button(24, 672, c->water[0], c->in, "play", tr("Bắt đầu"), start, 0);
     } else if (view >= 0) {
         const look_t *c = look_of(view);
-        button(24, 214, c->sky[2], 0xfff3e2, NULL, "Hủy", cancel, 0);
-        button(253, 214, c->sky[2], 0xfff3e2, NULL, "+1 phút", more, 0);
+        button(24, 214, c->sky[2], 0xfff3e2, NULL, tr("Hủy"), cancel, 0);
+        button(253, 214, c->sky[2], 0xfff3e2, NULL, tr("+1 phút"), more, 0);
         button(482, 214, c->water[0], c->in, countdown[view].held ? "play" : "pause", NULL, hold, view);
     } else {
         int w = 720 / countdown_count(), x = 0;

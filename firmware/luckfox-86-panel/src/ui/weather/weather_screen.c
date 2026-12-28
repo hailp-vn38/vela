@@ -1,6 +1,7 @@
 /* Màn thời tiết: đồi là đường nhiệt độ 24 giờ tới, mưa rơi đúng giờ có mưa, mặt nước là bảy ngày.
  * Kéo ngang trên đồi để xem từng giờ. Thiết kế: docs/giao-dien.md, docs/giao-dien/thoi-tiet.html */
 #include "forecast.h"
+#include "lang.h"
 #include "screens.h"
 #include "stage.h"
 #include "widgets.h"
@@ -209,14 +210,14 @@ static void build_weather(const char *place)
         time_t t = time(NULL) - forecast_age() + w->offset;
         struct tm tm;
         gmtime_r(&t, &tm);
-        lv_label_set_text_fmt(name_lbl, "%s, lúc %02d:%02d", place, tm.tm_hour, tm.tm_min);
+        lv_label_set_text_fmt(name_lbl, tr("%s, lúc %02d:%02d"), place, tm.tm_hour, tm.tm_min);
     }
     temp_lbl = ink(text_at(page, fonts_make(180), C_TEXT, 32, 232, ""));
     lv_obj_set_style_text_letter_space(temp_lbl, -8, 0);
     say_lbl = ink(text_at(page, FONT_TITLE, C_TEXT, 40, 292, ""));
-    feels_lbl = stat(127, "cảm giác", "");
-    humid_lbl = stat(183, "độ ẩm", "");
-    wind_lbl = stat(239, "gió", "km/h");
+    feels_lbl = stat(127, tr("cảm giác"), "");
+    humid_lbl = stat(183, tr("độ ẩm"), "");
+    wind_lbl = stat(239, tr("gió"), "km/h");
     for (int k = 0; k < LABELS; k++) {
         int i = now + 1 + 4 * k, x = hour_x(1 + 4 * k) - 50;
         char text[16];
@@ -232,7 +233,7 @@ static void build_weather(const char *place)
         char text[16];
         gmtime_r(&t, &tm);
         int x = 24 + k * 96;
-        centered(24, x, 96, 529, k ? 204 : LV_OPA_COVER, k ? DAY[tm.tm_wday] : "Nay");
+        centered(24, x, 96, 529, k ? 204 : LV_OPA_COVER, k ? tr(DAY[tm.tm_wday]) : tr("Nay"));
         lv_obj_t *i = ink(lbl(page, icon_font(50), C_TEXT, x + 23, 546, icon_utf8(forecast_icon(d->kind, false))));
         lv_obj_remove_flag(i, LV_OBJ_FLAG_CLICKABLE);
         snprintf(text, sizeof(text), "%d°", d->high);
@@ -269,10 +270,10 @@ static void build_empty(const char *place)
     add_hill();
     lv_obj_set_style_image_recolor(hill, lv_color_hex(LOOK[SCENE_DAY].hill), 0);
     build_header(place);
-    lv_obj_t *t = stage_title(page, 60, 38, 174, failed ? "Chưa lấy được" : "Đang lấy");
+    lv_obj_t *t = stage_title(page, 60, 38, 174, failed ? tr("Chưa lấy được") : tr("Đang lấy"));
     lv_obj_remove_flag(t, LV_OBJ_FLAG_CLICKABLE);
-    stage_title(page, 60, 38, 242, "thời tiết");
-    if (failed) stage_text(page, 40, 562, "Mình đang tự thử lại.\nKiểm tra Wi-Fi nếu chờ lâu.");
+    stage_title(page, 60, 38, 242, tr("thời tiết"));
+    if (failed) stage_text(page, 40, 562, tr("Mình đang tự thử lại.\nKiểm tra Wi-Fi nếu chờ lâu."));
 }
 
 static void build(void)

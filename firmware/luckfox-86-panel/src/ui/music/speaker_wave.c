@@ -1,5 +1,6 @@
 /* Báo nối hỏng và mất loa Bluetooth: cùng kiểu sóng đỏ với fault.h, có hai nút. Nằm dưới lớp thoại và lời nhắc */
 #include "fault.h"
+#include "lang.h"
 #include "music_data.h"
 #include "screens.h"
 #include "speakers.h"
@@ -41,13 +42,13 @@ static void open_wave(void)
     char text[160];
     const char *who = speaker_at(speakers()->troubled)->name;
     bool lost = shown == SPEAKER_LOST;
-    if (!lost) lv_snprintf(text, sizeof(text), "%s chưa sẵn sàng. Giữ nút Bluetooth trên loa đến khi đèn nháy.", who);
-    else lv_snprintf(text, sizeof(text), music_now()->on ? "%s đã ngắt, nhạc đang tạm dừng." : "%s đã ngắt.", who);
+    if (!lost) lv_snprintf(text, sizeof(text), tr("%s chưa sẵn sàng. Giữ nút Bluetooth trên loa đến khi đèn nháy."), who);
+    else lv_snprintf(text, sizeof(text), music_now()->on ? tr("%s đã ngắt, nhạc đang tạm dừng.") : tr("%s đã ngắt."), who);
     lv_anim_delete(wave, set_y);
     lv_obj_clean(cover);
-    wave = fault_wave(cover, FAULT_HIGH, "speaker-off", lost ? "Mất loa Bluetooth" : "Không nối được loa", text);
-    if (lost) { button(24, true, "Phát ở panel", on_panel); button(366, false, "Nối lại", retry); }
-    else { button(24, true, "Thử lại", retry); button(366, false, "Chọn loa khác", close_wave); }
+    wave = fault_wave(cover, FAULT_HIGH, "speaker-off", lost ? tr("Mất loa Bluetooth") : tr("Không nối được loa"), text);
+    if (lost) { button(24, true, tr("Phát ở panel"), on_panel); button(366, false, tr("Nối lại"), retry); }
+    else { button(24, true, tr("Thử lại"), retry); button(366, false, tr("Chọn loa khác"), close_wave); }
     show(cover, true);
     lv_anim_set_path_cb(animate(wave, set_y, 720, FAULT_HIGH, 600), lv_anim_path_ease_out);
     shown_at = lv_tick_get();

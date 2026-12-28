@@ -4,6 +4,7 @@
 #include "apps.h"
 #include "home.h"
 #include "home_data.h"
+#include "lang.h"
 #include "lunar.h"
 #include "pano.h"
 #include "pins.h"
@@ -33,10 +34,11 @@ static void update_clock(lv_obj_t *root)
     if (ahead) lv_snprintf(text, sizeof(text), "%d°", home_data.forecast.temp);
     else lv_snprintf(text, sizeof(text), "%02d:%02d", tm.tm_hour, tm.tm_min);
     set_text(time_lbl, known || ahead ? text : "--:--");
-    lv_snprintf(text, sizeof(text), "%s, %d tháng %d", DAY[tm.tm_wday], tm.tm_mday, tm.tm_mon + 1);
+    if (lang_get() == LANG_EN) lv_snprintf(text, sizeof(text), "%s, %d %.3s", tr(DAY[tm.tm_wday]), tm.tm_mday, month_en(tm.tm_mon + 1));
+    else lv_snprintf(text, sizeof(text), "%s, %d tháng %d", DAY[tm.tm_wday], tm.tm_mday, tm.tm_mon + 1);
     set_text(date_lbl, ahead ? home_data.forecast.text : known ? text : "");
     date_t l = day_lunar(day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday));
-    lv_snprintf(text, sizeof(text), "%d/%d âm", l.d, l.m);
+    lv_snprintf(text, sizeof(text), tr("%d/%d âm"), l.d, l.m);
     set_text(lunar_lbl, known && !ahead ? text : "");
     lv_obj_align_to(lunar_lbl, date_lbl, LV_ALIGN_OUT_RIGHT_BOTTOM, 14, -2);
 
@@ -57,7 +59,7 @@ static void update_header(void)
     lv_obj_set_x(wifi_icon, quiet ? 88 : 40);
     lv_obj_set_x(wifi_name, quiet ? 134 : 86);
     lv_obj_set_width(wifi_name, quiet ? 182 : 230);
-    set_text(wifi_name, wifi ? text : "Chưa có mạng");
+    set_text(wifi_name, wifi ? text : tr("Chưa có mạng"));
 
     bool mic = wake_mic_update(mic_btn), ahead = home_data.forecast.on;
     show(temp_lbl, home_data.weather.on && !ahead);

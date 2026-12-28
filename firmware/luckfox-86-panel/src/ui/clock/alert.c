@@ -3,6 +3,7 @@
 #include "briefing.h"
 #include "chime.h"
 #include "countdown.h"
+#include "lang.h"
 #include "player.h"
 #include "quiet.h"
 #include "reminder.h"
@@ -83,9 +84,9 @@ static void update_at(void)
     int min = (int)(time(NULL) - it->due) / 60;
     char text[64];
     if (min < 1) lv_snprintf(text, sizeof(text), "%s", it->at);
-    else if (min < 60) lv_snprintf(text, sizeof(text), "%s, %d phút trước", it->at, min);
-    else if (min < 1440) lv_snprintf(text, sizeof(text), "%s, %d giờ trước", it->at, min / 60);
-    else lv_snprintf(text, sizeof(text), "%s, %d ngày trước", it->at, min / 1440);
+    else if (min < 60) lv_snprintf(text, sizeof(text), tr("%s, %d phút trước"), it->at, min);
+    else if (min < 1440) lv_snprintf(text, sizeof(text), tr("%s, %d giờ trước"), it->at, min / 60);
+    else lv_snprintf(text, sizeof(text), tr_n("%s, %d ngày trước", min / 1440), it->at, min / 1440);
     if (strcmp(lv_label_get_text(at_lbl), text)) lv_label_set_text(at_lbl, text);
 }
 
@@ -112,7 +113,7 @@ static void build(void)
     lv_obj_set_style_image_recolor_opa(icon, LV_OPA_COVER, 0);
     at_lbl = ink(text_at(cover, fonts_make(42), lv_color_black(), 40, 74, ""));
     fit_text(cover, 150, lv_color_hex(look->ink), 36, 96, 650, 326, it->text);
-    ink(text_at(cover, FONT_TITLE, lv_color_black(), 40, 677, "Chạm để tắt"));
+    ink(text_at(cover, FONT_TITLE, lv_color_black(), 40, 677, tr("Chạm để tắt")));
     mic = ink(wake_mic(cover, 624));
     update_at();
 }
@@ -170,9 +171,9 @@ static void countdown_done(int i)
     int s = countdown[i].total;
     char at[24];
     countdown_cancel(i);
-    if (s < 60) lv_snprintf(at, sizeof(at), "Hết %d giây", s);
-    else if (s < 6000 || s % 3600) lv_snprintf(at, sizeof(at), "Hết %d phút", s / 60);
-    else lv_snprintf(at, sizeof(at), "Hết %d giờ", s / 3600);
+    if (s < 60) lv_snprintf(at, sizeof(at), tr("Hết %d giây"), s);
+    else if (s < 6000 || s % 3600) lv_snprintf(at, sizeof(at), tr("Hết %d phút"), s / 60);
+    else lv_snprintf(at, sizeof(at), tr("Hết %d giờ"), s / 3600);
     push(true, false, 0, time(NULL), at, countdown[i].text);
 }
 

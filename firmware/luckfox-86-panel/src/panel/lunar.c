@@ -1,5 +1,6 @@
 /* Thuật toán đổi lịch của Hồ Ngọc Đức, theo Jean Meeus, "Astronomical Algorithms" */
 #include "lunar.h"
+#include "lang.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -105,11 +106,11 @@ static const char *const CHI[] = { "Tý", "Sửu", "Dần", "Mão", "Thìn", "T�
 const char *lunar_month(int m)
 {
     static const char *const NAME[] = { "Giêng", "Hai", "Ba", "Tư", "Năm", "Sáu", "Bảy", "Tám", "Chín", "Mười", "Mười một", "Chạp" };
-    return NAME[m - 1];
+    return tr(NAME[m - 1]);
 }
 
-void lunar_year_name(int y, char *out, size_t cap) { snprintf(out, cap, "%s %s", CAN[(y + 6) % 10], CHI[(y + 8) % 12]); }
-void lunar_day_name(int day, char *out, size_t cap) { snprintf(out, cap, "%s %s", CAN[(day + 9) % 10], CHI[(day + 1) % 12]); }
+void lunar_year_name(int y, char *out, size_t cap) { snprintf(out, cap, "%s %s", tr(CAN[(y + 6) % 10]), tr(CHI[(y + 8) % 12])); }
+void lunar_day_name(int day, char *out, size_t cap) { snprintf(out, cap, "%s %s", tr(CAN[(day + 9) % 10]), tr(CHI[(day + 1) % 12])); }
 
 typedef struct { int d, m; bool off; const char *name; } event_t;
 static const event_t LUNAR[] = {
@@ -134,10 +135,10 @@ day_kind_t day_event(int day, char *out, size_t cap)
     date_t l = day_lunar(day), next = day_lunar(day + 1);
     const event_t *e = l.leap ? NULL : find(LUNAR, l);
     if (!e) e = find(SOLAR, day_solar(day));
-    if (next.d == 1 && next.m == 1) { snprintf(out, cap, "Giao thừa"); return DAY_OFF; }
-    if (e) { snprintf(out, cap, "%s", e->name); return e->off ? DAY_OFF : DAY_EVENT; }
-    if (l.d == 15) snprintf(out, cap, "Rằm tháng %s", lunar_month(l.m));
-    else if (l.d == 1) snprintf(out, cap, "Mùng một");
+    if (next.d == 1 && next.m == 1) { snprintf(out, cap, tr("Giao thừa")); return DAY_OFF; }
+    if (e) { snprintf(out, cap, "%s", tr(e->name)); return e->off ? DAY_OFF : DAY_EVENT; }
+    if (l.d == 15) snprintf(out, cap, tr("Rằm tháng %s"), lunar_month(l.m));
+    else if (l.d == 1) snprintf(out, cap, tr("Mùng một"));
     else { out[0] = 0; return DAY_PLAIN; }
     return DAY_MOON;
 }
@@ -150,15 +151,15 @@ bool day_note(int day, int today, char *out, size_t cap)
     for (int i = 1;; i++) {
         if (i == 4 && tet - day <= 100) {     /* gần Tết thì đếm ngược, trừ khi có ngày khác ngay trước mắt */
             lunar_year_name(day_solar(tet).y, name, sizeof(name));
-            snprintf(out, cap, "Tết %s còn %d ngày", name, tet - day);
+            snprintf(out, cap, tr("Tết %s còn %d ngày"), name, tet - day);
             return false;
         }
         day_kind_t k = day_event(day + i, name, sizeof(name));
         if (!k) continue;
-        if (k == DAY_MOON && day_lunar(day + i).d == 15) name[strlen("Rằm")] = 0;      /* khỏi nhắc lại tên tháng */
-        if (i == 1 && (name[0] == 'R' || name[0] == 'M')) name[0] += 'a' - 'A';        /* rằm, mùng */
-        if (i == 1) snprintf(out, cap, "%s là %s", day == today ? "Mai" : "Hôm sau", name);
-        else snprintf(out, cap, "%s sau %d ngày", name, i);
+        if (k == DAY_MOON && day_lunar(day + i).d == 15) name[strlen(tr("Rằm"))] = 0;      /* khỏi nhắc lại tên tháng */
+        if (i == 1 && lang_get() == LANG_VI && (name[0] == 'R' || name[0] == 'M')) name[0] += 'a' - 'A';        /* rằm, mùng */
+        if (i == 1) snprintf(out, cap, tr("%s là %s"), day == today ? tr("Mai") : tr("Hôm sau"), name);
+        else snprintf(out, cap, tr("%s sau %d ngày"), name, i);
         return false;
     }
 }

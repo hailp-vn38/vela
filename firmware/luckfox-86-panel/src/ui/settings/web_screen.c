@@ -1,4 +1,5 @@
 /* Trang web của panel: địa chỉ, mã QR, mã PIN, bật tắt. Mở từ tầng "Mạng" của màn hệ thống */
+#include "lang.h"
 #include "screens.h"
 #include "stage.h"
 #include "web.h"
@@ -47,13 +48,13 @@ static void build_ready(void)
     lv_obj_center(qr);
 
     snprintf(pin, sizeof(pin), "%.3s %.3s", shown.pin, shown.pin + 3);
-    text(root_obj, 26, CREAM, 380, 164, "Mã PIN");
+    text(root_obj, 26, CREAM, 380, 164, tr("Mã PIN"));
     text(root_obj, 72, 0xffc15a, 376, 244, pin);
     lv_obj_t *b = stage_button(root_obj, 376, 304, 320, 128, lv_color_hex(TILE), change_pin);
-    text(b, 30, CREAM, 24, 58, "Đổi mã");
-    text(b, 22, CREAM, 24, 96, "Mọi máy phải nhập lại");
+    text(b, 30, CREAM, 24, 58, tr("Đổi mã"));
+    text(b, 22, CREAM, 24, 96, tr("Mọi máy phải nhập lại"));
 
-    text(root_obj, 26, CREAM, 28, 490, "Quét mã, hoặc gõ vào trình duyệt cùng mạng");
+    text(root_obj, 26, CREAM, 28, 490, tr("Quét mã, hoặc gõ vào trình duyệt cùng mạng"));
     text(root_obj, 42, CREAM, 28, 546, shown.address);
 }
 
@@ -61,12 +62,12 @@ static void build(void)
 {
     lv_obj_clean(root_obj);
     header_btn(root_obj, 8, 8, "chevron-left", back);
-    text(root_obj, 34, CREAM, 92, 63, "Trang web của panel");
+    text(root_obj, 34, CREAM, 92, 63, tr("Trang web của panel"));
     if (shown.address[0]) build_ready();
     else {
-        const char *why = !shown.on ? "Đang tắt" : shown.state == WEB_FAILED ? "Không mở được" : shown.state == WEB_ON ? "Panel chưa có mạng" : "Đang mở";
-        const char *more = !shown.on ? "Bật lên để xem panel từ điện thoại hoặc máy tính." : shown.state == WEB_FAILED ? "Panel sẽ tự thử lại sau ít phút."
-                         : shown.state == WEB_ON ? "Nối Wi-Fi hoặc cắm dây mạng để có địa chỉ." : "Chờ một chút.";
+        const char *why = !shown.on ? tr("Đang tắt") : shown.state == WEB_FAILED ? tr("Không mở được") : shown.state == WEB_ON ? tr("Panel chưa có mạng") : tr("Đang mở");
+        const char *more = !shown.on ? tr("Bật lên để xem panel từ điện thoại hoặc máy tính.") : shown.state == WEB_FAILED ? tr("Panel sẽ tự thử lại sau ít phút.")
+                         : shown.state == WEB_ON ? tr("Nối Wi-Fi hoặc cắm dây mạng để có địa chỉ.") : tr("Chờ một chút.");
         text(root_obj, 56, CREAM, 28, 270, why);
         lv_obj_t *l = text(root_obj, 30, CREAM, 28, 330, more);
         lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
@@ -74,8 +75,8 @@ static void build(void)
     }
     lv_obj_t *b = stage_button(root_obj, 24, 584, 672, 112, lv_color_hex(shown.on ? CREAM : TILE), toggle);
     uint32_t color = shown.on ? DARK : CREAM;
-    text(b, 30, color, 28, 66, "Cho mở trang web");
-    lv_obj_align(text(b, 30, color, 0, 66, shown.on ? "Bật" : "Tắt"), LV_ALIGN_RIGHT_MID, -28, 0);
+    text(b, 30, color, 28, 66, tr("Cho mở trang web"));
+    lv_obj_align(text(b, 30, color, 0, 66, shown.on ? tr("Bật") : tr("Tắt")), LV_ALIGN_RIGHT_MID, -28, 0);
 }
 
 static void tick(lv_timer_t *t)

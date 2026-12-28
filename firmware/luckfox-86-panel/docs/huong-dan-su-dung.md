@@ -30,7 +30,7 @@ Các tính năng dưới đây đã chạy trên bản sim (máy tính), **chưa
 
 ## Thiết lập lần đầu
 
-Cài firmware lên bo: xem [README](../README.md#cài-lên-bo). Khi chưa có địa chỉ server, panel tự mở phần thiết lập:
+Cài firmware lên bo: xem [README](../README.md#cài-lên-bo). Khi chưa có địa chỉ server, panel tự mở phần thiết lập. Màn đầu có nút **VI | EN** để chọn ngôn ngữ:
 
 1. Chọn Wi-Fi và nhập mật khẩu.
 2. Nhập địa chỉ `vela-server`, ví dụ `192.168.1.10:8000`. Panel thử nối ngay.
@@ -174,7 +174,7 @@ Số liệu lấy lại mỗi 30 phút từ Open-Meteo. Tọa độ nơi đã ch
 
 Chạm bánh răng ở màn chính để mở. Nhà "Cài đặt" ở màn ứng dụng mở thẳng **Hệ thống**.
 
-Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", [không làm phiền](#không-làm-phiền), nơi ở và **Hệ thống**. Trong Hệ thống:
+Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", [không làm phiền](#không-làm-phiền), nơi ở và **Hệ thống**. Nút **VI | EN** ở góc trên của cả hai màn đổi [ngôn ngữ](#ngôn-ngữ). Trong Hệ thống:
 
 | Nhóm | Có gì |
 | --- | --- |
@@ -185,11 +185,15 @@ Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", [kh�
 | Nơi ở và giờ | nơi dùng cho thời tiết, im lặng mỗi đêm, giờ, múi giờ |
 | Thiết bị | phiên bản, cập nhật, khởi động lại, xóa mọi cài đặt |
 
-"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức, các mức đã chỉnh, mã PIN của trang web, ảnh bìa nhạc đã tải và mọi ảnh trong album.
+"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức, ngôn ngữ, các mức đã chỉnh, mã PIN của trang web, ảnh bìa nhạc đã tải và mọi ảnh trong album.
+
+### Ngôn ngữ
+
+Panel có tiếng Việt (mặc định) và tiếng Anh. Chạm **VI | EN** ở màn Xin chào lúc thiết lập, trong Cài đặt, trong Hệ thống, hoặc ở đầu [trang web của panel](#trang-web-của-panel). Panel và trang web đổi cùng lúc và nhớ lựa chọn này. Bản tin sáng cũng được đọc bằng tiếng Anh, nên giọng đọc trên server phải nói được tiếng Anh. Nội dung tin tức, tên bài hát, lời nhắc đã đặt và câu trả lời của trợ lý không đổi theo.
 
 ### Trang web của panel
 
-Xem trạng thái và chỉnh âm lượng, độ sáng, màn chờ, "Alexa", tiếng ting, im lặng mỗi đêm từ điện thoại hoặc máy tính cùng mạng, không cần server.
+Xem trạng thái và chỉnh ngôn ngữ, âm lượng, độ sáng, màn chờ, "Alexa", tiếng ting, im lặng mỗi đêm từ điện thoại hoặc máy tính cùng mạng, không cần server.
 
 1. Mở **Hệ thống → Mạng → Trang web của panel**.
 2. Quét mã QR, hoặc gõ địa chỉ đang hiện vào trình duyệt.

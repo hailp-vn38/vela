@@ -3,6 +3,7 @@
 #include "countdown.h"
 #include "forecast.h"
 #include "home_data.h"
+#include "lang.h"
 #include "lunar.h"
 #include "music_data.h"
 #include "reminder.h"
@@ -51,14 +52,14 @@ static bool status(int i, char *text, size_t cap)
     case 0: lv_strlcpy(text, music_now()->title, cap); return true;
     case 1:
         if (home_data.weather.on) lv_snprintf(text, cap, "%d° %s", home_data.weather.temp, home_data.weather.text);
-        else lv_strlcpy(text, forecast_place(text, cap) ? "Chưa có số" : "Chọn nơi", cap);
+        else lv_strlcpy(text, forecast_place(text, cap) ? tr("Chưa có số") : tr("Chọn nơi"), cap);
         return true;
     case 2: {
         time_t now = time(NULL);
         struct tm tm;
         localtime_r(&now, &tm);
         date_t l = day_lunar(day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday));
-        lv_snprintf(text, cap, "%d/%d âm", l.d, l.m);
+        lv_snprintf(text, cap, tr("%d/%d âm"), l.d, l.m);
         return tm.tm_year + 1900 >= 2024;     /* chưa có giờ NTP/RTC thì chưa có lịch */
     }
     case 3: {
@@ -69,8 +70,8 @@ static bool status(int i, char *text, size_t cap)
     case 4: countdown_text(countdown_next(), text, cap); return true;
     case 5: lv_strlcpy(text, home_data.news.text, cap); return home_data.news.on;
     case ALBUM:
-        if (album_count()) lv_snprintf(text, cap, "%d ảnh", album_count());
-        else lv_strlcpy(text, "Chưa có", cap);
+        if (album_count()) lv_snprintf(text, cap, tr_n("%d ảnh", album_count()), album_count());
+        else lv_strlcpy(text, tr("Chưa có"), cap);
         return true;
     default: return true;
     }
@@ -161,7 +162,7 @@ static void house(int i, int x, int y, int wall, int bottom, bool has_text)
     lv_obj_add_event_cb(o, draw_house, LV_EVENT_DRAW_MAIN, (void *)(intptr_t)i);
     lv_obj_add_event_cb(o, click, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     if (i != ALBUM) lbl(o, icon_font(92), ink, in - 2, ROOF + 14, icon_utf8(APP[i].icon));
-    text_at(o, fonts_make(32), ink, in, foot - (has_text ? 58 : 30), APP[i].name);
+    text_at(o, fonts_make(32), ink, in, foot - (has_text ? 58 : 30), tr(APP[i].name));
     live[i] = text_at(o, fonts_make(22), ink, in, foot - 25, "");
     lv_obj_set_style_text_opa(live[i], 204, 0);
     lv_label_set_long_mode(live[i], LV_LABEL_LONG_DOT);
@@ -205,9 +206,9 @@ void apps_update(void)
     for (int i = 0; i < COUNT; i++) {
         if (!live[i]) continue;
         status(i, text, sizeof(text));
-        if (i == 0 && !text[0]) lv_strcpy(text, "Khám phá");
-        if (i == 4 && !text[0]) lv_strcpy(text, "Chưa đặt");
-        if (i == 3 && !text[0]) lv_strcpy(text, "Chưa có");
+        if (i == 0 && !text[0]) lv_strcpy(text, tr("Khám phá"));
+        if (i == 4 && !text[0]) lv_strcpy(text, tr("Chưa đặt"));
+        if (i == 3 && !text[0]) lv_strcpy(text, tr("Chưa có"));
         if (strcmp(text, lv_label_get_text(live[i]))) lv_label_set_text(live[i], text);
     }
 }
@@ -225,7 +226,7 @@ void apps_create(lv_obj_t *page)
 bool app_get(int i, const char **name, const char **icon)
 {
     if (i < 0 || i >= COUNT || !APP[i].open) return false;
-    *name = APP[i].name;
+    *name = tr(APP[i].name);
     *icon = APP[i].icon;
     return true;
 }

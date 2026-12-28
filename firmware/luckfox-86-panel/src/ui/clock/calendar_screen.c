@@ -1,6 +1,7 @@
 /* Màn lịch. Tờ ngày: nửa trên ban ngày ghi dương lịch, nửa dưới ban đêm ghi âm lịch với mặt trăng đúng tuần trăng.
  * Cả tháng: hôm nay là mặt trời, rằm là trăng tròn, mùng một là vòng trăng non. Vuốt ngang để đổi ngày, đổi tháng.
  * Thiết kế: docs/giao-dien.md, docs/giao-dien/lich.html */
+#include "lang.h"
 #include "lunar.h"
 #include "scene.h"
 #include "screens.h"
@@ -170,19 +171,19 @@ static void build_day(void)
     lv_snprintf(t, sizeof(t), "%d", s.d);
     word(392, ink_color, 22, 398, -22, t);
     for (int i = 0; i < 2; i++) {
-        lv_obj_t *w = word(64, ink_color, 444, i ? 394 : 322, -2, NAME[day % 7][i]);
+        lv_obj_t *w = word(64, ink_color, 444, i ? 394 : 322, -2, tr(NAME[day % 7][i]));
         lv_obj_set_width(w, 250);
         lv_obj_set_style_text_align(w, LV_TEXT_ALIGN_RIGHT, 0);
     }
     lv_snprintf(t, sizeof(t), "%d", l.d);
     word(150, CREAM, 34, 572, -7, t);
     int x = l.d > 9 ? 224 : 140;
-    lv_obj_set_style_text_opa(text_at(page, FONT_BODY, lv_color_hex(CREAM), x, 526, "âm lịch"), 191, 0);
+    lv_obj_set_style_text_opa(text_at(page, FONT_BODY, lv_color_hex(CREAM), x, 526, tr("âm lịch")), 191, 0);
     lunar_day_name(day, name, sizeof(name));
-    lv_snprintf(t, sizeof(t), "ngày %s", name);
+    lv_snprintf(t, sizeof(t), tr("ngày %s"), name);
     word(26, CREAM, x, 566, 0, t);
     lunar_year_name(l.y, name, sizeof(name));
-    lv_snprintf(t, sizeof(t), "tháng %s%s, %s", lunar_month(l.m), l.leap ? " nhuận" : "", name);
+    lv_snprintf(t, sizeof(t), tr("tháng %s%s, %s"), lunar_month(l.m), l.leap ? tr(" nhuận") : "", name);
     text_at(page, FONT_TITLE, lv_color_hex(CREAM), 40, 624, t);
     bool on = day_note(day, today, t, sizeof(t));
     lv_obj_t *note = text_at(page, FONT_TITLE, lv_color_hex(on ? 0xffc15a : CREAM), 40, 682, t);
@@ -232,7 +233,7 @@ static void build_grid(void)
 {
     static const char *const NAME[] = { "T2", "T3", "T4", "T5", "T6", "T7", "CN" };
     int a = month_start(month), n = month_start(month + 1) - a, skip = a % 7, h = row_height(skip + n);
-    for (int i = 0; i < 7; i++) centered(FONT_BODY, i == 6 ? CORAL : CREAM, GRID_X + COL * i + COL / 2, 136, true, NAME[i]);
+    for (int i = 0; i < 7; i++) centered(FONT_BODY, i == 6 ? CORAL : CREAM, GRID_X + COL * i + COL / 2, 136, true, tr(NAME[i]));
     for (int i = 0; i < n; i++) build_cell(a + i, i + 1, GRID_X + (skip + i) % 7 * COL + COL / 2, GRID_Y + (skip + i) / 7 * h + h / 2);
 }
 
@@ -242,7 +243,8 @@ static void build_header(void)
     int m = grid ? month : month_of(day), x;
     bool away = grid ? month != month_of(today) : day != today;
     header_btn(page, 8, 8, "chevron-left", back);
-    lv_snprintf(t, sizeof(t), "Tháng %d, %d", m % 12 + 1, m / 12);
+    if (lang_get() == LANG_EN) lv_snprintf(t, sizeof(t), "%.3s %d", month_en(m % 12 + 1), m / 12);
+    else lv_snprintf(t, sizeof(t), "Tháng %d, %d", m % 12 + 1, m / 12);
     lv_obj_t *title = ink(text_at(page, FONT_TITLE, C_TEXT, 92, 62, t));
     lv_obj_update_layout(title);
     x = 92 + lv_obj_get_width(title) + 16;
@@ -251,10 +253,10 @@ static void build_header(void)
     lv_obj_set_y(mic_btn, 8);
     if (grid) {
         date_t l = day_lunar(month_start(m)), e = day_lunar(month_start(m + 1) - 1);
-        lv_snprintf(first, sizeof(first), "%s%s", lunar_month(l.m), l.leap ? " nhuận" : "");
-        lv_snprintf(last, sizeof(last), "%s%s", lunar_month(e.m), e.leap ? " nhuận" : "");
-        if (strcmp(first, last)) lv_snprintf(t, sizeof(t), "tháng %s – %s âm", first, last);
-        else lv_snprintf(t, sizeof(t), "tháng %s âm", first);
+        lv_snprintf(first, sizeof(first), "%s%s", lunar_month(l.m), l.leap ? tr(" nhuận") : "");
+        lv_snprintf(last, sizeof(last), "%s%s", lunar_month(e.m), e.leap ? tr(" nhuận") : "");
+        if (strcmp(first, last)) lv_snprintf(t, sizeof(t), tr("tháng %s – %s âm"), first, last);
+        else lv_snprintf(t, sizeof(t), tr("tháng %s âm"), first);
         sub_lbl = ink(text_at(page, FONT_SMALL, C_TEXT, x, 62, t));
         lv_label_set_long_mode(sub_lbl, LV_LABEL_LONG_DOT);
         lv_obj_set_height(sub_lbl, FONT_SMALL->line_height);
@@ -266,7 +268,7 @@ static void build_header(void)
     if (!away) return;
     pill = stage_button(page, 0, 24, 166, 54, lv_color_hex(look->pill), go_today);
     lv_obj_set_style_radius(pill, 27, 0);
-    lv_obj_center(lbl(pill, fonts_make(26), lv_color_hex(CREAM), 0, 0, "Hôm nay"));
+    lv_obj_center(lbl(pill, fonts_make(26), lv_color_hex(CREAM), 0, 0, tr("Hôm nay")));
 }
 
 static void place_header(void)

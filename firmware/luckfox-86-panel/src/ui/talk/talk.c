@@ -3,6 +3,7 @@
 #include "answer.h"
 #include "caption.h"
 #include "home.h"
+#include "lang.h"
 #include "orb.h"
 #include "screens.h"
 #include "voice.h"
@@ -61,7 +62,7 @@ static void sync_state(voice_state_t s)
     state = s;
     show(you, on && !reading());
     show(caption, on && !reading());
-    lv_label_set_text(you, s == VOICE_CONNECTING ? "Đang kết nối" : s == VOICE_LISTENING ? "" : asked);
+    lv_label_set_text(you, s == VOICE_CONNECTING ? tr("Đang kết nối") : s == VOICE_LISTENING ? "" : asked);
     if (was == on) return;
     screensaver_hide();
     if (on) show(cover, true);

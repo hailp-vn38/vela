@@ -8,6 +8,32 @@ const held = new Set();          // đang kéo hoặc đang lưu: số liệu m�
 const saving = new Set();
 let timer, asking = false;
 
+/* ---- ngôn ngữ: theo panel ---- */
+
+let lang = "vi";
+
+function t(vi, ...values) {
+  const s = (lang === "en" && EN[vi]) || vi;
+  return typeof s === "function" ? s(...values) : s.replace(/\{(\d)\}/g, (_, i) => values[i]);
+}
+
+// Chữ có sẵn trong index.html, nhớ lại bản tiếng Việt để đổi qua đổi lại
+const written = [];
+for (const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); walk.nextNode();) {
+  const node = walk.currentNode, vi = node.data.trim();
+  if (EN[vi]) written.push([node, node.data, vi]);
+}
+const viewerName = $("viewer").getAttribute("aria-label");
+
+function setLang(l) {
+  if (l === lang) return;
+  lang = document.documentElement.lang = l;
+  for (const [node, data, vi] of written) node.data = data.replace(vi, () => t(vi));
+  $("viewer").setAttribute("aria-label", t(viewerName));
+  for (const b of $("lang").children) b.setAttribute("aria-pressed", b.value === l);
+  album = undefined;               // chữ trong album dựng lại ở lần tải tới
+}
+
 function open(id) {
   for (const page of ["login", "status"]) $(page).hidden = page !== id;
   if (id === "login") sky();
@@ -20,13 +46,13 @@ function clock(s) {
 }
 
 function lasted(s) {
-  if (s < 3600) return `${Math.floor(s / 60)} phút`;
-  if (s < 86400) return `${Math.floor(s / 3600)} giờ ${Math.floor(s / 60) % 60} phút`;
-  return `${Math.floor(s / 86400)} ngày ${Math.floor(s / 3600) % 24} giờ`;
+  if (s < 3600) return t("{0} phút", Math.floor(s / 60));
+  if (s < 86400) return t("{0} giờ {1} phút", Math.floor(s / 3600), Math.floor(s / 60) % 60);
+  return t("{0} ngày {1} giờ", Math.floor(s / 86400), Math.floor(s / 3600) % 24);
 }
 
-const size = (mb) => (mb >= 1024 ? `${(mb / 1024).toLocaleString("vi", { maximumFractionDigits: 1 })} GB` : `${mb} MB`);
-const wave = (dbm) => (dbm >= -55 ? "mạnh" : dbm >= -65 ? "khá" : dbm >= -75 ? "vừa" : "yếu");
+const size = (mb) => (mb >= 1024 ? `${(mb / 1024).toLocaleString(lang, { maximumFractionDigits: 1 })} GB` : `${mb} MB`);
+const wave = (dbm) => t(dbm >= -55 ? "mạnh" : dbm >= -65 ? "khá" : dbm >= -75 ? "vừa" : "yếu");
 
 const LINK = {
   unknown: "Chưa kiểm tra", checking: "Đang kết nối", code: "Đang chờ nhập mã", ok: "Đã kết nối",
@@ -64,7 +90,7 @@ function showLevels(s) {
     if (id === "idle") for (const r of input) r.checked = +r.value === s.idle;
     else { input.value = s[id]; label(input); }
   }
-  $("odd").textContent = [...form.idle].some((r) => r.checked) ? "" : `${s.idle} giây`;
+  $("odd").textContent = [...form.idle].some((r) => r.checked) ? "" : t("{0} giây", s.idle);
 }
 
 /* ---- trời và những gì đang diễn ra ---- */
@@ -72,7 +98,7 @@ function showLevels(s) {
 function sky(text = "") {
   const h = new Date().getHours(), root = document.documentElement;
   root.dataset.sky = h >= 22 || h < 6 ? "night" : h >= 17 ? "dusk" : "day";
-  root.toggleAttribute("data-rain", /mưa|dông|giông/i.test(text));
+  root.toggleAttribute("data-rain", /mưa|dông|giông|rain|storm/i.test(text));
   document.querySelector("meta[name=theme-color]").content = getComputedStyle(root).getPropertyValue("--sky").trim();
 }
 
@@ -93,8 +119,8 @@ function card(key, kind, big, small, left) {
 
 function showNow(s) {
   const cards = [
-    s.music && card("music", s.music.paused ? "music" : "music on", s.music.title, [s.music.artist, s.music.paused && "tạm dừng"].filter(Boolean).join(" · ")),
-    ...s.timers.map((t, i) => card(`timer${i}`, "timer", clock(t.left), [t.name || "Hẹn giờ", t.paused && "tạm dừng"].filter(Boolean).join(" · "), t.left / Math.max(t.total, t.left, 1))),
+    s.music && card("music", s.music.paused ? "music" : "music on", s.music.title, [s.music.artist, s.music.paused && t("tạm dừng")].filter(Boolean).join(" · ")),
+    ...s.timers.map((c, i) => card(`timer${i}`, "timer", clock(c.left), [c.name || t("Hẹn giờ"), c.paused && t("tạm dừng")].filter(Boolean).join(" · "), c.left / Math.max(c.total, c.left, 1))),
     s.reminder && card("due", "due", s.reminder.when, s.reminder.text),
   ].filter(Boolean);
   for (const li of [...$("cards").children]) if (!cards.includes(li)) li.remove();
@@ -109,22 +135,23 @@ function showNow(s) {
 }
 
 function show(s) {
+  setLang(s.lang);
   showLevels(s);
   showNow(s);
   if (s.album !== album) loadAlbum().catch(() => {});
   fill("network", [
-    ["Wi-Fi", s.wifi ? s.wifi.ssid : "Chưa kết nối"],
-    s.wifi && ["Sóng", `${wave(s.wifi.dbm)}, ${s.wifi.dbm} dBm`],
-    ["Địa chỉ IP", s.ip || "Chưa có"],
-    ["Server", s.server.address || "Chưa đặt"],
-    s.server.address && ["Kết nối server", LINK[s.server.link]],
+    ["Wi-Fi", s.wifi ? s.wifi.ssid : t("Chưa kết nối")],
+    s.wifi && [t("Sóng"), `${wave(s.wifi.dbm)}, ${s.wifi.dbm} dBm`],
+    [t("Địa chỉ IP"), s.ip || t("Chưa có")],
+    ["Server", s.server.address || t("Chưa đặt")],
+    s.server.address && [t("Kết nối server"), t(LINK[s.server.link])],
   ]);
   fill("device", [
-    ["Phiên bản", s.version],
-    ["Cập nhật", UPDATE[s.update]],
-    ["Đã chạy", lasted(s.uptime)],
-    s.memory_mb && ["Bộ nhớ trống", size(s.memory_mb)],
-    s.disk_total_mb && ["Lưu trữ trống", `${size(s.disk_mb)} / ${size(s.disk_total_mb)}`],
+    [t("Phiên bản"), s.version],
+    [t("Cập nhật"), t(UPDATE[s.update])],
+    [t("Đã chạy"), lasted(s.uptime)],
+    s.memory_mb && [t("Bộ nhớ trống"), size(s.memory_mb)],
+    s.disk_total_mb && [t("Lưu trữ trống"), `${size(s.disk_mb)} / ${size(s.disk_total_mb)}`],
     ["Device ID", s.device_id, "long"],
   ]);
 }
@@ -140,7 +167,7 @@ async function loadAlbum() {
   const o = await r.json();
   album = o.version;
   chosen = new Set(o.chosen);
-  $("total").textContent = !o.photos.length ? "" : `${o.photos.length} ảnh${chosen.size ? `, ${chosen.size} ở màn chờ` : ""}`;
+  $("total").textContent = !o.photos.length ? "" : t("{0} ảnh", o.photos.length) + (chosen.size ? t(", {0} ở màn chờ", chosen.size) : "");
   showChoice();
   $("files").disabled = uploading || o.full;
   $("full").hidden = !o.full;
@@ -150,7 +177,7 @@ async function loadAlbum() {
   o.photos.forEach((id, i) => {
     const li = old.get(id) || photo(id);
     li.classList.toggle("chosen", chosen.has(id));
-    li.querySelector("img").alt = `Ảnh số ${id}${chosen.has(id) ? ", đang chọn cho màn chờ" : ""}`;
+    li.querySelector("img").alt = t("Ảnh số {0}", id) + (chosen.has(id) ? t(", đang chọn cho màn chờ") : "");
     if ($("photos").children[i + 1] !== li) $("photos").insertBefore(li, $("photos").children[i + 1] || null);      // ô đầu là "Thêm ảnh"
   });
 }
@@ -170,7 +197,7 @@ function photo(id) {
 function showChoice() {
   const on = chosen.has(viewing);
   $("choose").setAttribute("aria-pressed", on);
-  $("choose").lastElementChild.textContent = on ? "Đang dùng cho màn chờ" : "Dùng cho màn chờ";
+  $("choose").lastElementChild.textContent = t(on ? "Đang dùng cho màn chờ" : "Dùng cho màn chờ");
 }
 
 $("choose").addEventListener("click", async () => {
@@ -182,20 +209,20 @@ $("choose").addEventListener("click", async () => {
     if (on && !form.saver_photos.checked) form.saver_photos.click();      // chọn ảnh mà màn chờ đang tắt ảnh thì bật luôn
     await loadAlbum();
   } catch {
-    $("choose").lastElementChild.textContent = "Chưa lưu được, bấm để thử lại";
+    $("choose").lastElementChild.textContent = t("Chưa lưu được, bấm để thử lại");
   }
   $("choose").disabled = false;
 });
 
 function ask(sure) {
   $("delete").classList.toggle("sure", sure);
-  $("delete").textContent = sure ? "Bấm lần nữa để xóa" : "Xóa khỏi panel";
+  $("delete").textContent = t(sure ? "Bấm lần nữa để xóa" : "Xóa khỏi panel");
 }
 
 function view(id, src) {
   viewing = id;
   $("big").src = src;
-  $("big").alt = `Ảnh số ${id}`;
+  $("big").alt = t("Ảnh số {0}", id);
   showChoice();
   ask(false);
   $("viewer").showModal();
@@ -209,10 +236,10 @@ $("delete").addEventListener("click", async () => {
   try {
     const r = await fetch(`/api/photos/${viewing}`, { method: "DELETE" });
     if (!r.ok && r.status !== 404) throw new Error(r.status);
-    $("upload").textContent = "Đã xóa một ảnh.";
+    $("upload").textContent = t("Đã xóa một ảnh.");
     await loadAlbum();
   } catch {
-    $("upload").textContent = "Chưa xóa được ảnh. Thử lại sau ít giây.";
+    $("upload").textContent = t("Chưa xóa được ảnh. Thử lại sau ít giây.");
   }
   $("delete").disabled = false;
   $("viewer").close();
@@ -255,7 +282,7 @@ async function upload(files) {
   let unread = 0, unsent = 0, left = 0, stop = "";
   uploading = $("files").disabled = true;
   $("add").classList.add("busy");
-  $("upload").textContent = "Giữ trang này mở tới khi tải xong.";
+  $("upload").textContent = t("Giữ trang này mở tới khi tải xong.");
   for (let i = 0; i < files.length && !stop; i++) {
     $("pick").textContent = `${i + 1} / ${files.length}`;
     $("add").style.setProperty("--done", `${(i + 0.5) / files.length * 100}%`);
@@ -263,8 +290,8 @@ async function upload(files) {
     try { body = await pack(files[i]); } catch { unread++; continue; }
     try {
       const r = await fetch("/api/photos", { method: "POST", body, signal: AbortSignal.timeout(60000) });
-      if (r.status === 507) stop = "Panel hết chỗ giữa chừng,";
-      else if (r.status === 401) stop = "Cần nhập lại mã PIN,";
+      if (r.status === 507) stop = "Panel hết chỗ giữa chừng, còn {0} ảnh chưa tải.";
+      else if (r.status === 401) stop = "Cần nhập lại mã PIN, còn {0} ảnh chưa tải.";
       else if (!r.ok) unsent++;
       if (stop) left = files.length - i;
     } catch { unsent++; }
@@ -272,12 +299,12 @@ async function upload(files) {
   uploading = false;
   $("add").classList.remove("busy");
   $("add").style.setProperty("--done", "0%");
-  $("pick").textContent = "Thêm ảnh";
+  $("pick").textContent = t("Thêm ảnh");
   $("upload").textContent = [
-    stop && `${stop} còn ${left} ảnh chưa tải.`,
-    unread && `${unread} tệp trình duyệt không đọc được. Ảnh HEIC cần đổi sang JPEG.`,
-    unsent && `${unsent} ảnh chưa gửi được. Chọn lại để thử.`,
-  ].filter(Boolean).join(" ") || "Đã tải xong.";
+    stop && t(stop, left),
+    unread && t("{0} tệp trình duyệt không đọc được. Ảnh HEIC cần đổi sang JPEG.", unread),
+    unsent && t("{0} ảnh chưa gửi được. Chọn lại để thử.", unsent),
+  ].filter(Boolean).join(" ") || t("Đã tải xong.");
   $("files").disabled = false;
   $("files").value = "";
   loadAlbum().catch(() => {});
@@ -296,12 +323,12 @@ async function refresh() {
   asking = true;
   try {
     const r = await fetch("/api/status", { signal: AbortSignal.timeout(5000) });
-    if (r.status === 401) { open("login"); $("pin").focus(); return; }
+    if (r.status === 401) { setLang((await r.json()).lang); open("login"); $("pin").focus(); return; }
     if (!r.ok) throw new Error(r.status);
     show(await r.json());
-    live("Đã kết nối", false);
+    live(t("Đã kết nối"), false);
   } catch {
-    live("Mất kết nối, đang thử lại", true);
+    live(t("Mất kết nối, đang thử lại"), true);
   } finally {
     asking = false;
   }
@@ -319,12 +346,12 @@ $("form").addEventListener("submit", async (e) => {
     const r = await fetch("/api/login", { method: "POST", body: JSON.stringify({ pin: $("pin").value }) });
     const o = await r.json();
     if (r.ok) refresh();
-    else if (o.error === "locked") $("error").textContent = `Sai nhiều lần. Thử lại sau ${o.seconds} giây.`;
-    else if (o.error === "wrong_pin") $("error").textContent = `Mã chưa đúng, còn ${o.left} lần thử.`;
-    else $("error").textContent = "Panel không nhận yêu cầu này.";
+    else if (o.error === "locked") $("error").textContent = t("Sai nhiều lần. Thử lại sau {0} giây.", o.seconds);
+    else if (o.error === "wrong_pin") $("error").textContent = t("Mã chưa đúng, còn {0} lần thử.", o.left);
+    else $("error").textContent = t("Panel không nhận yêu cầu này.");
     $("pin").value = "";
   } catch {
-    $("error").textContent = "Không kết nối được tới panel.";
+    $("error").textContent = t("Không kết nối được tới panel.");
   }
   button.disabled = false;
 });
@@ -340,13 +367,29 @@ async function save(input) {
     if (!r.ok) throw new Error(r.status);
     state = await r.json();
   } catch {
-    $("saved").textContent = "Chưa lưu được. Thử lại sau ít giây.";
+    $("saved").textContent = t("Chưa lưu được. Thử lại sau ít giây.");
   }
   if (read(id) !== value) return;      // đã kéo tiếp: lần lưu sau sẽ lo
   saving.delete(id);
   held.delete(id);
   if (state) show(state); else refresh();
 }
+
+// Đổi luôn ngôn ngữ của panel; panel trả số liệu mới thì trang mới đổi theo
+$("lang").addEventListener("click", async (e) => {
+  const to = e.target.value;
+  if (!to || to === lang) return;
+  $("saved").textContent = "";
+  try {
+    const r = await fetch("/api/settings", { method: "POST", body: JSON.stringify({ english: to === "en" }), signal: AbortSignal.timeout(6000) });
+    if (r.status === 401) { refresh(); return; }
+    if (!r.ok) throw new Error(r.status);
+    show(await r.json());
+    live(t("Đã kết nối"), false);
+  } catch {
+    $("saved").textContent = t("Chưa lưu được. Thử lại sau ít giây.");
+  }
+});
 
 $("levels").addEventListener("input", (e) => { held.add(e.target.name); label(e.target); });
 $("levels").addEventListener("change", (e) => save(e.target));

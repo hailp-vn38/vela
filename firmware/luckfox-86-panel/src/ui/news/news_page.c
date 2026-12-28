@@ -1,5 +1,6 @@
 /* Một tin: ảnh, tiêu đề, tóm tắt. Vuốt ngang hoặc chạm góc giấy gấp để sang tin khác.
  * Lúc đọc thành tiếng thì nền tối, màn tự lật theo tin đang đọc; Orb do lớp thoại vẽ. Thiết kế: docs/giao-dien.md */
+#include "lang.h"
 #include "news_parts.h"
 #include "screens.h"
 #include "voice.h"
@@ -127,9 +128,9 @@ static void add_reading(sheet_t *s)
 {
     char text[48];
     lv_color_t pen = lv_color_hex(PEN), paper = lv_color_hex(PAPER);
-    news_pill(s->o, 40, 620, 176, 80, paper, pen, NULL, false, "Dừng", stop);
-    if (reading + 1 < queued) news_pill(s->o, 504, 620, 176, 80, paper, pen, "chevron-right", true, "Tin sau", skip);
-    lv_snprintf(text, sizeof(text), "Tin %d trên %d", reading + 1, queued);
+    news_pill(s->o, 40, 620, 176, 80, paper, pen, NULL, false, tr("Dừng"), stop);
+    if (reading + 1 < queued) news_pill(s->o, 504, 620, 176, 80, paper, pen, "chevron-right", true, tr("Tin sau"), skip);
+    lv_snprintf(text, sizeof(text), tr("Tin %d trên %d"), reading + 1, queued);
     lv_obj_t *l = text_at(s->o, FONT_BODY, paper, 236, 668, text);
     lv_obj_set_width(l, 248);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);

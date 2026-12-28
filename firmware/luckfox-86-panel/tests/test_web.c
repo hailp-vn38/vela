@@ -116,7 +116,7 @@ static void change_settings(const char *home, const char *cookie)
     pthread_t t;
     web_change_t late;
     static const char *const BAD[] = { "", "[]", "{}", "5", "{\"volume\":101}", "{\"volume\":-1}", "{\"volume\":\"5\"}", "{\"volume\":5.5}", "{\"brightness\":0}",
-                                       "{\"idle\":5}", "{\"idle\":601}", "{\"saver_day\":4}", "{\"saver_night\":101}", "{\"wake_word\":1}", "{\"chime\":\"true\"}", "{\"volume\":true}", "{\"volume\":5,\"web_pin\":1}" };
+                                       "{\"idle\":5}", "{\"idle\":601}", "{\"saver_day\":4}", "{\"saver_night\":101}", "{\"wake_word\":1}", "{\"chime\":\"true\"}", "{\"volume\":true}", "{\"english\":1}", "{\"volume\":5,\"web_pin\":1}" };
     serving = true;
     pthread_create(&t, NULL, panel, NULL);
     CHECK(ask("POST /api/settings", home, "", "{\"volume\":5}") == 401);
@@ -131,6 +131,7 @@ static void change_settings(const char *home, const char *cookie)
     CHECK(seen.wake_word == 0 && seen.chime == 1 && seen.quiet_nightly == WEB_KEEP && seen.volume == WEB_KEEP);
     CHECK(ask("POST /api/settings", home, cookie, "{\"saver_photos\":false}") == 200 && seen.saver_photos == 0 && seen.quiet_nightly == WEB_KEEP);
     CHECK(ask("POST /api/settings", home, cookie, "{\"quiet_nightly\":true}") == 200 && seen.quiet_nightly == 1);
+    CHECK(ask("POST /api/settings", home, cookie, "{\"english\":true}") == 200 && seen.english == 1 && seen.saver_photos == WEB_KEEP);
     serving = false;
     pthread_join(t, NULL);
     CHECK(ask("POST /api/settings", home, cookie, "{\"volume\":70}") == 503 && !web_take(&late));       /* báo hỏng rồi thì không được áp dụng nữa */
@@ -152,7 +153,7 @@ int main(void)
 
     /* trang tĩnh ai cũng lấy được, số liệu thì không */
     CHECK(ask("GET /", home, "", "") == 200 && strstr(out, "<!doctype html>") && strstr(out, "Content-Security-Policy"));
-    CHECK(ask("GET /app.js", home, "", "") == 200 && ask("GET /style.css", home, "", "") == 200);
+    CHECK(ask("GET /app.js", home, "", "") == 200 && ask("GET /style.css", home, "", "") == 200 && ask("GET /en.js", home, "", "") == 200);
     CHECK(ask("GET /font.ttf", home, "", "") == 200 && strstr(out, "max-age=604800") && !strstr(out, "no-store") && strstr(out, "\r\n\r\nchu"));
     web_publish(strdup("{\"volume\":40}"));
     CHECK(ask("GET /api/status", home, "", "") == 401 && !strstr(out, "volume"));

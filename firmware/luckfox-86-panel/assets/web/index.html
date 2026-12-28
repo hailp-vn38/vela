@@ -7,6 +7,7 @@
 <title>Panel</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
+<script src="/en.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
 <body>
@@ -51,7 +52,8 @@
 
 <main id="status" hidden>
   <header class="sky"><div class="wide">
-    <div class="top"><h1>Panel</h1><p id="live" role="status"></p></div>
+    <div class="top"><h1>Panel</h1><p id="live" role="status"></p>
+      <div id="lang" role="group" aria-label="Ngôn ngữ / Language"><button type="button" value="vi" lang="vi" aria-label="Tiếng Việt" aria-pressed="true">VI</button><button type="button" value="en" lang="en" aria-label="English" aria-pressed="false">EN</button></div></div>
     <p id="weather" hidden><span class="huge" id="temp"></span><span id="sky"></span></p>
     <p id="quiet" hidden><i class="icon">&#xF0F65;</i> Đang im lặng</p>
   </div></header>

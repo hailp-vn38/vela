@@ -2,6 +2,7 @@
 #include "alert.h"
 #include "device.h"
 #include "home.h"
+#include "lang.h"
 #include "screens.h"
 #include "stage.h"
 #include "sysinfo.h"
@@ -58,8 +59,8 @@ static void detail(voice_fault_t f, char *out, size_t cap)
 {
     char addr[SERVER_MAX];
     server_address(addr, sizeof(addr));
-    if (f == FAULT_NO_SERVER) lv_snprintf(out, cap, "%s không trả lời.", addr);
-    else if (f == FAULT_DENIED) lv_snprintf(out, cap, "Thêm Device ID này trong trang quản trị:\n%s", device_id());
+    if (f == FAULT_NO_SERVER) lv_snprintf(out, cap, tr("%s không trả lời."), addr);
+    else if (f == FAULT_DENIED) lv_snprintf(out, cap, tr("Thêm Device ID này trong trang quản trị:\n%s"), device_id());
     else voice_get(out, cap);
 }
 
@@ -141,13 +142,13 @@ static void open_wave(voice_fault_t f)
     lv_anim_delete(wave, set_y);
     lv_obj_clean(cover);
     int top = look->button ? HIGH : LOW;
-    if (look->text) lv_snprintf(text, sizeof(text), "%s", look->text);
+    if (look->text) lv_snprintf(text, sizeof(text), "%s", tr(look->text));
     else detail(f, text, sizeof(text));
-    wave = fault_wave(cover, top, look->icon, look->title, text);
+    wave = fault_wave(cover, top, look->icon, tr(look->title), text);
     if (look->button) {
         lv_obj_t *b = stage_button(wave, 24, 592 - top, 672, 104, STAGE_INK, press);
         lv_obj_set_style_radius(b, 36, 0);
-        lv_obj_center(lbl(b, fonts_make(36), lv_color_hex(0x1a1530), 0, 0, look->button));
+        lv_obj_center(lbl(b, fonts_make(36), lv_color_hex(0x1a1530), 0, 0, tr(look->button)));
     }
     lv_obj_remove_flag(cover, LV_OBJ_FLAG_HIDDEN);
     ease(cover, set_opa, 0, home_main() && !alert_active() ? 89 : 214);

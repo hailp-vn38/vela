@@ -197,6 +197,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
 | `/data/place` | nơi xem thời tiết | – |
 | `/data/news_seen` | tin mới nhất đã xem | 0 |
+| `/data/language` | ngôn ngữ giao diện: 0 tiếng Việt, 1 tiếng Anh | 0 |
 | `/data/web_on` | trang web của panel: 1 bật, 0 tắt | 1 |
 | `/data/web_pin`, `/data/web_token` | mã PIN và khóa đăng nhập của trang web, **bí mật**, tự tạo | – |
 | `/data/reminders` | lời nhắc, một dòng JSON | – |

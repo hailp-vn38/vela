@@ -1,5 +1,6 @@
 /* Màn nhạc: nền theo màu bài hát, đĩa lớn tràn mép, tên bài, thanh tua và hàng nút. Thiết kế: docs/giao-dien.md */
 #include "disc.h"
+#include "lang.h"
 #include "lyrics.h"
 #include "music_data.h"
 #include "music_parts.h"
@@ -38,7 +39,7 @@ static void show_progress(void)
 static void show_speaker(void)
 {
     const speakers_t *s = speakers();
-    const char *name = s->linking >= 0 ? "Đang nối" : s->on >= 0 ? speaker_at(s->on)->name : "";
+    const char *name = s->linking >= 0 ? tr("Đang nối") : s->on >= 0 ? speaker_at(s->on)->name : "";
     lv_obj_set_x(speaker_btn, lv_obj_has_flag(words_btn, LV_OBJ_FLAG_HIDDEN) ? 40 : 188);
     if (!strcmp(lv_label_get_text(speaker_lbl), name) && lv_obj_get_style_width(speaker_btn, 0) > 0) return;
     const lv_font_t *f = lv_obj_get_style_text_font(speaker_lbl, 0);
@@ -166,7 +167,7 @@ static void create(lv_obj_t *root)
     lv_obj_set_style_opa(words_btn, LV_OPA_50, LV_STATE_PRESSED);
     lv_obj_add_event_cb(words_btn, open_lyrics, LV_EVENT_CLICKED, NULL);
     lbl(words_btn, icon_font(36), ink, 22, 16, icon_utf8("format-quote-close"));
-    lbl(words_btn, fonts_make(28), ink, 66, (68 - fonts_make(28)->line_height) / 2, "Lời");
+    lbl(words_btn, fonts_make(28), ink, 66, (68 - fonts_make(28)->line_height) / 2, tr("Lời"));
     speaker_btn = box(page, 0, 68, MUSIC_DARK);
     lv_obj_set_y(speaker_btn, 336);
     lv_obj_set_style_radius(speaker_btn, 34, 0);

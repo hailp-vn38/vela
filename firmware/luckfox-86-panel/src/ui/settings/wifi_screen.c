@@ -4,6 +4,7 @@
  * Mỗi trang (danh sách, mật khẩu, đang nối, quên mạng) dựng lại cả màn. Lệnh wpa_cli chạy ở luồng nền (platform/wifi.c);
  * timer 200 ms đọc kết quả khi wifi_version() đổi. */
 #include "keyboard.h"
+#include "lang.h"
 #include "screens.h"
 #include "setup.h"
 #include "stage.h"
@@ -86,15 +87,15 @@ static void pass_eye(lv_event_t *e)
 static void build_pass(void)
 {
     char t[120];
-    snprintf(t, sizeof(t), "Mật khẩu của %s", sel_ssid);
+    snprintf(t, sizeof(t), tr("Mật khẩu của %s"), sel_ssid);
     stage_backdrop(root_obj, setup_pass_data, setup_pass_size);
-    page_title(wrong_pass ? "Sai mật khẩu, nhập lại nhé" : t);
+    page_title(wrong_pass ? tr("Sai mật khẩu, nhập lại nhé") : t);
     ta = stage_input(root_obj, 112, 548, 104, 40, wrong_pass);
     lv_obj_set_style_pad_right(ta, 92, 0);
     lv_textarea_set_password_mode(ta, true);
     lv_textarea_set_password_show_time(ta, 800);
     lv_textarea_set_max_length(ta, 63);
-    lv_textarea_set_placeholder_text(ta, "Từ 8 ký tự");
+    lv_textarea_set_placeholder_text(ta, tr("Từ 8 ký tự"));
     lv_obj_t *eye = header_btn(root_obj, 486, 122, "eye-off", pass_eye);
     lv_obj_set_style_text_color(eye, wrong_pass ? STAGE_INK : DARK, 0);
     eye_lbl = lv_obj_get_child(eye, 0);
@@ -117,13 +118,13 @@ static void forget(lv_event_t *e)
 static void build_forget(void)
 {
     stage_backdrop(root_obj, setup_pass_data, setup_pass_size);
-    page_title("Quên mạng này?");
+    page_title(tr("Quên mạng này?"));
     stage_title(root_obj, 54, 38, 180, sel_ssid);
-    stage_text(root_obj, 40, 350, "Mật khẩu đã lưu sẽ bị xóa.");
+    stage_text(root_obj, 40, 350, tr("Mật khẩu đã lưu sẽ bị xóa."));
     lv_obj_t *no = stage_button(root_obj, 24, 592, 329, 104, ROW, to_list);
-    lv_obj_center(lbl(no, fonts_make(36), STAGE_INK, 0, 0, "Giữ lại"));
+    lv_obj_center(lbl(no, fonts_make(36), STAGE_INK, 0, 0, tr("Giữ lại")));
     lv_obj_t *yes = stage_button(root_obj, 367, 592, 329, 104, STAGE_RED, forget);
-    lv_obj_center(lbl(yes, fonts_make(36), STAGE_INK, 0, 0, "Quên mạng"));
+    lv_obj_center(lbl(yes, fonts_make(36), STAGE_INK, 0, 0, tr("Quên mạng")));
 }
 
 /* ---------- danh sách ---------- */
@@ -167,8 +168,8 @@ static void add_row(int i, const char *ip)
     lv_label_set_long_mode(s, LV_LABEL_LONG_DOT);
     lv_obj_set_size(s, n->current ? 350 : 490, f->line_height);
     lv_obj_align(s, LV_ALIGN_LEFT_MID, 96, 0);
-    lv_obj_t *end = n->current ? lbl(r, FONT_BODY, text, 0, 0, ip[0] ? ip : "Đang dùng")
-                  : n->saved ? lbl(r, FONT_BODY, text, 0, 0, "Đã lưu")
+    lv_obj_t *end = n->current ? lbl(r, FONT_BODY, text, 0, 0, ip[0] ? ip : tr("Đang dùng"))
+                  : n->saved ? lbl(r, FONT_BODY, text, 0, 0, tr("Đã lưu"))
                   : n->secured ? lbl(r, icon_font(30), text, 0, 0, icon_utf8("lock")) : NULL;
     if (!end) return;
     lv_obj_set_style_text_opa(end, n->current ? LV_OPA_COVER : LV_OPA_60, 0);
@@ -180,7 +181,7 @@ static void fill_list(const wifi_status_t *st, bool scanning)
     int32_t y = lv_obj_get_scroll_y(list);
     lv_obj_clean(list);
     for (int i = 0; i < n_nets; i++) add_row(i, st->ip);
-    if (!n_nets) stage_text(list, 0, 0, scanning ? "Đang tìm mạng quanh đây" : "Không thấy mạng nào");
+    if (!n_nets) stage_text(list, 0, 0, scanning ? tr("Đang tìm mạng quanh đây") : tr("Không thấy mạng nào"));
     lv_obj_update_layout(list);
     lv_obj_scroll_to_y(list, y, LV_ANIM_OFF);
     lv_obj_set_style_opa(refresh_btn, scanning ? LV_OPA_40 : LV_OPA_COVER, 0);
@@ -194,7 +195,7 @@ static void build_list(void)
     bool back = !setup_running();
     stage_backdrop(root_obj, setup_wifi_data, setup_wifi_size);
     if (back) stage_header_btn(root_obj, 8, 40, "chevron-left", leave);
-    lv_obj_set_width(stage_title(root_obj, 76, back ? 88 : 36, 117, "Chọn Wi-Fi"), 530);
+    lv_obj_set_width(stage_title(root_obj, 76, back ? 88 : 36, 117, tr("Chọn Wi-Fi")), 530);
     if (note[0]) stage_text(root_obj, back ? 92 : 42, 168, note);
     refresh_btn = stage_header_btn(root_obj, 624, 0, "refresh", rescan);
 
@@ -234,7 +235,7 @@ static void build(void *unused)
     if (!root_obj) return;                    /* đã rời màn này */
     lv_obj_clean(root_obj);
     if (page == PAGE_PASS) build_pass();
-    else if (page == PAGE_SAIL) stage_sail(root_obj, setup_sail_data, setup_sail_size, 0x15122f, 0xff8d5c, sel_ssid, "Đang kết nối Wi-Fi");
+    else if (page == PAGE_SAIL) stage_sail(root_obj, setup_sail_data, setup_sail_size, 0x15122f, 0xff8d5c, sel_ssid, tr("Đang kết nối Wi-Fi"));
     else if (page == PAGE_FORGET) build_forget();
     else build_list();
     sync();
