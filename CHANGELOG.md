@@ -4,22 +4,26 @@
 
 ## [Chưa phát hành]
 
+## [0.5.0] - 2026-12-28
+
 ### Thêm
 - Cập nhật firmware từ Admin Web: tải bản build lên trang **Firmware**, chọn bản cho từng thiết bị, theo dõi kết quả. Thiết bị tự tải và quay về bản cũ nếu bản mới hỏng. Bo ESP32 còn nạp được qua USB ngay trên trình duyệt. Chưa thử trên bo thật. Xem [thiết kế](docs/firmware-update-design.md) và [ADR 0177](docs/adr/0177-device-firmware-updates.md).
 - Server tự sao lưu ba database cùng cài đặt agent mỗi ngày vào `data/backups/<ngày>/` và giữ 7 ngày; lệnh `vela-server restore-database <thư mục hoặc file>` khôi phục toàn bộ khi server dừng.
-- Firmware cho Luckfox Pico 86 Panel 1408: trợ lý giọng nói trên panel cảm ứng, chạm để nói, chỉnh Wi-Fi và server ngay trên màn. Chưa kiểm trên bo thật. Xem [firmware/luckfox-86-panel](firmware/luckfox-86-panel/README.md).
+- Firmware cho Luckfox Pico 86 Panel 1408: trợ lý trên panel cảm ứng, gọi bằng "Alexa" hoặc chạm để nói; nhạc YouTube Music kèm lời bài hát, thời tiết, tin tức, lịch âm, hẹn giờ, lời nhắc, báo thức, việc cần làm; ba cảnh nền; tiếng Việt và tiếng Anh; trang web để điều khiển từ điện thoại; tự cập nhật. Mới chạy trên bản giả lập, chưa kiểm trên bo thật. Xem [hướng dẫn sử dụng](firmware/luckfox-86-panel/docs/huong-dan-su-dung.md).
+- Wiki: nguồn vừa nạp được agent `wiki_reviewer` đối chiếu với bản gốc và tự sửa một lần trước khi tổng hợp. Xem [ADR 0178](docs/adr/0178-review-ingested-wiki-sources.md).
+- TTS: provider `bambu_onnx` cho giọng Bambu Breeze.
 - Admin Web: **Inference API → API** liệt kê mọi endpoint `/v1` kèm tham số, ví dụ curl/Python/Node, response mẫu và bảng lỗi.
 - Inference API: `POST /v1/audio/speech` đọc văn bản bằng TTS provider của server và gửi audio dần (`wav`, `pcm`; chưa có `mp3`). `/v1/models` liệt kê thêm `tts/<key>` và `tts`; Usage có số ký tự đã đọc. Xem [Inference API](docs/api/inference-api.md) và [ADR 0174](docs/adr/0174-inference-api-speech.md).
 - Admin Web: nút **Khởi động lại server** ở Hệ thống → Cài đặt hệ thống, không cần vào máy chủ. Server tắt êm rồi tự chạy lại.
-- Tin tức: crate `news` thu thập RSS theo lịch (`news.sqlite` riêng), dịch tiêu đề qua LLM, xem chi tiết bài dạng Markdown qua browser role `News` (cache 7 ngày). REST `/api/admin/news/*` và page Tin tức trong admin web (danh sách, chi tiết, nguồn, chủ đề, settings, nút Làm mới ngay). Xem [Flow 18](docs/flows/18-news.md).
 - Tin tức: tải sẵn nội dung bài sau mỗi lượt thu thập, gắn nhãn bài nào đọc được, bài ngoại ngữ có tóm tắt AI đầy đủ ý; mở bài hiện bản gốc ngay trong lúc dịch. Xem [ADR 0175](docs/adr/0175-news-content-fetched-ahead.md).
-- Tin tức: Settings chọn được LLM dùng để dịch trong các LLM chat ở config và database (`llm_provider`, mặc định là LLM mặc định của server).
 - Tin tức: Settings chọn được mốc xoá bài cũ từ 1 đến 7 ngày (`retention_days`, mặc định vẫn 90 ngày). Lưu mốc mới là xoá ngay; bài đã xoá không bị RSS thêm lại.
 - Admin Web: Gateway Model có health ngay từ trạng thái lease (không cần traffic trước); dropdown provider hiện model đang chọn bị tắt hoặc thiếu tag kèm lý do và link sửa; tạo model ngoài preset phải xác nhận tags trước khi lưu.
 - Inference API: cảnh báo lúc khởi động khi bật `/v1` mà `llm_concurrency < 3`.
 
 ### Thay đổi
-- **Backup trước khi nâng cấp:** migration `0005` xóa hẳn 17 bảng của engine Job/plugin/Knowledge cũ trong `vela.db`, kể cả khi còn dữ liệu. Server không còn đọc các bảng này.
+- **Không nâng cấp được database từ v0.4.0 trở về trước:** toàn bộ migration cũ đã gộp thành một schema gốc, nên server báo `database_schema_incompatible` và không khởi động với database cũ. Import backup từ bản cũ cũng không được hỗ trợ. Hãy cài mới vào thư mục khác, hoặc ghim `--version v0.4.0`.
+- **Cần sửa config:** provider, model và mặc định của server chỉ quản lý trên Admin Web. Còn `[providers]` hoặc `[provider_defaults]` trong file thì server không khởi động. Xem [ADR 0171](docs/adr/0171-web-managed-models-and-providers.md).
+- Gỡ Muse: tool `muse_task`, sub-agent `cloud_worker` và provider Muse. Xem [ADR 0170](docs/adr/0170-remove-muse.md).
 - Admin Web: trang Tổng quan được dựng lại: mở đầu bằng tình trạng hiện tại và việc cần xử lý, sơ đồ đường đi của giọng nói qua VAD, ASR, LLM, TTS, agent kèm trạng thái thiết bị, mức dùng model 7 ngày. Khối tài nguyên máy chủ hiện lại (bản trước bị ẩn).
 - Số luồng ONNX (`runtime.onnx.threads.*`) không ghi trong config được tự giảm lúc khởi động, tối đa bằng nửa số nhân CPU. Máy từ 8 nhân trở lên không đổi.
 - **Cần sửa config:** các cài đặt vận hành chuyển từ file sang Hệ thống → Cài đặt hệ thống trên Admin web; còn khóa cũ trong file thì server không khởi động và nêu tên từng khóa. Giá trị cũ không tự chuyển, hãy ghi lại trước khi xóa rồi nhập trên web. Gồm: `[device_push]`, `[browser.crawl]`, `[browser.site_auth]`, `[browser.news]`, `[llm]`, `mcp.result_delivery`, `mcp.tool_policy`, ngưỡng và độ dài mẫu giọng trong `[speaker_recognition]`, `enabled`/`transport`/`code_ttl_seconds` của enrollment, `enabled`/`retention_days` của `[database.history]`, `api.inference_api_enabled`, và `enabled` của `[vision]`, `[system_mcp]`, `[memory]`, `[wiki]`, `[orchestrator]`. `VOICE_INFERENCE_API_ENABLED` hết tác dụng. Xem [ADR 0173](docs/adr/0173-system-settings-on-the-admin-web.md).
@@ -66,6 +70,12 @@
 - Provider Runtime Manager: gỡ một model chậm không còn chặn các provider khác nạp hoặc trả runtime.
 - Provider Runtime Manager: khi thiếu RAM thật, nạp model mới sẽ gỡ model local đang rảnh thay vì từ chối ngay ([ADR 0165](docs/adr/0165-adaptive-provider-runtime-memory-admission.md)).
 - Provider Runtime Manager: ước lượng RAM đo bằng physical footprint trên macOS và không thấp hơn 1/4 giá trị mặc định; chỉnh mặc định theo số đo cho `kokoro_vi_onnx`, `zerotts_onnx`, `vieneu` (1,5 GiB mỗi worker) và `sensevoice_sherpa_offline` (768 MiB mỗi worker).
+
+## [0.4.0] - 2026-12-09
+
+### Thêm
+- Tin tức: crate `news` thu thập RSS theo lịch (`news.sqlite` riêng), dịch tiêu đề qua LLM, xem chi tiết bài dạng Markdown qua browser role `News` (cache 7 ngày). REST `/api/admin/news/*` và page Tin tức trong admin web (danh sách, chi tiết, nguồn, chủ đề, settings, nút Làm mới ngay). Xem [Flow 18](docs/flows/18-news.md).
+- Tin tức: Settings chọn được LLM dùng để dịch trong các LLM chat ở config và database (`llm_provider`, mặc định là LLM mặc định của server).
 
 ## [0.2.4] - 2026-12-08
 
