@@ -35,6 +35,9 @@ impl KnowledgeState {
             return Some(wiki.clone());
         }
         let vault_dir = &config.wiki.vault_dir;
+        // A synced vault may already have a SCHEMA.md on the remote; writing one here would
+        // win the first merge over it.
+        let new_vault = is_missing_or_empty(vault_dir) && !self.sync.effective().enabled;
         let remote = self.sync.remote();
         let opened = std::fs::create_dir_all(vault_dir)
             .map_err(|error| wiki::WikiError::Io(error.to_string()))
@@ -44,11 +47,26 @@ impl KnowledgeState {
                     .open()
             });
         match opened {
-            Ok(opened) => Some(self.wiki.get_or_init(|| opened).clone()),
+            Ok(opened) => {
+                if new_vault
+                    && opened.is_writable()
+                    && let Err(error) = opened.maintain().apply_template(config.wiki.template)
+                {
+                    tracing::warn!(event = "wiki_template_failed", %error, "New wiki has no SCHEMA.md");
+                }
+                Some(self.wiki.get_or_init(|| opened).clone())
+            }
             Err(error) => {
                 tracing::warn!(event = "wiki_open_failed", %error, "Shared wiki could not open");
                 None
             }
         }
+    }
+}
+
+fn is_missing_or_empty(dir: &std::path::Path) -> bool {
+    match std::fs::read_dir(dir) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
     }
 }

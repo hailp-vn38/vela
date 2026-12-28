@@ -89,3 +89,30 @@ fn concurrent_first_opens_share_one_writable_wiki() {
     assert!(opened.iter().all(Wiki::is_writable));
     assert!(state.get_or_init_wiki().unwrap().is_writable());
 }
+
+#[test]
+fn the_configured_template_applies_to_a_new_vault_only() {
+    let temp = tempfile::tempdir().unwrap();
+    let open = |name: &str, sync: bool| {
+        let root = temp.path().join(name);
+        let mut state = state_with_vault(&root);
+        let config = Arc::make_mut(&mut state.config);
+        config.wiki.template = wiki::TemplateId::Business;
+        if sync {
+            config.wiki.sync.enabled = true;
+            state.knowledge.sync = Arc::new(super::WikiSyncControl::new(
+                &config.wiki.sync,
+                &super::sync_dir(&root),
+            ));
+        }
+        state.get_or_init_wiki().expect("the wiki opens");
+        std::fs::read_to_string(root.join("SCHEMA.md")).ok()
+    };
+
+    let schema = open("new", false).expect("a new vault gets SCHEMA.md");
+    assert!(schema.starts_with("# Wiki Schema — Business"));
+
+    std::fs::create_dir_all(temp.path().join("existing/wiki")).unwrap();
+    assert_eq!(open("existing", false), None);
+    assert_eq!(open("synced", true), None);
+}

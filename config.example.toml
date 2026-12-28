@@ -424,7 +424,8 @@ url = "sqlite://data/server/vela.db"
 [wiki]
 # Thư mục chứa các trang Markdown.
 #vault_dir = "data/wiki-vault"
-# Mẫu dùng khi tạo kho mới: "research", "reading", "personal", "business" hoặc "general".
+# Mẫu SCHEMA.md khi tạo kho mới: "research", "reading", "personal", "business" hoặc "general".
+# Không áp dụng cho kho đã có hoặc khi đang bật đồng bộ (SCHEMA.md lấy từ repo).
 #template = "research"
 
 # Cho ứng dụng ngoài (Claude Code, Codex...) đọc và ghi kho tri thức. Cài đặt đã lưu trên web ở
