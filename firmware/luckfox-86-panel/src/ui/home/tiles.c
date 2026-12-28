@@ -1,9 +1,11 @@
 #include "tiles.h"
 #include "countdown.h"
 #include "disc.h"
+#include "lang.h"
 #include "music_data.h"
 #include "reminder.h"
 #include "screens.h"
+#include "todo.h"
 #include "widgets.h"
 #include <string.h>
 
@@ -11,6 +13,7 @@
 #define H 272
 #define GAP 14
 #define SIDE 264
+#define LISTED 3                              /* số việc cần làm kể tên trong ô lớn */
 #define DARK lv_color_hex(0x1a1530)
 
 static lv_obj_t *area, *count_tile, *count_lbl, *play_icon;
@@ -18,6 +21,7 @@ static music_t shown;
 static bool fresh;
 static char count_name[80];                   /* rỗng: không hẹn giờ */
 static char rem_at[8], rem_text[REMINDER_TEXT + 24];          /* rỗng: không có lời nhắc */
+static int todo_seen, todo_n;                 /* todo_n = 0: không có ô việc cần làm */
 static uint32_t *disc_px;
 static lv_image_dsc_t disc_dsc;
 
@@ -34,6 +38,8 @@ static void open_music(lv_event_t *e) { (void)e; screen_open(&screen_music); }
 static void pause_music(lv_event_t *e) { (void)e; music_command(MUSIC_PAUSE, 0); }
 static void open_timer(lv_event_t *e) { (void)e; screen_open(&screen_timer); }
 static void open_reminder(lv_event_t *e) { (void)e; screen_open(&screen_reminder); }
+
+static void open_todo(lv_event_t *e) { (void)e; screen_open(&screen_todo); }
 
 static void music_tile(int w)
 {
@@ -73,17 +79,56 @@ static void music_tile(int w)
     lv_obj_center(play_icon);
 }
 
-/* Số ở trên, nhãn ở dưới; ô rộng (không có nhạc) dùng chữ lớn hơn */
+/* Số ở trên, nhãn ở dưới; ô rộng (không có nhạc) dùng chữ lớn hơn, ô thấp (ba ô chồng nhau) chữ nhỏ hơn */
 static lv_obj_t *number_tile(lv_obj_t *o, int w, int h, bool large, const char *num, const char *text)
 {
-    int top = (h - (large ? 112 : 88)) / 2;
-    lv_obj_t *n = text_at(o, fonts_make(large ? 64 : 50), DARK, 22, top + (large ? 61 : 46), num);
-    lv_font_t *f = large ? fonts_make(28) : FONT_BODY;
-    lv_obj_t *t = text_at(o, f, DARK, 22, top + (large ? 104 : 80), text);
+    bool low = h < 100;
+    int top = (h - (large ? 112 : low ? 66 : 88)) / 2;
+    lv_obj_t *n = text_at(o, low ? fonts_exact(34) : fonts_make(large ? 64 : 50), DARK, 22, top + (large ? 61 : low ? 31 : 46), num);
+    lv_font_t *f = large ? fonts_make(28) : low ? fonts_exact(20) : FONT_BODY;
+    lv_obj_t *t = text_at(o, f, DARK, 22, top + (large ? 104 : low ? 58 : 80), text);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_set_size(t, w - 44, f->line_height);
     squeeze(t, w - 44);
     return n;
+}
+
+/* Ô cao hết khu: số việc còn lại và mấy việc đầu */
+static void todo_list(lv_obj_t *o, int w)
+{
+    char left[32];
+    bool wide = w > SIDE;
+    int x = wide ? 24 : 18, dot = wide ? 30 : 26, k = 0;
+    lv_snprintf(left, sizeof(left), tr_n("Còn %d việc", todo_n), todo_n);
+    lv_obj_set_style_text_opa(text_at(o, FONT_BODY, DARK, x, 46, left), 191, 0);
+    for (int i = 0; i < todo_open && k < LISTED; i++) {
+        if (todo[i].ticked) continue;
+        int mid = 94 + 60 * k++, at = x + dot + (wide ? 16 : 10);
+        lv_font_t *f = wide ? fonts_make(34) : FONT_BODY;
+        lv_obj_t *c = box(o, dot, dot, DARK);
+        lv_obj_set_pos(c, x, mid - dot / 2);
+        lv_obj_set_style_radius(c, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_opa(c, 0, 0);
+        lv_obj_set_style_border_width(c, 4, 0);
+        lv_obj_set_style_border_color(c, DARK, 0);
+        lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_t *t = text_at(o, f, DARK, at, mid + (wide ? 12 : 9), todo[i].text);
+        lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
+        lv_obj_set_size(t, w - at - 14, f->line_height);
+    }
+}
+
+static void todo_tile(int x, int y, int w, int h)
+{
+    lv_obj_t *o = tile(x, y, w, h, lv_color_hex(0xffa3bd));
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(o, open_todo, LV_EVENT_CLICKED, NULL);
+    if (h == H) { todo_list(o, w); return; }
+    char left[32];
+    int i = 0;
+    while (todo[i].ticked) i++;
+    lv_snprintf(left, sizeof(left), tr_n("%d việc", todo_n), todo_n);
+    number_tile(o, w, h, false, left, todo[i].text);
 }
 
 /* Phần thời gian còn lại */
@@ -109,17 +154,19 @@ static void clear(void)
 static void build(void)
 {
     bool music = music_now()->on, rem = rem_at[0], cnt = count_name[0];
-    int side = rem + cnt;
+    bool todos = todo_n, big = music || todos;           /* không có nhạc thì việc cần làm đứng vào chỗ của nhạc */
+    int side = rem + cnt + (music && todos), first = side ? W - SIDE - GAP : W;
     clear();
-    if (music) music_tile(side ? W - SIDE - GAP : W);
-    int w = music ? SIDE : side == 2 ? (W - GAP) / 2 : W, h = music && side == 2 ? (H - GAP) / 2 : H;
-    int x = music ? W - SIDE : 0, y = 0;
+    if (music) music_tile(first);
+    else if (todos) todo_tile(0, 0, first, H);
+    int w = big ? SIDE : side == 2 ? (W - GAP) / 2 : W, h = big && side ? (H - GAP * (side - 1)) / side : H;
+    int x = big ? W - SIDE : 0, y = 0;
     if (rem) {
         lv_obj_t *o = tile(x, y, w, h, lv_color_hex(0xffc15a));
         lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(o, open_reminder, LV_EVENT_CLICKED, NULL);
-        number_tile(o, w, h, !music, rem_at, rem_text);
-        if (music) y = H - h;
+        number_tile(o, w, h, !big, rem_at, rem_text);
+        if (big) y += h + GAP;
         else x = W - w;
     }
     if (cnt) {
@@ -127,8 +174,9 @@ static void build(void)
         lv_obj_add_flag(count_tile, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(count_tile, open_timer, LV_EVENT_CLICKED, NULL);
         lv_obj_add_event_cb(count_tile, draw_left, LV_EVENT_DRAW_MAIN_END, NULL);
-        count_lbl = number_tile(count_tile, w, h, !music, "", count_name);
+        count_lbl = number_tile(count_tile, w, h, !big, "", count_name);
     }
+    if (music && todos) todo_tile(x, H - h, w, h);
 }
 
 /* "18:00" và "Uống thuốc"; không phải hôm nay thì "Mai: Mang ô đi làm" */
@@ -159,11 +207,13 @@ bool tiles_update(void)
         shown.paused = music_now()->paused;
         if (play_icon) set_text(play_icon, icon_utf8(music_now()->paused ? "play" : "pause"));
     }
-    if (!fresh || !same_song(&shown, music_now()) || strcmp(name, count_name) || strcmp(at, rem_at) || strcmp(text, rem_text)) {
+    if (!fresh || !same_song(&shown, music_now()) || strcmp(name, count_name) || strcmp(at, rem_at) || strcmp(text, rem_text) || todo_seen != todo_rev) {
         lv_strcpy(rem_at, at);
         lv_strcpy(rem_text, text);
         lv_strcpy(count_name, name);
         shown = *music_now();
+        todo_seen = todo_rev;
+        todo_n = todo_left();
         fresh = true;
         build();
     }
@@ -175,7 +225,7 @@ bool tiles_update(void)
             lv_obj_invalidate(count_tile);
         }
     }
-    return music_now()->on || rem_at[0] || next >= 0;
+    return music_now()->on || rem_at[0] || next >= 0 || todo_n;
 }
 
 void tiles_show(bool on)

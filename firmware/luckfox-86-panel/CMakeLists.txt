@@ -19,7 +19,7 @@ find_package(Threads REQUIRED)
 
 set(CORE_SRC src/net/tcp.c src/net/http.c src/net/ws.c src/net/weather.c src/net/news.c src/net/device.c src/net/sha256.c src/net/update.c src/net/web.c src/net/web_album.c src/net/web_place.c src/net/web_music.c src/audio/mic.c src/audio/speaker.c src/audio/player.c src/audio/player_bin.c src/audio/music_catalog.c src/audio/song_lyrics.c src/audio/chime.c
   src/voice/protocol.c src/voice/model.c src/voice/mcp.c src/voice/session.c src/voice/voice.c src/voice/voice_demo.c src/platform/storage.c src/platform/quiet.c src/platform/log.c src/platform/utf8.c src/platform/lang.c src/platform/lang_en.c
-  src/panel/reminder.c src/panel/countdown.c src/panel/lunar.c src/panel/briefing.c src/panel/pin_grid.c src/panel/album.c src/panel/scenery.c src/panel/slogan.c src/panel/web_action.c)
+  src/panel/reminder.c src/panel/todo.c src/panel/countdown.c src/panel/lunar.c src/panel/briefing.c src/panel/pin_grid.c src/panel/album.c src/panel/scenery.c src/panel/slogan.c src/panel/web_action.c)
 set(WARN -Wall -Wextra -Wno-format-truncation -Wno-missing-field-initializers)
 set_source_files_properties(${CORE_SRC} PROPERTIES COMPILE_OPTIONS "${WARN}")
 if(PLATFORM STREQUAL "sim")
@@ -46,7 +46,7 @@ add_library(core STATIC ${CORE_SRC} ${WEB_C} third_party/cjson/cJSON.c)
 target_include_directories(core PUBLIC src/net src/audio src/voice src/platform src/panel third_party/cjson)
 target_link_libraries(core PUBLIC opus Threads::Threads m PRIVATE civetweb)
 target_compile_definitions(core PUBLIC _GNU_SOURCE _FILE_OFFSET_BITS=64)      # ARM 32 bit: thiếu thì readdir, stat trên ext4 có thể báo tràn và coi thư mục là rỗng
-set(UI_DIRS src/ui/shell src/ui/parts src/ui/home src/ui/talk src/ui/music src/ui/news src/ui/album src/ui/weather src/ui/clock src/ui/settings src/ui/demo)
+set(UI_DIRS src/ui/shell src/ui/parts src/ui/home src/ui/talk src/ui/music src/ui/news src/ui/album src/ui/weather src/ui/clock src/ui/todo src/ui/settings src/ui/demo)
 
 # Từ đánh thức: TFLite Micro (kernel C++ thuần, không dùng esp_nn) + bộ trích đặc trưng + model nhúng vào binary
 set(TFLM ${CMAKE_CURRENT_SOURCE_DIR}/third_party/tflite-micro)
@@ -80,7 +80,7 @@ if(PLATFORM STREQUAL "test")
   add_executable(test_wake_word tests/test_wake_word.c)
   target_link_libraries(test_wake_word PRIVATE wake_word)
   target_compile_definitions(core PRIVATE LOCK_S=1 APPLY_S=1 WAKE_QUIET_S=1 TRIAL_ALIVE_S=1 TRIAL_LIMIT_S=2 TRIAL_RETRY_S=1 SCENERY_EVERY_S=1 SCENERY_RETRY_S=1)
-  foreach(t protocol mcp session update weather news storage quiet player countdown reminder briefing pin_grid lunar lang web web_action album scenery)
+  foreach(t protocol mcp session update weather news storage quiet player countdown reminder todo briefing pin_grid lunar lang web web_action album scenery)
     add_executable(test_${t} tests/test_${t}.c)
     target_link_libraries(test_${t} PRIVATE core)
   endforeach()

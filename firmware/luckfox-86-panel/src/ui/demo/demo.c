@@ -14,6 +14,7 @@
 #include "screens.h"
 #include "speaker.h"
 #include "speakers.h"
+#include "todo.h"
 #include "voice.h"
 #include "voice_demo.h"
 #include <math.h>
@@ -58,6 +59,15 @@ static void demo_reminders(int n)
         if (at <= now || (i == 2 && today.tm_hour < 21)) continue;    /* việc khuya chỉ hiện khi xem bản đêm */
         reminder_add(at, i == 0 ? EVERY_DAY : i == 3 ? 31 : 0, false, n == 1 ? "Gọi cho mẹ hỏi chuyến xe về quê cuối tuần này" : WORK[i].text);
     }
+}
+
+/* left việc chưa xong và done việc đã xong; một việc thì lấy câu dài */
+static void demo_todos(int left, int done)
+{
+    static const char *const WORK[] = { "Mua sữa", "Đóng tiền điện", "Gửi xe đi rửa", "Đặt vé về quê", "Thay lõi lọc nước", "Trả sách thư viện", "Tưới cây ban công" };
+    static const char *const DONE[] = { "Cắt tóc", "Lau bếp", "Gấp quần áo", "Mua pin đồng hồ", "Giặt rèm", "Gọi thợ sửa ống nước", "Đổ rác" };
+    for (int i = 0; i < done && i < 7; i++) todo_finish(todo_add(DONE[i]));
+    for (int i = 0; i < left && i < 7; i++) todo_add(left == 1 ? "Mua sữa, trứng, bánh mì và ít trái cây cho bữa sáng cả tuần" : WORK[i]);
 }
 
 /* ---- các phiên thoại diễn sẵn: việc làm khi bắt đầu trả lời ---- */
@@ -263,6 +273,8 @@ void demo_init(const char *what)
         int n = atoi(strstr(what, "viec") + 4);
         demo_reminders(n ? n : 4);
     }
+    const char *todos = strstr(what, "canlam");           /* canlam42: còn bốn việc, đã xong hai */
+    if (todos) demo_todos(todos[6] - '0', todos[7] - '0');
     const char *timers = strstr(what, "hengio");
     if (timers) {
         count_down(473, 600, "Luộc trứng");

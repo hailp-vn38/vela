@@ -321,16 +321,16 @@ static void build_swipes(void)
 
 static void app_tile(int k, int app, const char *name, const char *icon)
 {
-    lv_obj_t *o = tile(24 + k % 3 * 228, Y + k / 3 * 182, 216, 170, shown.gesture[nav.picking] == app, pick_app, app);
+    lv_obj_t *o = tile(24 + k % 4 * 171, Y + k / 4 * 182, 159, 170, shown.gesture[nav.picking] == app, pick_app, app);
     lv_obj_align(sign(o, 60, 0, 0, icon), LV_ALIGN_TOP_MID, 0, 30);
-    lv_obj_align(squeeze(word(o, 24, 0, 0, name), 200), LV_ALIGN_BOTTOM_MID, 0, -26);
+    lv_obj_align(squeeze(word(o, 22, 0, 0, name), 145), LV_ALIGN_BOTTOM_MID, 0, -26);
 }
 
 static void build_apps(void)
 {
     const char *name, *icon;
     app_tile(0, -1, tr("Không mở gì"), "close");
-    for (int i = 0, k = 1; k < 9 && i < 16; i++) if (app_get(i, &name, &icon)) app_tile(k++, i, name, icon);
+    for (int i = 0, k = 1; k < 12 && i < 16; i++) if (app_get(i, &name, &icon)) app_tile(k++, i, name, icon);
 }
 
 static const char *const PHOTOS[] = { [PHOTOS_OFF] = "Không", [PHOTOS_ALBUM] = "Album", [PHOTOS_SCENERY] = "Phong cảnh" };

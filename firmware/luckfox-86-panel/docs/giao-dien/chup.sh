@@ -1,5 +1,5 @@
 #!/bin/bash
-# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, ghim.html, thoi-tiet.html, hen-gio.html, loi-nhac.html, lich.html, he-thong.html, kham-pha.html, loi-bai-hat.html, loa.html và tin-tuc.html (cần Chrome và mạng để tải font icon). Dùng:
+# Xuất lại toàn bộ ảnh từ mau.html, thiet-lap-cho.html, nhac-loi.html, ba-man.html, ghim.html, thoi-tiet.html, hen-gio.html, loi-nhac.html, lich.html, he-thong.html, kham-pha.html, loi-bai-hat.html, loa.html, tin-tuc.html và viec-can-lam.html (cần Chrome và mạng để tải font icon). Dùng:
 #   docs/giao-dien/chup.sh            tất cả
 #   docs/giao-dien/chup.sh anh/do     chỉ các ảnh có tên bắt đầu như vậy
 set -u
@@ -24,6 +24,8 @@ one() {
     case "$1" in anh/a*) page=loi-bai-hat.html ;; esac
     case "$1" in anh/c*) page=loa.html ;; esac
     case "$1" in anh/d[0-9]*) page=tin-tuc.html ;; esac
+    case "$1" in anh/g*) page=viec-can-lam.html ;; esac
+    case "$1" in anh/g1[0-9]*) page=mau.html ;; esac
     case "$1" in nen/rbt-*) page=ruong-bac-thang.html ;; esac
     case "$1" in anh/c11*) page=he-thong.html ;; esac
     case "$1" in nen/thuyen) size=90,90 ;; nen/hg-thuyen) size=132,132 ;; nen/nl-chuong) size=264,264 ;; nen/nl-dong-ho) size=250,250 ;; nen/nl-song1) size=720,30 ;; nen/nl-song2) size=720,26 ;; nen/doi1) size=720,206 ;; nen/doi2) size=220,76 ;; nen/bia-nho*) size=216,216 ;; nen/bia*) size=320,320 ;; esac
@@ -171,6 +173,21 @@ anh/d9-sau-chu-de n=6&keo=300
 anh/d10-dang-lay-tin tai
 anh/d11-chua-lay-duoc loi
 anh/d12-tin-cu cu&tat
+anh/g1-viec-can-lam n=4&xong=2
+anh/g2-viec-vua-xong n=4&xong=2&vua=1
+anh/g3-viec-it n=2&xong=5
+anh/g4-viec-mot-dai n=1&xong=0&dai
+anh/g5-viec-nhieu n=7&xong=3&dai&keo=150
+anh/g6-viec-da-xong n=4&xong=5&ds
+anh/g7-viec-xong-het n=0&xong=5
+anh/g8-viec-trong n=0&xong=0
+anh/g9-viec-dem n=4&xong=2&dem
+anh/g10-chinh-viec canh=dusk&viec=4&khongnhac&khongnhacnho&khonghen
+anh/g11-chinh-viec-nhac canh=dusk&viec=4&khongnhacnho&khonghen
+anh/g12-chinh-viec-loi-nhac canh=day&viec=4&khongnhac&khonghen
+anh/g13-chinh-viec-hai-o canh=dusk&viec=4&khongnhac
+anh/g14-chinh-viec-nhac-nhac canh=day&viec=4&khonghen
+anh/g15-chinh-viec-du canh=dusk&viec=4
 anh/do-chinh canh=dusk&tatwake&do
 anh/do-nhac man=music&do
 anh/do-cai-dat man=set&do

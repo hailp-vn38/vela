@@ -1,11 +1,11 @@
 # Tool để trợ lý điều khiển panel
 
-Trạng thái ngày 22/12/2026: **đủ 16 tool đã có mã**. Đã qua `tests/run.sh`, biên dịch được cho bo, và chạy trên bản sim với server giả. **Chưa thử** với `vela-server` thật, với LLM và trên bo (mục 7).
+Trạng thái ngày 28/12/2026: **đủ 24 tool đã có mã**. Đã qua `tests/run.sh`, biên dịch được cho bo, và chạy trên bản sim với server giả. **Chưa thử** với `vela-server` thật, với LLM và trên bo (mục 7).
 
 ## 1. Kết luận
 
 - Dùng **Device MCP** đã có sẵn ở `vela-server`. Không phải sửa server.
-- Có **16 tool**: trạng thái, âm lượng, độ sáng, mở màn, nghỉ màn, hẹn giờ (3), lời nhắc (4), tắt chuông, từ đánh thức, thời tiết, tra lịch âm.
+- Có **24 tool**: trạng thái, âm lượng, độ sáng, mở màn, nghỉ màn, hẹn giờ (3), lời nhắc (4), việc cần làm (4), tắt chuông, từ đánh thức, thời tiết, tra lịch âm.
 - Relay để sau vì cần quyết định về an toàn.
 - Hết giờ thì kêu 7 hồi chuông, mỗi 1,5 giây một hồi, không nhỏ hơn mức âm lượng 30 %. Đang thoại thì đợi thoại xong mới kêu.
 
@@ -28,6 +28,7 @@ Trạng thái ngày 22/12/2026: **đủ 16 tool đã có mã**. Đã qua `tests/
 | Relay 1, 2 | phần cứng có, firmware chưa dùng | Để sau (mục 8) |
 | RS485 | phần cứng có | Không: chưa biết nối với thiết bị nào |
 | Lời nhắc, tối đa 16 cái, lặp lại theo thứ | `reminder_add`, `_put`, `_skip`, `_remove` | Có, không dùng `server_create_reminder`… của server |
+| Việc cần làm, tối đa 32 việc, không có giờ | `todo.h` | Có, `self.todo.*` |
 | Tin tức | panel lấy từ server để hiện và đọc | Không: thuộc về server |
 | Kết thúc hội thoại | server có `handle_exit_intent` | Không làm lại |
 
@@ -42,7 +43,7 @@ Tên theo kiểu `self.*` của firmware ESP32, để cấu hình theo tên trê
 | `self.get_device_status` | không | giữ nguyên |
 | `self.audio_speaker.set_volume` | `volume` 0–100 **hoặc** `delta` −100…100 | mức màu dâng, số phần trăm |
 | `self.screen.set_brightness` | `brightness` 5–100 **hoặc** `delta` −100…100 | như trên, màu cột độ sáng |
-| `self.screen.open` | `screen`: `home`, `apps`, `pins`, `weather`, `timer`, `calendar`, `reminder`, `music`, `news`, `settings` | chuyển màn |
+| `self.screen.open` | `screen`: `home`, `apps`, `pins`, `weather`, `timer`, `calendar`, `reminder`, `todo`, `music`, `news`, `settings` | chuyển màn |
 | `self.screen.sleep` | không | màn chờ, sau khi hết phiên |
 | `self.timer.start` | `seconds` 1–10800, `name` (tùy chọn) | số phút lớn, tên hẹn giờ |
 | `self.timer.update` | `id` 1–3 (tùy chọn), `add_seconds` và/hoặc `paused` | thời gian còn lại |
@@ -51,6 +52,10 @@ Tên theo kiểu `self.*` của firmware ESP32, để cấu hình theo tên trê
 | `self.reminder.list` | không | giữ nguyên |
 | `self.reminder.update` | `id` (tùy chọn), `text`, `wake_up` và/hoặc giờ như trên | giữ nguyên |
 | `self.reminder.cancel` | `id` (tùy chọn), `next_only`; hoặc `all` | giữ nguyên |
+| `self.todo.add` | `text` | giữ nguyên |
+| `self.todo.list` | không | giữ nguyên |
+| `self.todo.complete` | `id` (tùy chọn), `done` (`false` là đưa về chưa xong); hoặc `all` | giữ nguyên |
+| `self.todo.remove` | `id` (tùy chọn) hoặc `all` | giữ nguyên |
 | `self.alert.dismiss` | `snooze_minutes` 1–180 (tùy chọn) | tắt màn chuông |
 | `self.wake_word.set_enabled` | `enabled` | giữ nguyên |
 | `self.do_not_disturb.set` | `enabled`, `minutes` 1–1440 (tùy chọn, bỏ trống là tới giờ kết thúc đã chọn, mặc định 6 giờ sáng) | giữ nguyên |
@@ -79,7 +84,7 @@ Viết tiếng Anh như các tool sẵn có. Đây là phần quyết định LL
 | `self.timer.start` | Start a countdown on the panel, up to 3 hours, at most 3 at once. For "in 10 minutes" or "time my eggs". Not for a clock time or a date: use `self.reminder.create`. |
 | `self.timer.update` | Add or remove time (`add_seconds`, may be negative), pause or resume a running timer. Omit `id` when only one timer exists. |
 | `self.timer.cancel` | Cancel a running timer, or all of them. Omit `id` when only one timer exists. To stop one that is already ringing, use `self.alert.dismiss`. |
-| `self.reminder.*` | xem bảng `TOOL` trong `device_tools.c` |
+| `self.reminder.*`, `self.todo.*` | xem bảng `TOOL` trong `device_tools.c` |
 | `self.alert.dismiss` | Stop the timer or reminder alert that is showing now. For "remind me again in 10 minutes", pass `snooze_minutes`. |
 | `self.wake_word.set_enabled` | Turn listening for the wake word on or off. When it is off, the user has to tap the microphone to talk. |
 | `self.do_not_disturb.set` | Turn do not disturb on or off. While it is on, reminders show silently; alarms and timers still ring. Pass `minutes` only if the user says how long; otherwise it lasts until the end time set on the panel, normally 06:00. |
@@ -135,7 +140,7 @@ sequenceDiagram
     participant P as Luồng phiên (session.c)
     participant U as Luồng LVGL (device_panel.c)
     S->>P: initialize, tools/list (ngay sau hello)
-    P-->>S: 16 tool, một trang
+    P-->>S: 24 tool
     L->>S: self_timer_start(600, "Luộc trứng")
     S->>P: mcp tools/call id=7
     P->>U: đặt vào hộp thư, một chỗ

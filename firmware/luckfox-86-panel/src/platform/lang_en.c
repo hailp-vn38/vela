@@ -164,6 +164,12 @@ const phrase_t LANG_EN_PHRASE[] = {
     { "Luôn sáng", "Always on" }, { "Nghỉ sau ", "Sleeps after " }, { "%d hướng", "%d set" }, { "Bản ", "Version " },
     { "Hẹn gặp lại", "See you soon" }, { "Đang xóa cài đặt và khởi động lại", "Erasing settings and restarting" }, { "Đang khởi động lại", "Restarting" },
 
+    /* việc cần làm */
+    { "Việc cần làm", "To-do" }, { "Cần làm", "To-do" }, { "còn %d việc", "%d left" }, { "Còn %d việc", "%d left to do" }, { "Trống", "Empty" },
+    { "Đã xong", "Done" }, { "Đã xong %d việc", "%d done" }, { "%d việc hôm nay", "%d today" }, { "Xem lại", "Review" }, { "Làm lại", "Put back" },
+    { "Xong hết", "All" }, { "rồi", "done" }, { "việc gì", "to do" },
+    { "“thêm mua sữa vào", "“add buy milk to" }, { "việc cần làm”", "my to-do list”" },
+
     /* thoại, báo lỗi */
     { "Đang kết nối", "Connecting" }, { "Mất Wi-Fi", "Wi-Fi lost" }, { "Panel đang không có mạng.", "The panel has no network." },
     { "Không gọi được server", "Can't reach the server" }, { "Server chưa nhận panel này", "Panel not approved yet" }, { "Chưa có địa chỉ server", "No server address" },

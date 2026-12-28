@@ -5,6 +5,7 @@
 #include "reminder.h"
 #include "scenery.h"
 #include "slogan.h"
+#include "todo.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -122,6 +123,34 @@ static const char *remove_reminder(const cJSON *o)
     return "unsaved";
 }
 
+/* ---- việc cần làm ---- */
+
+static const char *add_todo(const cJSON *o)
+{
+    char text[TODO_TEXT];
+    const char *err = copy_text(get(o, "text"), text, sizeof(text));
+    if (err || !text[0]) return err ? err : BAD;
+    int i = todo_add(text);
+    if (i < 0) return "full";
+    if (todo_saved) return NULL;
+    todo_remove(i);
+    return "unsaved";
+}
+
+static const char *change_todo(const cJSON *o, bool remove)
+{
+    const cJSON *done = get(o, "done");
+    int id;
+    if (!whole(get(o, "id"), 1, 1000000000, &id) || (!remove && !cJSON_IsBool(done))) return BAD;
+    int i = todo_find(id);
+    if (i < 0) return "gone";
+    if (remove) todo_remove(i);
+    else if (cJSON_IsTrue(done)) { if (i < todo_open) todo_finish(i); }
+    else if (i >= todo_open) todo_redo(i);
+    else if (todo[i].ticked) { todo_tick(i, 0); todo_rev++; }      /* vừa chạm xong trên panel, chưa hết hạn hoàn tác; rev để màn vẽ lại */
+    return todo_saved ? NULL : "memory_only";
+}
+
 const char *web_action(const cJSON *o)
 {
     const char *name = cJSON_GetStringValue(get(o, "action"));
@@ -131,6 +160,9 @@ const char *web_action(const cJSON *o)
     if (!strcmp(name, "timer_cancel")) return timer_change(o, true);
     if (!strcmp(name, "reminder_add")) return add_reminder(o);
     if (!strcmp(name, "reminder_remove")) return remove_reminder(o);
+    if (!strcmp(name, "todo_add")) return add_todo(o);
+    if (!strcmp(name, "todo_done")) return change_todo(o, false);
+    if (!strcmp(name, "todo_remove")) return change_todo(o, true);
     if (!strcmp(name, "slogan")) {
         const char *text = cJSON_GetStringValue(get(o, "text"));
         return text ? slogan_set(text) : BAD;

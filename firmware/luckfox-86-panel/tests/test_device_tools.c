@@ -11,6 +11,7 @@
 #include "quiet.h"
 #include "reminder.h"
 #include "speaker.h"
+#include "todo.h"
 #include "voice.h"
 #include "wake_word.h"
 #include "wifi.h"
@@ -88,7 +89,7 @@ static void catalog(void)
         for (int i = 0; i < n; i++) CHECK(strcmp(names[i], names[n]));
         n++;
     }
-    CHECK(n == 20);
+    CHECK(n == 24);
     CHECK(strlen(s) < 10000);                  /* vừa một khung, không cần phân trang */
     cJSON_Delete(list);
     free(s);
@@ -145,7 +146,7 @@ static void screens(void)
     CHECK(!strcmp(opened, "reminder"));
     OK("screen.open", "{\"screen\":\"calendar\"}", "màn lịch");
     char *list = device_tools_list();
-    CHECK(strstr(list, "\"enum\":[\"home\",\"apps\",\"pins\",\"weather\",\"timer\",\"calendar\",\"reminder\",\"music\",\"news\",\"settings\"]"));
+    CHECK(strstr(list, "\"enum\":[\"home\",\"apps\",\"pins\",\"weather\",\"timer\",\"calendar\",\"reminder\",\"todo\",\"music\",\"news\",\"settings\"]"));
     free(list);
     BAD("screen.open", "{\"screen\":\"wifi\"}", "screen phải là");
     BAD("screen.open", "{}", "screen phải là");
@@ -279,6 +280,38 @@ static void reminders(void)
     OK("reminder.list", "{}", "\"reminders\":[]");
 }
 
+static void todos(void)
+{
+    char args[64];
+    todo_load();
+    BAD("todo.add", "{}", "Cần text");
+    BAD("todo.add", "{\"text\":\" \"}", "Cần text");
+    BAD("todo.complete", "{}", "Không có việc nào");
+    BAD("todo.complete", "{\"all\":true}", "Không có việc nào");
+    BAD("todo.remove", "{\"all\":1}", "true hoặc false");
+    OK("todo.list", "{}", "{\"to_do\":[],\"done_today\":[]}");
+    OK("todo.add", "{\"text\":\"Mua\\nsữa\"}", "\"Mua sữa\". Còn 1 việc.");
+    OK("todo.complete", "{}", "Đã xong \"Mua sữa\". Còn 0 việc.");
+    OK("todo.list", "{}", "\"done_today\":[{\"id\":1,\"text\":\"Mua sữa\"}]");
+    BAD("todo.remove", "{\"id\":1}", "Không có việc");         /* đã xong thì không bỏ được */
+    OK("todo.complete", "{\"done\":false}", "Đã đưa \"Mua sữa\" về việc cần làm. Còn 1 việc.");
+    OK("todo.add", "{\"text\":\"Đổ rác\"}", "Còn 2 việc.");
+    BAD("todo.complete", "{}", "Có 2 việc, cần id");
+    BAD("todo.complete", "{\"id\":99}", "Không có việc 99");
+    BAD("todo.complete", "{\"id\":\"1\"}", "số nguyên");
+    todo_tick(0, 5);                          /* vừa chạm trên màn, còn hoàn tác được */
+    snprintf(args, sizeof(args), "{\"id\":%d}", todo[1].id);
+    OK("todo.remove", args, "Đã bỏ việc \"Đổ rác\". Còn 0 việc.");
+    CHECK(!todo_open && todo_count == 1);
+    while (todo_open < TODOS) todo_add("x");
+    BAD("todo.add", "{\"text\":\"y\"}", "Đã đủ");
+    OK("todo.complete", "{\"all\":true}", "Đã xong cả 32 việc.");
+    todo_add("x");
+    todo_add("x");
+    OK("todo.remove", "{\"all\":true}", "Đã bỏ 2 việc.");
+    CHECK(!todo_open);
+}
+
 static void status(void)
 {
     bool e;
@@ -346,7 +379,7 @@ static void calendar(void)
 int main(void)
 {
     player_start(NULL);
-    catalog(); levels(); screens(); music(); timers(); reminders(); status(); quiet(); weather(); calendar();
+    catalog(); levels(); screens(); music(); timers(); reminders(); todos(); status(); quiet(); weather(); calendar();
     printf(fails ? "device_tools: %d lỗi\n" : "device_tools: ok\n", fails);
     return fails != 0;
 }

@@ -21,6 +21,10 @@ body.shot{margin:0;overflow:hidden}.shot #fit{max-width:none;width:720px;border-
 .q b{font-weight:500;font-size:50px;line-height:56px}.q span,.q b{position:relative}
 .nm .q{font-size:28px;line-height:36px;white-space:normal}.nm .q b{font-size:64px;line-height:76px}
 #fill{position:absolute;left:0;top:0;bottom:0;background:var(--mint)}
+.q.td{background:#ffa3bd;justify-content:flex-start;padding:22px 24px 0}.td em{font-style:normal;font-size:24px;line-height:32px;opacity:.75;margin-bottom:10px}
+.td p{margin:0;height:60px;display:flex;align-items:center;gap:16px;font-size:34px;line-height:44px}.td p::before{content:'';flex:none;width:30px;height:30px;border:4px solid var(--dark);border-radius:50%}
+.td p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#side .td{padding:22px 18px 0}#side .td p{font-size:24px;gap:10px}#side .td p::before{width:26px;height:26px}
+.q3 .q{line-height:26px;font-size:20px}.q3 .q b{font-size:34px;line-height:38px}
 #music{background:var(--song);color:#fff3e2}
 #set{background:#1a1530;color:#fff3e2}
 .sl{position:absolute;top:104px;width:206px;height:592px;border-radius:36px;background:#30294f;overflow:hidden;}
@@ -48,7 +52,7 @@ body.shot{margin:0;overflow:hidden}.shot #fit{max-width:none;width:720px;border-
 <div class="a" id="net" style="left:40px;top:20px;display:flex;gap:12px;align-items:center;font-size:24px"><i class="mdi mdi-wifi" style="font-size:34px" aria-hidden="true"></i>Nhà mình</div>
 <div class="ib" data-v="set" role="button" aria-label="Cài đặt" style="right:12px;top:0"><i class="mdi mdi-cog-outline"></i></div>
 <div id="time" class="a"></div><div id="date" class="a">Thứ ba, 22 tháng 12</div><div id="deg" class="a"></div>
-<div id="tiles" class="a"><div id="mus"></div><div id="side"></div></div></div>
+<div id="tiles" class="a"><div id="mus"></div><div id="viec" class="q td"></div><div id="side"></div></div></div>
 <div id="music" class="v"></div>
 <div id="set" class="v"><div class="ib" data-v="home" role="button" aria-label="Về màn chính" style="left:8px;top:8px"><i class="mdi mdi-chevron-left"></i></div><div class="a" style="left:92px;top:30px;font-size:34px">Cài đặt</div>
 <div class="sl" id="vol" style="left:24px"><u style="background:#8fd3ff"></u><b></b><i class="mdi mdi-volume-high"></i></div><div class="sl" id="bri" style="left:250px"><u style="background:#ffc15a"></u><b></b><i class="mdi mdi-brightness-6"></i></div>
@@ -59,6 +63,7 @@ body.shot{margin:0;overflow:hidden}.shot #fit{max-width:none;width:720px;border-
 <div id="ctl"></div>
 <script>
 (()=>{
+const VIEC=['Mua sữa','Đóng tiền điện','Gửi xe đi rửa','Đặt vé về quê'];let vi=0; // số việc cần làm
 const $=i=>document.getElementById(i),P=$('p'),fit=$('fit');let K=1;
 const size=()=>{K=fit.clientWidth/720;P.style.transform='scale('+K+')'};new ResizeObserver(size).observe(fit);size();
 const S={dusk:{t:'17:13',d:19,w:'Mưa nhỏ',i:'cloud-rain',ink:'#fff3e2',h:['#38296b','#5b3279','#8b3c7d','#c04c70'],sun:'#ff8d5c',k:['#7d3a78','#4a2a68','#2a1f4d'],sea:'#33265f',gl:'#ff8d5c',x:530,y:345,r:86,rain:1},
@@ -86,10 +91,13 @@ function draw(){
  const c=S[fs||lt],g=SONG[si];P.classList.toggle('busy',view!='home');P.classList.toggle('athome',view=='home');P.classList.toggle('nowake',!wake);$('wk').classList.toggle('on',wake);P.style.setProperty('--song',g[2]);
  ['home','music','set'].forEach(v=>$(v).classList.toggle('on',v==view));
  scene(c);$('home').style.color=c.ink;$('time').textContent=c.t;$('date').innerHTML=fs?'Sáng mưa nhỏ, trưa tạnh':'Thứ ba, 22 tháng 12<span style="font-size:24px;opacity:.85;margin-left:14px">14/11 âm</span>';$('vol').children[0].style.height=vol+'%';$('vol').children[1].textContent=vol+'%';$('bri').children[0].style.height=bri+'%';$('bri').children[1].textContent=bri+'%';$('bri').children[1].style.color=bri>86?'#1a1530':'#fff';$('deg').innerHTML=fs?c.w:`<b>${c.d}°</b>${c.w}`;
- const m=ms;$('mus').style.display=m?'':'none';$('tiles').className='a'+(m?'':' nm');
+ // Việc cần làm: không có nhạc thì đứng vào chỗ của nhạc; có nhạc thì là ô nhỏ dưới cùng
+ const m=ms,o=rm+(left>0),list=vi?`<em>Còn ${vi} việc</em>${VIEC.slice(0,Math.min(vi,3)).map(t=>`<p><span>${t}</span></p>`).join('')}`:'';$('mus').style.display=m?'':'none';$('tiles').className='a'+(m||vi?'':' nm');
+ $('viec').style.display=vi&&!m?'':'none';$('viec').innerHTML=list;
  $('mus').innerHTML=`<svg class="a" style="right:-96px;top:-4px" width="280" height="280" aria-hidden="true">${disc(140,140,138,g[2],g[3])}</svg><div class="t">${g[0]}</div><div class="s">${g[1]}</div>`;
  let h='';if(rm)h+='<div class="q" style="background:var(--amb)"><b>18:00</b><span>Uống thuốc</span></div>';
  if(left>0)h+='<div class="q" style="background:#4b9c80"><div id="fill"></div><b id="cd"></b><span>Luộc trứng</span></div>';
+ if(vi&&m)h+=o?`<div class="q" style="background:#ffa3bd"><b>${vi} việc</b><span>${VIEC[0]}</span></div>`:`<div class="q td">${list}</div>`;$('side').className=vi&&m&&o==2?'q3':'';
  $('side').innerHTML=h;$('side').style.display=h?'':'none';count();
  $('music').innerHTML=`<svg class="a" width="720" height="720" aria-hidden="true">${disc(490,164,292,g[2],g[3])}<rect x="40" y="570" width="640" height="10" rx="5" fill="#1a1530" opacity=".45"/><rect x="40" y="570" width="250" height="10" rx="5" fill="#fff3e2"/><circle cx="290" cy="575" r="13" fill="#fff3e2"/></svg><div class="ib" data-v="home" role="button" aria-label="Về màn chính" style="left:8px;top:8px"><i class="mdi mdi-chevron-left"></i></div><div class="a" style="left:40px;top:424px;font-size:72px;line-height:76px;letter-spacing:-2px;white-space:nowrap">${g[0]}</div><div class="a" style="left:42px;top:506px;font-size:30px">${g[1]}</div><div class="a" style="right:40px;top:510px;font-size:24px">1:40 / 4:16</div>${[['shuffle-variant',84,40,.5],['skip-previous',212,64,1],['pause',360,64,1],['skip-next',508,64,1],['repeat',636,40,.5]].map(([n,x,z,o])=>`<div class="a" style="left:${x-50}px;top:602px;width:100px;height:100px;border-radius:50px;display:flex;align-items:center;justify-content:center;font-size:${z}px;${n=='pause'?`background:#fff3e2;color:${g[2]}`:`opacity:${o}`}"><i class="mdi mdi-${n}"></i></div>`).join('')}`}
 P.addEventListener('click',e=>{const v=e.target.closest('[data-v]');if(v&&st=='idle'){view=v.dataset.v;draw()}});
@@ -113,6 +121,8 @@ async function talk(k){if(st!='idle'){end();return}
 function end(){run++;P.classList.remove('talk','show');$('ans').classList.remove('on');fs='';st='idle';draw()}
 CMD.forEach((c,i)=>{const b=document.createElement('button');b.textContent=c[0];b.onclick=()=>{if(st!='idle')end();talk(i)};$('ctl').append(b)});
 {const l=document.createElement('label');l.innerHTML='Cảnh <select id="lt"><option value="dusk">Chiều mưa</option><option value="day">Ngày nắng</option><option value="night">Đêm</option></select>';$('ctl').append(l);$('lt').onchange=e=>{lt=e.target.value;draw()}}
+{const l=document.createElement('label');l.innerHTML='Việc cần làm <select id="nv"><option>0</option><option>1</option><option>4</option></select>';$('ctl').append(l);$('nv').onchange=e=>{vi=+e.target.value;draw()}}
+for(const [t,f] of [['Nhạc',()=>ms=!ms],['Lời nhắc',()=>rm=!rm],['Hẹn giờ',()=>left=left?0:472]]){const b=document.createElement('button');b.textContent='Ẩn/hiện '+t.toLowerCase();b.onclick=()=>{f();draw()};$('ctl').append(b)}
 $('hit').onclick=()=>talk(0);
 const cx=$('orb').getContext('2d'),still=matchMedia('(prefers-reduced-motion:reduce)').matches;let up=0,amp=0,ph=0,last=0;
 const M={idle:['#8fd3ff','#ff8d5c'],listen:['#8fd3ff','#ff8d5c'],think:['#a78bff','#8fd3ff'],speak:['#ff8d5c','#ffc15a']};
@@ -124,7 +134,7 @@ function frame(t){const dt=Math.min(.05,(t-last)/1000);last=t;const on=st!='idle
  cx.save();cx.globalAlpha=1;cx.beginPath();cx.arc(x,y,b,0,7);cx.clip();cx.fillStyle=A;cx.fillRect(x-b,y-b,2*b,2*b);cx.translate(x,y);cx.rotate(st=='think'?ph*.6:-.25);
  [[-.22,B,1,1],[.08,'#fff3e2',-1.4,.85],[.36,'#6a3f9c',1.7,.7],[.64,'#1a1530',-1.1,.55]].forEach(([h,c,v,g])=>{cx.fillStyle=c;cx.beginPath();cx.moveTo(-b*1.5,b*1.5);for(let i=-1.5;i<=1.51;i+=.05)cx.lineTo(i*b,b*(h+(.07+.4*amp)*g*Math.sin(i*2.3+ph*v*1.6)+(.03+.12*amp)*Math.sin(i*4.1-ph*v)));cx.lineTo(b*1.5,b*1.5);cx.fill()});cx.restore();requestAnimationFrame(frame)}
 if(shot){document.body.classList.add('shot');const on=k=>Q.has(k);
- lt=Q.get('canh')||lt;view=Q.get('man')||view;ms=!on('khongnhac');rm=!on('khongnhacnho');if(on('khonghen'))left=0;wake=!on('tatwake');
+ lt=Q.get('canh')||lt;view=Q.get('man')||view;ms=!on('khongnhac');rm=!on('khongnhacnho');if(on('khonghen'))left=0;vi=+(Q.get('viec')||0);wake=!on('tatwake');
  const v=Q.get('thoai');draw();
  if(on('nen')){for(const i of ['net','time','date','deg','tiles','orb'])$(i).style.display='none';document.querySelector('#home .ib').style.display='none';if($('rain'))$('rain').remove()}
  if(on('mai')){fs='tmr';draw();if(on('nen')&&$('rain'))$('rain').remove()}

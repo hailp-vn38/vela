@@ -14,6 +14,7 @@
 - Màn hẹn giờ: [`giao-dien/hen-gio.html`](giao-dien/hen-gio.html), kéo thử được bằng chuột.
 - Màn lịch: [`giao-dien/lich.html`](giao-dien/lich.html), vuốt thử được bằng chuột.
 - Màn lời nhắc: [`giao-dien/loi-nhac.html`](giao-dien/loi-nhac.html), chạm thử được bằng chuột.
+- Màn việc cần làm: [`giao-dien/viec-can-lam.html`](giao-dien/viec-can-lam.html), chạm và kéo thử được bằng chuột.
 - Khám phá và danh sách nhạc: [`giao-dien/kham-pha.html`](giao-dien/kham-pha.html), kéo và chạm thử được bằng chuột.
 - Lời bài hát: [`giao-dien/loi-bai-hat.html`](giao-dien/loi-bai-hat.html), kéo và chạm thử được bằng chuột.
 - Tin tức: [`giao-dien/tin-tuc.html`](giao-dien/tin-tuc.html), chạm và vuốt thử được bằng chuột.
@@ -25,7 +26,7 @@
 
 ## 1. Nguyên tắc
 
-1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc, ô lời nhắc và ô hẹn giờ (mở màn tương ứng), nút dừng ở ô nhạc, nhiệt độ (mở màn thời tiết), dòng ngày (mở màn lịch), màn thời tiết, màn hẹn giờ, màn lịch, màn lời nhắc, các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
+1. **Điều khiển bằng giọng nói.** Màn hình để nhìn. Ngoài màn ứng dụng, màn ghim, các màn thiết lập, màn nhắc và sóng báo lỗi, chỉ chạm được: nút cài đặt, nút quay lại, ô nhạc, ô lời nhắc, ô hẹn giờ và ô việc cần làm (mở màn tương ứng), nút dừng ở ô nhạc, nhiệt độ (mở màn thời tiết), dòng ngày (mở màn lịch), màn thời tiết, màn hẹn giờ, màn lịch, màn lời nhắc, màn việc cần làm, các nút ở màn nhạc, các cột và ô trong Cài đặt, và nút micro khi đã tắt từ đánh thức.
 2. **Cả màn hình trả lời bằng hình.** Lời đáp đã có giọng đọc, chữ chỉ là phụ đề nhỏ.
 3. **Orb chỉ hiện khi đang thoại**, nổi trên mọi màn, không nằm trong khung. Lúc rảnh không có Orb.
 4. **Chỉ dùng màu phẳng.** Màn 18 bit sẽ lộ sọc nếu dùng dải chuyển màu.
@@ -60,9 +61,9 @@ Màn chính ở giữa. Màn ghim ở bên trái, màn ứng dụng ở bên ph�
 
 **Ứng dụng:** mỗi ứng dụng một nhà, tường ghi thông tin đang có.
 
-- Chưa có dữ liệu thì không có nhà. Thời tiết, Lời nhắc, Hẹn giờ và Cài đặt luôn có; Lịch có khi panel đã biết giờ.
-- Dãy trước ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa. Đủ tám nhà thì mỗi dãy bốn nhà ([ảnh](giao-dien/anh/e4-pho-tam-nha.png)). Dãy có bốn nhà thì tường hẹp lại, từ 222 còn 164 px.
-- Nhạc, Thời tiết, Lịch, Lời nhắc, Hẹn giờ, Tin tức và Cài đặt mở màn riêng.
+- Chưa có dữ liệu thì không có nhà. Thời tiết, Lời nhắc, Hẹn giờ, Cần làm và Cài đặt luôn có; Lịch có khi panel đã biết giờ.
+- Dãy trước ba nhà, còn lại đứng dãy sau, mỗi dãy canh giữa. Đủ tám nhà thì mỗi dãy bốn nhà ([ảnh](giao-dien/anh/e4-pho-tam-nha.png)). Dãy có bốn nhà thì tường hẹp lại, từ 222 còn 164 px. Đủ chín nhà thì dãy sau năm nhà, tường 129 px, tên cỡ 24.
+- Nhạc, Thời tiết, Lịch, Lời nhắc, Hẹn giờ, Tin tức, Cần làm và Cài đặt mở màn riêng.
 - Nhà Cài đặt mở thẳng [Cài đặt](#cài-đặt). Màn chính không còn nút bánh răng; [cài đặt nhanh](#vuốt-xuống-mở-cài-đặt-nhanh) mở bằng cách vuốt xuống.
 
 **Ghim:** lưới 4×4, ô 157×155.
@@ -208,6 +209,46 @@ Mỗi việc là một dải màu tràn viền. Việc gần nhất cao nhất, 
 - **Thời gian còn lại** chỉ ghi khi dưới 10 giờ.
 - **Ban đêm** từ 22h đến 6h: nền đen, chữ mang màu của buổi.
 - Không có nút thêm: đặt lời nhắc bằng giọng nói.
+
+### Việc cần làm
+
+Đã chạy trên bản sim, chưa thử trên bo. Các ảnh màn hình dưới đây chụp từ mẫu HTML. Dành cho việc tự làm, không có giờ và không reo chuông. Việc cần đúng giờ thì dùng Lời nhắc.
+
+| Thường | Vừa xong | Ít việc | Một việc dài |
+| --- | --- | --- | --- |
+| ![](giao-dien/anh/g1-viec-can-lam.png) | ![](giao-dien/anh/g2-viec-vua-xong.png) | ![](giao-dien/anh/g3-viec-it.png) | ![](giao-dien/anh/g4-viec-mot-dai.png) |
+
+| Nhiều việc | Xem việc đã xong | Xong hết | Trống | Đêm |
+| --- | --- | --- | --- | --- |
+| ![](giao-dien/anh/g5-viec-nhieu.png) | ![](giao-dien/anh/g6-viec-da-xong.png) | ![](giao-dien/anh/g7-viec-xong-het.png) | ![](giao-dien/anh/g8-viec-trong.png) | ![](giao-dien/anh/g9-viec-dem.png) |
+
+- **Màu:** việc còn lại nền hồng `#ffa3bd`, đậm dần xuống dưới tới `#ee6a93`. Việc đã xong nền xanh `#7ee0b8`, xen `#3fb487`.
+- **Thứ tự:** việc thêm trước đứng trên. Thêm việc mới thì cuộn tới việc đó.
+- **Chiều cao:** tới ba việc thì chia đều màn, chữ 38–112 tùy độ dài. Từ bốn việc, mỗi dòng cao ít nhất 112, chữ 38, tối đa ba hàng chữ; không đủ chỗ thì kéo dọc.
+- **Đánh dấu xong:** chạm bất kỳ đâu trên dòng. Màu xanh loang từ ô tròn ra kín dòng, kèm nút "Hoàn tác" trong 5 giây, rồi việc rơi xuống chồng ở đáy. Rời màn trong lúc đó vẫn tính là xong.
+- **Chồng "Đã xong":** mỗi việc dày thêm một lớp 10 px, tối đa bảy lớp. Chạm để xem lại; chạm một việc trong đó là "Làm lại", việc về cuối danh sách. Sang ngày mới thì chồng tự dọn, việc chưa xong vẫn còn.
+- **Ban đêm** từ 22h đến 6h: nền đen, chữ hồng, chồng đã xong chữ xanh.
+- Không có nút thêm hay xóa trên màn: thêm và bỏ việc bằng giọng nói hoặc trang web của panel. Tối đa 32 việc, tính cả việc đã xong; đầy thì việc xong lâu nhất nhường chỗ.
+
+**Ở trang web của panel** ([điện thoại](giao-dien/anh/g16-web-viec-dien-thoai.jpg), [máy tính](giao-dien/anh/g17-web-viec-may-tinh.jpg)): một khối hồng dưới các thẻ đang diễn ra. Ô nhập ở trên cùng, rồi việc chưa xong, rồi việc đã xong nền xanh.
+
+- Cùng một danh sách với màn hình, lưu trên panel. Đổi ở web thì panel đổi ngay; đổi ở panel hay bằng giọng nói thì web hiện sau tối đa 3 giây.
+- Bấm một dòng để đánh dấu xong, bấm lại để làm lại. Dấu X phải bấm hai lần mới bỏ.
+- Việc vừa chạm xong trên panel, còn nút "Hoàn tác", thì web đã ghi là xong; bỏ dấu ở web cũng là hoàn tác.
+
+**Ở màn chính** (mẫu trong `mau.html`, chọn "Việc cần làm" dưới màn hình): ô hồng trong [khu ô](#khu-ô-ở-màn-chính), chỉ có khi còn việc.
+
+| Chỉ có việc | Cùng nhạc | Cùng lời nhắc |
+| --- | --- | --- |
+| ![](giao-dien/anh/g10-chinh-viec.png) | ![](giao-dien/anh/g11-chinh-viec-nhac.png) | ![](giao-dien/anh/g12-chinh-viec-loi-nhac.png) |
+
+| Cùng lời nhắc và hẹn giờ | Cùng nhạc và lời nhắc | Đủ bốn ô |
+| --- | --- | --- |
+| ![](giao-dien/anh/g13-chinh-viec-hai-o.png) | ![](giao-dien/anh/g14-chinh-viec-nhac-nhac.png) | ![](giao-dien/anh/g15-chinh-viec-du.png) |
+
+- **Không có nhạc:** đứng vào chỗ của nhạc, 394×272, hoặc 672×272 nếu không có ô nào khác. Ghi "Còn 4 việc" và ba việc đầu.
+- **Có nhạc:** xuống cột phải, dưới cùng. Một mình thì cao 272, vẫn đủ ba việc; có thêm ô khác thì chỉ ghi số việc và việc đầu tiên. Đủ ba ô thì mỗi ô cao 81, số cỡ 34, chữ cỡ 20.
+- Chạm ô thì mở màn Việc cần làm. Không đánh dấu xong ngay ở màn chính, để khỏi chạm nhầm.
 
 ### Nhạc, cài đặt, và khi tắt "Alexa"
 
@@ -365,7 +406,7 @@ Mẫu bấm thử: [`giao-dien/cai-dat.html`](giao-dien/cai-dat.html). Thay cho 
 - **Thẻ trên trang web:** mỗi việc đang diễn ra là một thẻ có nút tròn; ô "Mở nhạc", "Thêm lời nhắc" và "Hẹn giờ" đứng cuối, mở bảng nhập. Bỏ thì nút X đổi thành "Bỏ?" màu đỏ, bấm lần nữa mới bỏ.
 - **Trang web của panel:** ô ở nhóm Mạng ghi địa chỉ, chạm thì mở [màn có mã QR và mã PIN](giao-dien/anh/e2-trang-web.png).
 - **Album:** ảnh phủ kín màn, [vuốt ngang để đổi](giao-dien/anh/e3-album-dang-vuot.png), chạm để ẩn hoặc hiện dải trên. Giữa dải là nút "Hiện ở màn chờ"; phía dưới là nút [chọn ảnh này cho màn chờ](giao-dien/anh/e9-album-chon-anh.png), vàng khi đã chọn. [Chưa có ảnh](giao-dien/anh/e5-album-trong.png) thì màn chỉ đường tới trang web.
-- **Chọn ứng dụng cho cử chỉ 2 ngón:** ba hàng ba ô, đủ cho "Không mở gì" và tám ứng dụng.
+- **Chọn ứng dụng cho cử chỉ 2 ngón:** ba hàng bốn ô, đủ cho "Không mở gì" và tối đa 11 ứng dụng.
 - "Tiếng ting khi nối" chỉ tắt tiếng báo phiên thoại. Chuông hẹn giờ và lời nhắc vẫn kêu.
 - **Giờ im lặng:** mũi tên hai bên đổi nửa tiếng, giữ thì chạy tiếp, nhả tay mới lưu. Hai giờ không được trùng nhau.
 - Nghỉ màn sau 30 giây, 1, 5, 10 phút, hoặc không nghỉ. Nói "tắt màn hình" thì vẫn nghỉ.
@@ -506,6 +547,7 @@ Font duy nhất: `fonts/Montserrat-Medium.ttf`. LVGL và trình duyệt tính ch
 | Ca sĩ trong ô nhạc | 24 | 50 | 524 hoặc 572 | ngay dưới tên bài một hoặc hai dòng |
 | Số trong ô nhỏ / ô lớn | 50 / 64 | ô + 22 | | ô lớn: khi không có nhạc |
 | Nhãn trong ô nhỏ / ô lớn | 24 / 28 | ô + 22 | | |
+| Số / nhãn khi ba ô chồng nhau | 34 / 20 | ô + 22 | | không theo cỡ chữ đã chọn |
 | Tên bài ở màn nhạc | 72 | 40 | 488 | giãn chữ −2 px |
 | Ca sĩ ở màn nhạc | 30 | 42 | 536 | |
 | Thời gian ở màn nhạc | 24 | canh phải 680 | 533 | |

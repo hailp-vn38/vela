@@ -64,6 +64,15 @@
       <li class="more"><button type="button" id="new-reminder"><i class="icon" aria-hidden="true">&#xF009A;</i><span>Thêm lời nhắc</span></button></li>
       <li class="more"><button type="button" id="new-timer"><i class="icon" aria-hidden="true">&#xF051F;</i><span>Hẹn giờ</span></button></li>
     </ul>
+    <h2 id="todo-title">Việc cần làm <small id="todo-left"></small></h2>
+    <div id="todo">
+      <form id="new-todo">
+        <label for="todo-text" class="unseen">Thêm việc</label>
+        <input id="todo-text" maxlength="100" autocomplete="off" enterkeyhint="done" required>
+        <button>Thêm</button>
+      </form>
+      <ul id="todos" aria-labelledby="todo-title"></ul>
+    </div>
   </div></section>
 
   <section class="band surface" id="album"><div class="wide">

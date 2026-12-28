@@ -1,4 +1,4 @@
-/* Khu ô ở nửa dưới màn chính: nhạc, lời nhắc, hẹn giờ */
+/* Khu ô ở nửa dưới màn chính: nhạc, lời nhắc, hẹn giờ, việc cần làm */
 #ifndef TILES_H
 #define TILES_H
 #include "lvgl.h"

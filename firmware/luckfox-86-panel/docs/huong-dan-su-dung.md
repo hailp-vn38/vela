@@ -11,6 +11,7 @@ Các tính năng dưới đây đã chạy trên bản sim (máy tính), **chưa
 | [Trợ lý](#nói-chuyện-với-trợ-lý) | hỏi đáp, điều khiển panel | nút micro | "Alexa" |
 | [Báo thức](#báo-thức-và-bản-tin-buổi-sáng) | nhạc to dần, màn sáng dần, rồi đọc bản tin | không có, chỉ đặt bằng giọng nói | "6 rưỡi sáng mai đánh thức tôi" |
 | [Lời nhắc](#lời-nhắc) | tối đa 16 cái (tính cả báo thức), lặp theo thứ | nhà "Lời nhắc" | "7 giờ sáng mai nhắc tôi mang ô" |
+| [Việc cần làm](#việc-cần-làm) | tối đa 32 việc, không có giờ và không reo | nhà "Cần làm" | "Thêm mua sữa vào việc cần làm" |
 | [Hẹn giờ](#hẹn-giờ) | tối đa 3 cái, mỗi cái đến 3 giờ | nhà "Hẹn giờ" | "Hẹn 10 phút luộc trứng" |
 | [Nhạc](#nhạc) | tìm và phát từ YouTube Music, có lời bài hát | nhà "Nhạc" | "Mở bài Lạc Trôi" |
 | [Thời tiết](#thời-tiết) | 24 giờ tới và bảy ngày | chạm nhiệt độ ở màn chính | "Chiều nay có mưa không?" |
@@ -65,6 +66,7 @@ Trợ lý điều khiển được panel:
 | Nghỉ màn | "Tắt màn hình đi" |
 | Hẹn giờ | "Hẹn 25 phút nướng bánh", "Thêm 5 phút", "Tạm dừng hẹn giờ" |
 | Lời nhắc, báo thức | "Tôi đang có những báo thức nào?", "Đổi báo thức sang sáu giờ" |
+| Việc cần làm | "Thêm mua sữa vào việc cần làm", "Tôi còn việc gì?", "Mua sữa xong rồi" |
 | Khi đang reo | "Tắt chuông", "Báo lại sau 10 phút" |
 | Nhạc | "Tìm nhạc Trịnh", "Mở bài số 2", "Bài kế tiếp", "Tắt nhạc" |
 | Thời tiết | "Ngày kia trời thế nào?" (chỉ ở nơi đã chọn) |
@@ -111,6 +113,17 @@ Panel chỉ có tiêu đề và tóm tắt, không có toàn văn. Chọn nguồ
 - **Đến giờ:** chuông reo 8 giây, rồi màn nhắc ở lại đến khi bạn chạm.
 
 Khởi động lại panel thì lời nhắc và báo thức vẫn còn.
+
+## Việc cần làm
+
+![Màn việc cần làm](giao-dien/anh/g1-viec-can-lam.png)
+
+- **Thêm, bỏ việc:** nói với trợ lý, hoặc dùng [trang web của panel](#trang-web-của-panel). Cả ba nơi dùng chung một danh sách.
+- **Làm xong:** chạm vào việc đó. Chạm nhầm thì bấm "Hoàn tác" trong 5 giây.
+- **Xem việc đã xong:** chạm dải xanh ở đáy; chạm một việc trong đó để đưa nó trở lại. Sang ngày mới thì dải này tự dọn, việc chưa xong vẫn còn.
+- Còn việc thì màn chính có ô hồng ghi mấy việc đầu, chạm để mở.
+
+Việc cần đúng giờ thì đặt [lời nhắc](#lời-nhắc).
 
 ## Không làm phiền
 
@@ -193,7 +206,7 @@ Cài đặt có tám nhóm, mỗi dòng ghi sẵn trạng thái chính. Chạm �
 | Nơi ở và ngôn ngữ | nơi dùng cho thời tiết, [ngôn ngữ](#ngôn-ngữ), giờ, múi giờ |
 | Thiết bị | phiên bản và cập nhật, Device ID, khởi động lại, xóa mọi cài đặt |
 
-"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức, ngôn ngữ, cỡ chữ, cảnh nền, các mức đã chỉnh, mã PIN của trang web, ảnh bìa nhạc đã tải và mọi ảnh trong album.
+"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, việc cần làm, báo thức, ngôn ngữ, cỡ chữ, cảnh nền, các mức đã chỉnh, mã PIN của trang web, ảnh bìa nhạc đã tải và mọi ảnh trong album.
 
 ### Ngôn ngữ
 
@@ -215,6 +228,7 @@ Trên trang này còn làm được:
 
 - **Nhạc:** "Mở nhạc" để tìm theo tên bài hoặc ca sĩ rồi bấm một kết quả, panel phát ngay và nối tiếp các bài hợp với nó. Đang có nhạc thì dừng, phát tiếp, đổi bài, kéo thanh ở đáy thẻ để tua.
 - **Lời nhắc và báo thức:** "Thêm lời nhắc", chọn giờ, rồi chọn các thứ để lặp lại hoặc một ngày. Bỏ trống cả hai thì nhắc vào lần tới gần nhất. Giờ tính theo panel.
+- **Việc cần làm:** gõ rồi bấm "Thêm"; bấm một việc để đánh dấu xong, bấm lại để làm lại; dấu X bấm hai lần để bỏ. Màn hình panel đổi theo ngay.
 - **Hẹn giờ:** từ 1 đến 180 phút, tối đa ba cái cùng lúc, tạm dừng được.
 - **Bỏ** lời nhắc hoặc hẹn giờ: bấm dấu X hai lần. Không hoàn tác được.
 - **Nơi xem thời tiết:** bấm tên nơi dưới nhiệt độ rồi tìm.

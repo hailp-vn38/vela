@@ -8,14 +8,17 @@
 #include "music_data.h"
 #include "reminder.h"
 #include "screens.h"
+#include "todo.h"
 #include "widgets.h"
 #include <string.h>
 #include <time.h>
 
-#define COUNT 8
+#define COUNT 9
 #define ALBUM 7
+#define TODO 8
 #define WALL 222
 #define NARROW 164                            /* dãy có bốn nhà */
+#define SLIM 129                              /* dãy có năm nhà */
 #define GAP 11
 #define EAVES 8                               /* mái chìa ra hai bên */
 #define ROOF 66
@@ -30,6 +33,8 @@ static void open_timer(void) { screen_open(&screen_timer); }
 static void open_news(void) { screen_open(&screen_news); }
 static void open_album(void) { screen_open(&screen_album); }
 
+static void open_todo(void) { screen_open(&screen_todo); }
+
 static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t shape; void (*open)(void); } APP[COUNT] = {
     { "Nhạc", "music", 0xc23a3f, 0xfff3e2, 0x8f2730, GABLE, open_music },
     { "Thời tiết", "weather-pouring", 0x8fd3ff, DARK, 0x5b9cc7, STEPS, weather_open },
@@ -39,6 +44,7 @@ static const struct { const char *name, *icon; uint32_t wall, ink, roof; roof_t 
     { "Tin tức", "newspaper-variant", 0xfff3e2, DARK, 0xd8c3a5, GABLE, open_news },
     { "Cài đặt", "cog", 0xa78bff, DARK, 0x7259c9, STEPS, system_open },
     [ALBUM] = { "Album", "image", 0x2b70ab, 0xfff3e2, 0x1f5a8f, ARCH, open_album },
+    [TODO] = { "Cần làm", "check-circle", 0xffa3bd, DARK, 0xee6a93, SHED, open_todo },
 };
 
 static lv_obj_t *street, *live[COUNT];
@@ -72,6 +78,10 @@ static bool status(int i, char *text, size_t cap)
     case ALBUM:
         if (album_count()) lv_snprintf(text, cap, tr_n("%d ảnh", album_count()), album_count());
         else lv_strlcpy(text, tr("Chưa có"), cap);
+        return true;
+    case TODO:
+        if (todo_left()) lv_snprintf(text, cap, tr_n("còn %d việc", todo_left()), todo_left());
+        else lv_strlcpy(text, tr("Trống"), cap);
         return true;
     default: return true;
     }
@@ -162,7 +172,7 @@ static void house(int i, int x, int y, int wall, int bottom, bool has_text)
     lv_obj_add_event_cb(o, draw_house, LV_EVENT_DRAW_MAIN, (void *)(intptr_t)i);
     lv_obj_add_event_cb(o, click, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     if (i != ALBUM) lbl(o, icon_font(92), ink, in - 2, ROOF + 14, icon_utf8(APP[i].icon));
-    squeeze(text_at(o, fonts_make(32), ink, in, foot - (has_text ? 58 : 30), tr(APP[i].name)), wall + 2 * EAVES - in - 8);
+    squeeze(text_at(o, wall < NARROW ? fonts_exact(24) : fonts_make(32), ink, in, foot - (has_text ? 58 : 30), tr(APP[i].name)), wall + 2 * EAVES - in - 8);
     live[i] = text_at(o, fonts_make(22), ink, in, foot - 25, "");
     lv_obj_set_style_text_opa(live[i], 204, 0);
     lv_label_set_long_mode(live[i], LV_LABEL_LONG_DOT);
@@ -179,10 +189,10 @@ void apps_ledge(uint32_t color)
     if (ledge) lv_obj_set_style_bg_color(ledge, lv_color_hex(color), 0);
 }
 
-/* Dãy trước ba nhà, đủ tám thì bốn; còn lại đứng dãy sau; mỗi dãy canh giữa */
+/* Dãy trước ba nhà, từ tám nhà thì bốn; còn lại đứng dãy sau; mỗi dãy canh giữa */
 static void build(int mask)
 {
-    static const int STEP[4] = { 0, 14, -8, 6 };
+    static const int STEP[5] = { 0, 14, -8, 6, -4 };
     char text[64];
     int n = 0, k = 0;
     for (int i = 0; i < COUNT; i++) n += mask >> i & 1;
@@ -194,7 +204,7 @@ static void build(int mask)
     for (int i = 0; i < COUNT; i++) {
         if (!(mask >> i & 1)) continue;
         bool rear = k < back;
-        int col = rear ? k : k - back, cols = rear ? back : n - back, wall = cols > 3 ? NARROW : WALL;
+        int col = rear ? k : k - back, cols = rear ? back : n - back, wall = cols > 4 ? SLIM : cols > 3 ? NARROW : WALL;
         int x = (720 - cols * (wall + GAP) + GAP) / 2 + col * (wall + GAP);
         status(i, text, sizeof(text));
         if (rear) house(i, x, 92 - STEP[col], wall, 344, text[0] || i == 0 || i == 3);

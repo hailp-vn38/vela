@@ -44,6 +44,8 @@ const EN = {
   "3 phút": "3 min", "15 phút": "15 min", "30 phút": "30 min", "60 phút": "60 min", "Số phút": "Minutes", "Tên, có thể bỏ trống": "Name, optional", "Bắt đầu": "Start",
   "Nơi xem thời tiết": "Weather location", "Tên nơi ở, gõ không dấu được": "Name of the place", "Tìm": "Search",
   "Bỏ?": "Remove?", "Chạy tiếp": "Resume", "Tạm dừng": "Pause", "Đang tìm bài": "Finding the song", "Vị trí trong bài": "Position in the song", "Bài trước": "Previous song", "Bài tiếp": "Next song",
+  "Việc cần làm": "To-do", "Thêm việc": "Add a to-do", "Thêm": "Add", "còn {0} việc": "{0} left", "xong hết rồi": "all done", "Bỏ việc {0}": "Remove {0}",
+  "Panel đã đổi nhưng chưa lưu được, khởi động lại sẽ mất.": "Changed, but the panel couldn't save it. A restart will undo this.",
   "Bỏ hẹn giờ": "Remove timer", "Bỏ lời nhắc": "Remove reminder",
   "Đang lấy thời tiết {0}": "Getting the weather for {0}", "Chọn nơi xem thời tiết": "Choose a weather location",
   "Panel đã đủ chỗ, bỏ bớt một cái trước.": "The panel is full, remove one first.", "Cái này không còn trên panel.": "This is no longer on the panel.",

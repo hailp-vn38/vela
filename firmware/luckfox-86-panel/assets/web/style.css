@@ -104,6 +104,28 @@ html:not([data-sky="night"]) .stars, [data-rain] .stars, html:not([data-rain]) .
 .card.music::before { background: radial-gradient(circle, var(--dark) 0 74px, #3a3158 75px 76px, var(--dark) 77px 88px, #3a3158 89px 90px, var(--dark) 91px 102px, #3a3158 103px 104px, var(--dark) 105px); }
 .card.music::after { width: 116px; height: 116px; right: -18px; margin-top: -58px; background: radial-gradient(circle, var(--dark) 0 8px, transparent 9px), linear-gradient(var(--gold) 50%, #da5a52 50%); }
 
+/* ---- việc cần làm ---- */
+
+#todo-title { margin-top: 40px; }
+#todo { --pink: #ffa3bd; border-radius: 28px; overflow: hidden; background: var(--pink); color: var(--dark); }
+#todo :focus-visible, #todo label:has(:focus-visible) { outline-color: var(--dark); outline-offset: -5px; border-radius: 28px; }
+#new-todo { display: flex; }
+#new-todo input { flex: 1; min-width: 0; height: 76px; padding: 0 12px 0 24px; border: 0; background: none; color: inherit; font-size: 20px; }
+#new-todo input::placeholder { color: inherit; opacity: .7; }
+#new-todo button { margin: 12px; padding: 0 22px; border: 0; border-radius: 26px; background: var(--dark); color: var(--pink); font-size: 18px; cursor: pointer; }
+#todos li { display: flex; align-items: center; min-height: 72px; padding-right: 12px; background: #f98dab; transition: background-color .2s; }
+#todos li:nth-child(even) { background: #fd98b4; }
+#todos li:has(:checked) { background: var(--mint); }
+#todos li:has(:checked) + li:has(:checked) { box-shadow: inset 0 2px #66cda3; }
+#todos label { flex: 1; display: flex; align-items: center; gap: 16px; align-self: stretch; min-width: 0; padding: 12px 8px 12px 24px; font-size: 20px; line-height: 1.3; cursor: pointer; }
+#todos label span { min-width: 0; overflow-wrap: anywhere; }
+#todos input { flex: none; width: 34px; height: 34px; margin: 0; border: 4px solid; border-radius: 50%; appearance: none; background: none; color: inherit; cursor: inherit; }
+#todos input:checked { background: var(--dark); display: grid; place-items: center; }
+#todos input:checked::before { content: ""; width: 7px; height: 13px; margin-top: -4px; border: solid var(--mint); border-width: 0 3px 3px 0; rotate: 45deg; }
+#todos button { flex: none; display: grid; place-items: center; min-width: 48px; height: 48px; padding: 0 10px; border: 0; border-radius: 24px; background: none; color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+#todos .icon { font-size: 24px; translate: .24em; }
+#todos .sure { background: var(--red); color: var(--cream); }
+
 /* ---- album ---- */
 
 #photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30%, 150px), 1fr)); gap: 10px; }

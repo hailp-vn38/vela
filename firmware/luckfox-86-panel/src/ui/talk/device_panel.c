@@ -24,7 +24,7 @@ static void open_place(void) { place_open(NULL); }
 static const struct { const char *name; const screen_t *screen; void (*open)(void); } SCREEN[] = {
     { "home", &screen_home, open_home }, { "apps", NULL, open_apps }, { "pins", NULL, open_pins },
     { "weather", &screen_weather, weather_open }, { "place", &screen_place, open_place },
-    { "timer", &screen_timer, NULL }, { "calendar", &screen_calendar, NULL }, { "reminder", &screen_reminder, NULL },
+    { "timer", &screen_timer, NULL }, { "calendar", &screen_calendar, NULL }, { "reminder", &screen_reminder, NULL }, { "todo", &screen_todo, NULL },
     { "music", &screen_music, music_open }, { "music-search", &screen_music_search, NULL }, { "music-explore", &screen_explore, NULL }, { "music-lyrics", &screen_lyrics, NULL }, { "speaker", &screen_speaker, NULL }, { "settings", &screen_system, system_open }, { "system", &screen_system, system_open }, { "wifi", &screen_wifi, NULL }, { "web", &screen_web, NULL },
     { "briefing", &screen_briefing, briefing_open }, { "news", &screen_news, NULL }, { "album", &screen_album, NULL }, { "server", &screen_server, NULL }, { "pick", &screen_pick, NULL }, { "setup", &screen_hello, NULL } };
 #define SCREENS (sizeof(SCREEN) / sizeof(*SCREEN))

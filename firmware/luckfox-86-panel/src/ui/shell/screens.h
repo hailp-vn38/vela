@@ -10,7 +10,7 @@ typedef struct {
 } screen_t;
 
 extern const screen_t screen_home, screen_music, screen_wifi, screen_server;
-extern const screen_t screen_weather, screen_place, screen_slogan, screen_timer, screen_calendar, screen_reminder;
+extern const screen_t screen_weather, screen_place, screen_slogan, screen_timer, screen_calendar, screen_reminder, screen_todo;
 extern const screen_t screen_system;           /* màn Cài đặt; mở bằng system_open(). Cài đặt nhanh ở quick.h */
 void system_open(void);
 extern const screen_t screen_web;              /* địa chỉ và mã PIN của trang web trên panel */

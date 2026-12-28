@@ -15,6 +15,7 @@
 #include "screens.h"
 #include "setup.h"
 #include "sysinfo.h"
+#include "todo.h"
 #include "updater.h"
 #include "voice.h"
 #include "web_panel.h"
@@ -39,7 +40,7 @@ int main(void)
     backlight_init();
     forecast_init();
     news_parts_init();
-    if (!getenv("VELA_DEMO")) reminder_load();        /* demo có lời nhắc mẫu, không đụng tới lời nhắc thật */
+    if (!getenv("VELA_DEMO")) { reminder_load(); todo_load(); }        /* demo có dữ liệu mẫu, không đụng tới dữ liệu thật */
     music_init();
     demo_init(getenv("VELA_DEMO"));
     if (!getenv("VELA_DEMO")) { news_start(); updater_init(); }

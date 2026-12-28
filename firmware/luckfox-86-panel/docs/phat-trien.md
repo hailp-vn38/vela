@@ -62,7 +62,7 @@ Bản cho bo build bằng GCC ARM của Debian với `-static`, nên không cầ
 | `VELA_SERVER=host:cổng` | mọi bản | thay địa chỉ server đã lưu |
 | `VELA_METEO=máy:cổng` | mọi bản | gọi máy này thay cho Open-Meteo, để thử mất mạng hoặc số liệu giả |
 | `VELA_MUSIC_PLAYER=đường dẫn` | mọi bản | chạy file này thay cho `music-player`, ví dụ `tests/fake_music_player.py` khi không có mạng |
-| `VELA_OPEN=music\|music-search\|music-explore\|music-lyrics\|speaker\|settings\|system\|wifi\|web\|server\|setup\|apps\|pins\|pick\|weather\|briefing\|news\|place\|timer\|calendar\|reminder` | sim, bo | mở thẳng một màn |
+| `VELA_OPEN=music\|music-search\|music-explore\|music-lyrics\|speaker\|settings\|system\|wifi\|web\|server\|setup\|apps\|pins\|pick\|weather\|briefing\|news\|place\|timer\|calendar\|reminder\|todo` | sim, bo | mở thẳng một màn |
 | `PANEL_WEB_PORT=8090` | mọi bản | cổng của trang web; trên sim mặc định 8080, mở bằng `http://localhost:8080` |
 | `VELA_WIFI_PW=1` | sim, bo | vào màn Wi-Fi là mở luôn ô mật khẩu |
 | `VELA_DEVICE_ID` | sim, test | thay Device ID |
@@ -113,7 +113,7 @@ Xem các màn chưa có dữ liệu thật mà không cần server:
 VELA_DEMO=mua,nhac,viec,hengio ./build-sim/vela-panel
 ```
 
-Giá trị là các từ cách nhau bằng dấu phẩy: thời tiết `mua`, `may` hoặc `nang`; `nhac`; `viec`, `viec1`…`viec7` (bốn, hoặc một tới bảy lời nhắc sắp tới; `viec1` là câu dài); `hengio`, `hengio2`, `hengio3` (một tới ba hẹn giờ); `tin` (tin tức mẫu), `tinx01` (mở chủ đề 0, tin 1), `tinnghe` (đang đọc tin); `cau1`…`cau9` (diễn ngay câu đó); `reo`, `reodai` (đến giờ nhắc); `hetgio` (hết giờ hẹn sau 3 giây); `toigio` (đến giờ nhắc sau 3 giây); `baothuc` (báo thức sau 3 giây, chỉ có chuông); `loa`, `loamat`, `loakhong` ([loa Bluetooth](giao-dien.md#loa-bluetooth) đã nối, mất sau 3 giây, không tìm thấy); `loi1`…`loi7` (báo lỗi). Bấm nút micro để diễn lần lượt, trên sim bấm phím 1–9 để chọn câu:
+Giá trị là các từ cách nhau bằng dấu phẩy: thời tiết `mua`, `may` hoặc `nang`; `nhac`; `viec`, `viec1`…`viec7` (bốn, hoặc một tới bảy lời nhắc sắp tới; `viec1` là câu dài); `hengio`, `hengio2`, `hengio3` (một tới ba hẹn giờ); `canlam42` (việc cần làm: bốn việc còn lại, hai việc đã xong; `canlam10` là một câu dài); `tin` (tin tức mẫu), `tinx01` (mở chủ đề 0, tin 1), `tinnghe` (đang đọc tin); `cau1`…`cau9` (diễn ngay câu đó); `reo`, `reodai` (đến giờ nhắc); `hetgio` (hết giờ hẹn sau 3 giây); `toigio` (đến giờ nhắc sau 3 giây); `baothuc` (báo thức sau 3 giây, chỉ có chuông); `loa`, `loamat`, `loakhong` ([loa Bluetooth](giao-dien.md#loa-bluetooth) đã nối, mất sau 3 giây, không tìm thấy); `loi1`…`loi7` (báo lỗi). Bấm nút micro để diễn lần lượt, trên sim bấm phím 1–9 để chọn câu:
 
 | Phím | Câu | Màn hình |
 | --- | --- | --- |

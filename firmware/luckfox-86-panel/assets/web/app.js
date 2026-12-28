@@ -34,6 +34,7 @@ function setLang(l) {
   $("viewer").setAttribute("aria-label", t(viewerName));
   for (const b of $("lang").children) b.setAttribute("aria-pressed", b.value === l);
   for (const li of $("cards").querySelectorAll("[data-key]")) li.remove();      // tên các nút trong thẻ cũng phải đổi
+  $("todos").replaceChildren();
   album = undefined;               // chữ trong album dựng lại ở lần tải tới
 }
 
@@ -221,11 +222,62 @@ function timerCard(c) {
 const reminderCard = (r) => card(`reminder${r.id}`, "due", r.time, r.text, [r.wake && r.text !== t("Báo thức") && t("Báo thức"), r.day, r.repeat].filter(Boolean).join(", "),
   (made) => made.append(keys(drop(t("Bỏ lời nhắc"), () => act("reminder_remove", { id: r.id })))));
 
+/* ---- việc cần làm: cùng một danh sách với màn hình panel ---- */
+
+const ticking = new Set();       // đang gửi dấu xong: số liệu cũ về không được giật lại
+
+function todoRow({ id, text }) {
+  const li = document.createElement("li"), name = document.createElement("label"), box = document.createElement("input"), span = document.createElement("span");
+  li.dataset.id = id;
+  box.type = "checkbox";
+  span.textContent = text;
+  name.append(box, span);
+  box.addEventListener("change", async () => {
+    ticking.add(id);
+    await act("todo_done", { id, done: box.checked });
+    ticking.delete(id);
+    refresh();
+  });
+  li.append(name, drop(t("Bỏ việc {0}", text), () => act("todo_remove", { id })));
+  return li;
+}
+
+function showTodos(todos) {
+  const list = $("todos"), old = new Map([...list.children].map((li) => [+li.dataset.id, li]));
+  const rows = todos.map((todo) => {
+    const li = old.get(todo.id) || todoRow(todo);
+    old.delete(todo.id);
+    if (!ticking.has(todo.id)) li.querySelector("input").checked = todo.done;
+    return li;
+  });
+  for (const li of old.values()) li.remove();
+  const focused = document.activeElement;
+  rows.forEach((li, i) => { if (list.children[i] !== li) list.insertBefore(li, list.children[i] || null); });
+  if (focused !== document.activeElement && list.contains(focused)) focused.focus({ preventScroll: true });      // dời hàng thì trình duyệt bỏ tiêu điểm
+  const left = todos.filter((todo) => !todo.done).length;
+  $("todo-left").textContent = left ? t("còn {0} việc", left) : todos.length ? t("xong hết rồi") : "";
+  $("todo-text").placeholder = t("Thêm việc");
+}
+
+$("new-todo").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = $("todo-text"), button = e.target.querySelector("button"), text = input.value.trim();
+  if (!text) return;
+  button.disabled = true;
+  $("saved").textContent = "";
+  try {
+    show(await send("POST", "/api/action", { action: "todo_add", text }));
+    if (input.value.trim() === text) input.value = "";       // gửi hỏng thì chữ còn nguyên
+  } catch (error) { $("saved").textContent = error; }
+  button.disabled = false;
+});
+
 function showNow(s) {
   const cards = [s.music && musicCard(s.music), ...s.timers.map(timerCard), ...s.reminders.map(reminderCard)].filter(Boolean);
   for (const li of $("cards").querySelectorAll("[data-key]")) if (!cards.includes(li)) li.remove();
   if (!s.music) seeking = false;
   cards.forEach((li, i) => { if ($("cards").children[i] !== li) $("cards").insertBefore(li, $("cards").children[i]); });      // sau cùng là các ô thêm
+  showTodos(s.todos);
   $("quiet").hidden = !s.quiet;
   $("temp").hidden = !s.weather;
   if (s.weather) $("temp").textContent = `${s.weather.temp}°`;
@@ -237,7 +289,7 @@ function showNow(s) {
 
 const WRONG = {
   full: "Panel đã đủ chỗ, bỏ bớt một cái trước.", gone: "Cái này không còn trên panel.", past: "Giờ đó đã qua.", too_long: "Chữ dài quá, viết ngắn lại.",
-  no_clock: "Panel chưa có giờ đúng, cần nối mạng.", unsaved: "Panel không lưu được, chưa đổi gì.", offline: "Chưa tìm được, kiểm tra Wi-Fi của panel.",
+  no_clock: "Panel chưa có giờ đúng, cần nối mạng.", unsaved: "Panel không lưu được, chưa đổi gì.", memory_only: "Panel đã đổi nhưng chưa lưu được, khởi động lại sẽ mất.", offline: "Chưa tìm được, kiểm tra Wi-Fi của panel.",
 };
 
 // Trả câu trả lời của panel; hỏng thì ném câu báo lỗi đã dịch

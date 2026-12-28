@@ -20,6 +20,7 @@
 #include "screens.h"
 #include "speaker.h"
 #include "sysinfo.h"
+#include "todo.h"
 #include "update.h"
 #include "voice.h"
 #include "web.h"
@@ -121,6 +122,15 @@ static void add_activity(cJSON *o)
         cJSON_AddStringToObject(t, "repeat", s);
         cJSON_AddBoolToObject(t, "wake", r->wake);
         cJSON_AddItemToArray(reminders, t);
+    }
+    todo_tidy();
+    cJSON *todos = cJSON_AddArrayToObject(o, "todos");       /* việc chưa xong rồi tới việc đã xong hôm nay */
+    for (int i = 0; i < todo_count; i++) {
+        cJSON *t = cJSON_CreateObject();
+        cJSON_AddNumberToObject(t, "id", todo[i].id);
+        cJSON_AddStringToObject(t, "text", todo[i].text);
+        cJSON_AddBoolToObject(t, "done", i >= todo_open || todo[i].ticked);
+        cJSON_AddItemToArray(todos, t);
     }
     char place[64];
     if (!forecast_place(place, sizeof(place))) return;

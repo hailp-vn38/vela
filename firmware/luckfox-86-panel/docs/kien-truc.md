@@ -23,10 +23,10 @@ Một tiến trình C11 (bộ phát hiện từ đánh thức là C++17), liên 
 | `src/audio/` | micro, loa, từ đánh thức, trình phát nhạc |
 | `src/voice/` | phiên thoại, sau `voice.h` |
 | `src/platform/` | màn hình, cảm ứng, Wi-Fi, lưu cấu hình, đèn nền |
-| `src/panel/` | lời nhắc, hẹn giờ, âm lịch, lời bản tin sáng, lưới ghim, kho ảnh. Không gọi LVGL. Chỉ dùng trên luồng chính, trừ kho ảnh `album.c` gọi được từ mọi luồng |
+| `src/panel/` | lời nhắc, việc cần làm, hẹn giờ, âm lịch, lời bản tin sáng, lưới ghim, kho ảnh. Không gọi LVGL. Chỉ dùng trên luồng chính, trừ kho ảnh `album.c` gọi được từ mọi luồng |
 | `src/ui/shell/` | chuyển màn, màn chờ, cử chỉ, sóng báo lỗi |
 | `src/ui/parts/` | mảnh giao diện dùng chung |
-| `src/ui/home/`, `music/`, `news/`, `weather/`, `clock/`, `settings/` | các màn theo tính năng; `clock/` gồm hẹn giờ, lời nhắc, lịch, chuông và báo thức |
+| `src/ui/home/`, `music/`, `news/`, `todo/`, `weather/`, `clock/`, `settings/` | các màn theo tính năng; `clock/` gồm hẹn giờ, lời nhắc, lịch, chuông và báo thức |
 | `src/ui/talk/` | lớp thoại, trả lời bằng hình, tool của trợ lý |
 | `src/ui/demo/` | [chế độ demo](phat-trien.md#chế-độ-demo) |
 
@@ -135,7 +135,7 @@ Người trong nhà mở `http://<IP của panel>` để xem trạng thái và c
 - `src/net/web.c`: cổng, mã PIN, đăng nhập, `/api/login`, `/api/status` và `/api/settings`. HTTP do CivetWeb lo. Trên bo dùng cổng 80, bận thì 8080; không mở được thì 30 giây sau thử lại.
 - `src/ui/settings/web_panel.c`: mỗi giây gom số liệu trên luồng LVGL thành JSON rồi đưa cho `web_publish()`. Luồng web chỉ đọc bản này, không gọi vào giao diện.
 - Đổi mức từ web: `/api/settings` kiểm tra tên và khoảng giá trị, sai một mục thì từ chối cả lệnh. Luồng LVGL lấy lệnh bằng `web_take()` mỗi 50 ms, áp dụng rồi đưa số liệu mới; trình duyệt chờ bản đó tối đa 3 giây, quá hạn thì lệnh bị bỏ.
-- Lệnh từ web: `POST /api/action` với `{"action": …}` đi cùng đường với `/api/settings`, luồng LVGL lấy bằng `web_take_action()`. Lời nhắc và hẹn giờ ở `src/panel/web_action.c` (danh sách lệnh trong `web_action.h`), nhạc ở `web_panel.c` vì phải qua `music_data.h`. Không làm được thì trả 409 kèm mã lỗi, trang web đổi mã thành câu.
+- Lệnh từ web: `POST /api/action` với `{"action": …}` đi cùng đường với `/api/settings`, luồng LVGL lấy bằng `web_take_action()`. Lời nhắc, hẹn giờ và việc cần làm ở `src/panel/web_action.c` (danh sách lệnh trong `web_action.h`), nhạc ở `web_panel.c` vì phải qua `music_data.h`. Không làm được thì trả 409 kèm mã lỗi, trang web đổi mã thành câu.
 - `src/net/web_place.c`: `POST /api/places` tìm nơi theo tên (chờ Open-Meteo tối đa 22 giây, mỗi lúc một lần tìm), `PUT /api/place` chọn nơi. Không qua luồng LVGL vì `weather.h` gọi được từ mọi luồng.
 - `src/net/web_music.c`: `POST /api/songs` tìm bài, chờ `music-player` tối đa 20 giây. Trang web có chỗ chứa kết quả riêng (`FIND_WEB` trong `player.h`), nên không đụng tới danh sách đang hiện trên panel hay danh sách trợ lý vừa đọc. Lệnh `music_open` chỉ nhận id có trong kết quả tìm gần nhất của web.
 - `assets/web/`: ba tệp HTML, CSS, JS nhúng vào firmware, không cần bước build. Trang dùng chung font Montserrat và font biểu tượng với màn hình: `web_panel.c` đưa hai font có sẵn trong firmware cho `web_add_file()`, nên không tốn thêm bộ nhớ.
@@ -218,6 +218,7 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/web_on` | trang web của panel: 1 bật, 0 tắt | 1 |
 | `/data/web_pin`, `/data/web_token` | mã PIN và khóa đăng nhập của trang web, **bí mật**, tự tạo | – |
 | `/data/reminders` | lời nhắc, một dòng JSON | – |
+| `/data/todos` | việc cần làm và việc đã xong hôm nay, một dòng JSON | – |
 | `/data/music/` | phiên ẩn danh của YouTube Music và ảnh bìa, tự tạo | – |
 | `/opt/album/` | ảnh của album: `<số>.bgr` là điểm ảnh, `<số>.jpg` là ảnh nhỏ cho trang web, có `<số>.sel` là ảnh được chọn cho màn chờ | – |
 | `/data/wpa_supplicant.conf` | mạng Wi-Fi đã lưu, **có mật khẩu** | – |
