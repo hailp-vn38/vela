@@ -184,9 +184,9 @@ static void build_day(void)
     word(26, CREAM, x, 566, 0, t);
     lunar_year_name(l.y, name, sizeof(name));
     lv_snprintf(t, sizeof(t), tr("tháng %s%s, %s"), lunar_month(l.m), l.leap ? tr(" nhuận") : "", name);
-    text_at(page, FONT_TITLE, lv_color_hex(CREAM), 40, 624, t);
+    squeeze(text_at(page, FONT_TITLE, lv_color_hex(CREAM), 40, 624, t), 415);     /* bên phải là mặt trăng */
     bool on = day_note(day, today, t, sizeof(t));
-    lv_obj_t *note = text_at(page, FONT_TITLE, lv_color_hex(on ? 0xffc15a : CREAM), 40, 682, t);
+    lv_obj_t *note = squeeze(text_at(page, FONT_TITLE, lv_color_hex(on ? 0xffc15a : CREAM), 40, 682, t), 415);
     if (!on) lv_obj_set_style_text_opa(note, 191, 0);
 }
 

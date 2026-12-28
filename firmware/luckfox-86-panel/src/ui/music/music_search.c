@@ -74,11 +74,13 @@ static void build_results(void)
         lv_obj_t *t = text_at(o, fonts_make(32), STAGE_INK, 28, 45, found[i].title);
         lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
         lv_obj_set_size(t, 616, fonts_make(32)->line_height);
+        squeeze(t, 616);
         char line[96];
         lv_snprintf(line, sizeof(line), "%d:%02d", found[i].seconds / 60, found[i].seconds % 60);
         t = text_at(o, fonts_make(22), STAGE_INK, 28, 79, found[i].artist);
         lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
         lv_obj_set_size(t, 520, fonts_make(22)->line_height);
+        squeeze(t, 520);
         lv_obj_set_style_text_opa(t, 179, 0);
         t = text_at(o, fonts_make(22), STAGE_INK, 564, 79, found[i].seconds ? line : "");
         lv_obj_set_width(t, 80);

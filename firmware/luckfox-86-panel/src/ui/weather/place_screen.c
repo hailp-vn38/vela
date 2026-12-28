@@ -69,6 +69,7 @@ static lv_obj_t *tile(int i, const char *icon, const char *name, bool on, lv_eve
     lv_obj_t *t = text_at(o, fonts_make(28), c, 22, 142, name);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_set_size(t, 180, fonts_make(28)->line_height);
+    squeeze(t, 180);
     return o;
 }
 
@@ -109,9 +110,11 @@ static void build_results(int n)
         lv_obj_t *t = text_at(o, fonts_make(32), STAGE_INK, 28, found[i].area[0] ? 45 : 62, found[i].name);
         lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
         lv_obj_set_size(t, 616, fonts_make(32)->line_height);
+        squeeze(t, 616);
         t = text_at(o, fonts_make(22), STAGE_INK, 28, 79, found[i].area);
         lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
         lv_obj_set_size(t, 616, fonts_make(22)->line_height);
+        squeeze(t, 616);
         lv_obj_set_style_text_opa(t, 179, 0);
     }
 }

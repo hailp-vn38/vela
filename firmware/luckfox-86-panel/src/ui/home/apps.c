@@ -162,7 +162,7 @@ static void house(int i, int x, int y, int wall, int bottom, bool has_text)
     lv_obj_add_event_cb(o, draw_house, LV_EVENT_DRAW_MAIN, (void *)(intptr_t)i);
     lv_obj_add_event_cb(o, click, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     if (i != ALBUM) lbl(o, icon_font(92), ink, in - 2, ROOF + 14, icon_utf8(APP[i].icon));
-    text_at(o, fonts_make(32), ink, in, foot - (has_text ? 58 : 30), tr(APP[i].name));
+    squeeze(text_at(o, fonts_make(32), ink, in, foot - (has_text ? 58 : 30), tr(APP[i].name)), wall + 2 * EAVES - in - 8);
     live[i] = text_at(o, fonts_make(22), ink, in, foot - 25, "");
     lv_obj_set_style_text_opa(live[i], 204, 0);
     lv_label_set_long_mode(live[i], LV_LABEL_LONG_DOT);

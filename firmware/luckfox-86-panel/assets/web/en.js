@@ -8,7 +8,7 @@ const EN = {
   "Thêm ảnh": "Add photos", "Ảnh được cắt vuông rồi mới gửi. Ảnh gốc không rời máy này.": "Photos are cropped square before sending. Originals stay on this device.",
   "Cài đặt": "Settings", "Âm lượng": "Volume", "Độ sáng": "Brightness", "Gọi bằng \"Alexa\"": "Wake with \"Alexa\"",
   "Tiếng ting khi nối": "Chime on connect", "Im lặng 22h đến 6h": "Quiet 22:00 to 06:00", "Chạy ảnh ở màn chờ": "Photos in the screensaver",
-  "Màn chờ": "Screensaver", "Nghỉ màn sau": "Sleep after", "30 giây": "30 sec", "1 phút": "1 min", "5 phút": "5 min", "10 phút": "10 min", "Không": "Never",
+  "Màn chờ": "Screensaver", "Nghỉ màn sau": "Sleep after", "Cỡ chữ trên panel": "Text size on the panel", "Vừa": "Normal", "Lớn": "Large", "Rất lớn": "Largest", "30 giây": "30 sec", "1 phút": "1 min", "5 phút": "5 min", "10 phút": "10 min", "Không": "Never",
   "Sáng ban ngày": "Daytime brightness", "Sáng ban đêm": "Night brightness",
   "Đêm tính từ 22h đến 6h. Màn chờ không sáng hơn độ sáng đang dùng.": "Night is 22:00 to 06:00. The screensaver is never brighter than the current brightness.",
   "Mạng": "Network", "Thiết bị": "Device", "Xem ảnh": "View photo", "Đóng": "Close",

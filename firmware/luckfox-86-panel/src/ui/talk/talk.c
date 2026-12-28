@@ -140,7 +140,7 @@ void talk_init(void)
     lv_label_set_long_mode(you, LV_LABEL_LONG_DOT);
     lv_obj_set_size(you, CAPTION_W, FONT_BODY->line_height);
 
-    caption = caption_create(cover, 60, 654, ink);
+    caption = caption_create(cover, 60, 648, ink);
     lv_timer_create(tick, 20, NULL);
     lv_timer_create(frame, 5, NULL);
 }

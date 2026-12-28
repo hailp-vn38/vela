@@ -25,7 +25,7 @@ lv_obj_t *stage_title(lv_obj_t *root, int px, int x, int baseline, const char *t
     lv_obj_set_style_text_letter_space(l, -px * 3 / 100, 0);
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
     lv_obj_set_size(l, 696 - x, fonts_make(px)->line_height);
-    return l;
+    return squeeze(l, 696 - x);
 }
 
 lv_obj_t *stage_text(lv_obj_t *root, int x, int baseline, const char *text)

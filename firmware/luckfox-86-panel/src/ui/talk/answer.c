@@ -15,6 +15,8 @@ void answer_level(const char *number, const char *label, uint32_t color, int fro
 {
     lv_label_set_text(num, number);
     lv_label_set_text(text, label);
+    use_font(text, FONT_TITLE);               /* cỡ chữ có thể vừa đổi */
+    squeeze(text, 640);
     lv_obj_set_style_bg_color(fill, lv_color_hex(color), 0);
     rise(fill, 720 * from / 100);
     lv_obj_remove_flag(cover, LV_OBJ_FLAG_HIDDEN);

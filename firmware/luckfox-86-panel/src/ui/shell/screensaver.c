@@ -274,6 +274,8 @@ void screensaver_show(void)
     if (screensaver_active()) return;
     lv_draw_buf_t *before = bloom_shot(true);
     lit = LV_MIN(backlight_get(), light_pct[0]);
+    lv_obj_t *const small[] = { bell_at, clock_small, music_title };
+    for (int i = 0; i < 3; i++) use_font(small[i], FONT_TITLE);        /* cỡ chữ có thể đã đổi từ lần nghỉ trước */
     refresh();
     show(cover, true);
     bloom_t b = sun();

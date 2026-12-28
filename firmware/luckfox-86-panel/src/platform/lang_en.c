@@ -146,7 +146,7 @@ const phrase_t LANG_EN_PHRASE[] = {
     { "Đang nối, sóng khá", "Connected, good signal" }, { "Đang nối, sóng mạnh", "Connected, strong signal" }, { "Cường độ sóng", "Signal strength" },
     { "Server, đã kết nối", "Server, connected" }, { "Server, không kết nối được", "Server, can't connect" }, { "Server, chưa mở được phiên", "Server, session refused" },
     { "Server, đang kết nối", "Server, connecting" }, { "Chưa đặt địa chỉ", "No address set" }, { "Gọi bằng \"%s\"", "Wake with \"%s\"" }, { "Đã tắt \"%s\"", "\"%s\" is off" },
-    { "Tiếng ting khi nối", "Chime on connect" }, { "Nghỉ màn sau", "Sleep after" }, { "Độ sáng lúc nghỉ", "Brightness while asleep" },
+    { "Tiếng ting khi nối", "Chime on connect" }, { "Nghỉ màn sau", "Sleep after" }, { "Cỡ chữ", "Text size" }, { "Vừa", "Normal" }, { "Lớn", "Large" }, { "Rất lớn", "Largest" }, { "Độ sáng lúc nghỉ", "Brightness while asleep" },
     { "Vuốt lên", "Swipe up" }, { "Vuốt xuống", "Swipe down" }, { "Vuốt sang trái", "Swipe left" }, { "Vuốt sang phải", "Swipe right" }, { "Không mở gì", "Nothing" },
     { "%s bằng 2 ngón thì mở", "%s with 2 fingers opens" }, { "Dùng cho thời tiết", "Used for weather" }, { "Chọn nơi ở", "Pick a place" },
     { "Im lặng mỗi đêm", "Quiet every night" }, { "22h đến 6h", "22:00 to 06:00" }, { "Giờ trên panel, %s", "Panel clock, %s" },

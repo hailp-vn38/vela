@@ -144,6 +144,7 @@ Quy tắc:
 - Chỉ luồng chính gọi `lv_*`. Việc chậm (mạng, đọc thiết bị) đặt ở luồng khác.
 - Dùng `lbl`, `text_at`, `box` trong `widgets.h`; màn có nền cảnh và nút lớn thì dùng các hàm trong `stage.h`.
 - Chữ nhỏ nhất 20 px (`FONT_SMALL`). Chữ tràn thì rút gọn câu, không thu nhỏ font.
+- Cỡ truyền cho `fonts_make()` là cỡ ở mức chữ Vừa. Xem lại màn ở mức Rất lớn (`echo 2 > ~/.vela_text_size`); chữ trong ô hẹp thì gọi `squeeze()`, nó thu dần nhưng không nhỏ hơn cỡ Vừa.
 - Chữ hiện trên màn viết tiếng Việt trong `tr()`, bản tiếng Anh thêm vào `src/platform/lang_en.c`; chữ của trang web thì dùng `t()` và `assets/web/en.js`. Quên thì `tests/check_lang.py` báo. Bảng hằng để nguyên chữ Việt, gọi `tr()` lúc dùng.
 
 `music.c` là ví dụ ngắn. Font icon đã cắt gọn: chỉ dùng được các tên có trong `src/platform/icons_table.c`.

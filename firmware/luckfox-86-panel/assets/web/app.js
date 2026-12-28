@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const EVERY = 2000;
-const LEVELS = ["volume", "brightness", "idle", "saver_day", "saver_night", "wake_word", "chime", "quiet_nightly", "saver_photos"];
+const LEVELS = ["volume", "brightness", "idle", "saver_day", "saver_night", "text_size", "wake_word", "chime", "quiet_nightly", "saver_photos"];
 const form = $("levels").elements;
 const read = (id) => (form[id].type === "checkbox" ? form[id].checked : Number(form[id].value));
 const held = new Set();          // đang kéo hoặc đang lưu: số liệu mới về không được giật lại
@@ -88,7 +88,7 @@ function showLevels(s) {
     const input = form[id];
     if (input.type === "checkbox") { input.checked = s[id]; continue; }
     if (input.type === "range") input.step = s[id] % 5 ? 1 : 5;      // trợ lý đặt được mức lẻ
-    if (id === "idle") for (const r of input) r.checked = +r.value === s.idle;
+    if (input instanceof RadioNodeList) for (const r of input) r.checked = +r.value === s[id];
     else { input.value = s[id]; label(input); }
   }
   $("odd").textContent = [...form.idle].some((r) => r.checked) ? "" : t("{0} giây", s.idle);

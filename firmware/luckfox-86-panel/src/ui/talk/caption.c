@@ -6,7 +6,7 @@
 
 #define W CAPTION_W
 #define H CAPTION_H_PX
-#define BASELINE 32
+#define BASELINE 38                           /* đủ cho dấu của chữ hoa ở mức chữ lớn nhất */
 #define STRIP 1024                            /* băng chữ vòng tròn, lũy thừa của 2, rộng hơn khung cộng phần vẽ trước */
 #define AHEAD 96                              /* vẽ sẵn chừng này px trước mép hiện chữ */
 #define GLYPH_MAX 64

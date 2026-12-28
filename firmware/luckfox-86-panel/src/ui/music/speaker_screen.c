@@ -80,13 +80,14 @@ static lv_obj_t *pill(int x, int y, int w, int h, int radius, bool main, const c
     lv_obj_t *b = stage_button(page, x, y, w, h, main ? MUSIC_INK : TILE, cb);
     lv_obj_set_style_radius(b, radius, 0);
     lv_obj_set_style_text_color(b, main ? MUSIC_DARK : MUSIC_INK, 0);
-    lv_obj_center(ink(lbl(b, fonts_make(28), MUSIC_INK, 0, 0, text)));
+    lv_obj_center(squeeze(ink(lbl(b, fonts_make(28), MUSIC_INK, 0, 0, text)), w - 32));
     return b;
 }
 
 /* Thêm hình vào trước chữ của nút */
 static void pill_icon(lv_obj_t *b, const char *icon)
 {
+    squeeze(lv_obj_get_child(b, 0), lv_obj_get_style_width(b, 0) - 78);
     lv_obj_align(lv_obj_get_child(b, 0), LV_ALIGN_CENTER, 23, 0);
     lv_obj_update_layout(b);
     lv_obj_t *i = ink(lbl(b, icon_font(36), MUSIC_INK, 0, 0, icon_utf8(icon)));
@@ -97,7 +98,7 @@ static lv_obj_t *one_line(lv_obj_t *l, int w)
 {
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
     lv_obj_set_size(l, w, lv_obj_get_style_text_font(l, 0)->line_height);
-    return l;
+    return squeeze(l, w);
 }
 
 static void header(const char *text, int w)
@@ -169,8 +170,8 @@ static void build_map(void)
         pill(486, 14, 132, 72, 36, false, t, open_list);
     }
     if (s->count) return;
-    lv_font_t *f = fonts_make(32);
-    lv_obj_t *l = lbl(page, f, MUSIC_INK, 0, 196, tr("Bật loa, giữ nút Bluetooth trên loa\nđến khi đèn nháy."));
+    lv_obj_t *l = squeeze(lbl(page, fonts_make(32), MUSIC_INK, 0, 196, tr("Bật loa, giữ nút Bluetooth trên loa\nđến khi đèn nháy.")), 640);
+    const lv_font_t *f = lv_obj_get_style_text_font(l, 0);
     lv_obj_set_width(l, 720);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_line_space(l, 44 - f->line_height, 0);

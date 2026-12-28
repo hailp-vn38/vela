@@ -40,7 +40,7 @@ static void show_speaker(void)
 {
     const speakers_t *s = speakers();
     const char *name = s->linking >= 0 ? tr("Đang nối") : s->on >= 0 ? speaker_at(s->on)->name : "";
-    lv_obj_set_x(speaker_btn, lv_obj_has_flag(words_btn, LV_OBJ_FLAG_HIDDEN) ? 40 : 188);
+    lv_obj_set_x(speaker_btn, lv_obj_has_flag(words_btn, LV_OBJ_FLAG_HIDDEN) ? 40 : 52 + lv_obj_get_style_width(words_btn, 0));
     if (!strcmp(lv_label_get_text(speaker_lbl), name) && lv_obj_get_style_width(speaker_btn, 0) > 0) return;
     const lv_font_t *f = lv_obj_get_style_text_font(speaker_lbl, 0);
     int w = LV_MIN(lv_text_get_width(name, lv_strlen(name), f, 0) + 1, 240);
@@ -167,7 +167,9 @@ static void create(lv_obj_t *root)
     lv_obj_set_style_opa(words_btn, LV_OPA_50, LV_STATE_PRESSED);
     lv_obj_add_event_cb(words_btn, open_lyrics, LV_EVENT_CLICKED, NULL);
     lbl(words_btn, icon_font(36), ink, 22, 16, icon_utf8("format-quote-close"));
-    lbl(words_btn, fonts_make(28), ink, 66, (68 - fonts_make(28)->line_height) / 2, tr("Lời"));
+    lv_obj_t *words = lbl(words_btn, fonts_make(28), ink, 66, (68 - fonts_make(28)->line_height) / 2, tr("Lời"));
+    lv_obj_update_layout(words);
+    lv_obj_set_width(words_btn, 66 + lv_obj_get_width(words) + 23);
     speaker_btn = box(page, 0, 68, MUSIC_DARK);
     lv_obj_set_y(speaker_btn, 336);
     lv_obj_set_style_radius(speaker_btn, 34, 0);

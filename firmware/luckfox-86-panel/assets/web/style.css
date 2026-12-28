@@ -185,6 +185,7 @@ button:disabled { opacity: .6; cursor: default; }
 .switches input, .choices input { position: absolute; opacity: 0; }
 fieldset { margin: 0 0 14px; padding: 0; border: 0; min-width: 0; }
 legend { padding: 0; margin-bottom: 10px; }
+.switches + fieldset { margin-top: 24px; }
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; }
 .choices label { position: relative; padding: 16px 8px; border-radius: 22px; background: var(--tile); text-align: center; cursor: pointer; transition: background-color .2s, color .2s; }
 .choices + p, #levels > p { margin-top: 16px; opacity: .85; }

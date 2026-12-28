@@ -104,6 +104,6 @@ void alarm_build(lv_obj_t *cover, int step, const char *text, lv_event_cb_t snoo
     lv_obj_set_style_text_letter_space(l, -9, 0);
     fit_text(cover, 56, ink, 40, 232, 620, 130, text);
     lv_obj_t *b = stage_button(cover, 32, 592, 344, 96, dark, snooze);
-    lv_obj_center(lbl(b, FONT_TITLE, STAGE_INK, 0, 0, tr("Ngủ thêm 10 phút")));
-    text_at(cover, FONT_TITLE, dark, 432, 651, tr("Chạm để dậy"));      /* nằm trên mặt trời */
+    lv_obj_center(squeeze(lbl(b, FONT_TITLE, STAGE_INK, 0, 0, tr("Ngủ thêm 10 phút")), 304));
+    squeeze(text_at(cover, FONT_TITLE, dark, 432, 651, tr("Chạm để dậy")), 210);      /* nằm trên mặt trời */
 }

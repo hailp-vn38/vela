@@ -14,6 +14,7 @@
 #include "voice.h"
 #include "widgets.h"
 #include "wifi.h"
+#include <string.h>
 
 home_data_t home_data;
 
@@ -36,10 +37,21 @@ static void update_clock(lv_obj_t *root)
     set_text(time_lbl, known || ahead ? text : "--:--");
     if (lang_get() == LANG_EN) lv_snprintf(text, sizeof(text), "%s, %d %.3s", tr(DAY[tm.tm_wday]), tm.tm_mday, month_en(tm.tm_mon + 1));
     else lv_snprintf(text, sizeof(text), "%s, %d tháng %d", DAY[tm.tm_wday], tm.tm_mday, tm.tm_mon + 1);
-    set_text(date_lbl, ahead ? home_data.forecast.text : known ? text : "");
+    const char *day = ahead ? home_data.forecast.text : known ? text : "";
+    bool changed = strcmp(lv_label_get_text(date_lbl), day) != 0;
+    if (changed) {
+        lv_label_set_text(date_lbl, day);
+        use_font(date_lbl, FONT_TITLE);
+        squeeze(date_lbl, ahead ? 640 : 330);           /* chừa chỗ cho ngày âm trước mặt trời */
+    }
     date_t l = day_lunar(day_number(tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday));
     lv_snprintf(text, sizeof(text), tr("%d/%d âm"), l.d, l.m);
     set_text(lunar_lbl, known && !ahead ? text : "");
+    if (changed) {
+        lv_obj_update_layout(date_lbl);
+        use_font(lunar_lbl, FONT_BODY);
+        squeeze(lunar_lbl, 424 - lv_obj_get_width(date_lbl));
+    }
     lv_obj_align_to(lunar_lbl, date_lbl, LV_ALIGN_OUT_RIGHT_BOTTOM, 14, -2);
 
     sky_t sky = ahead ? home_data.forecast.sky : home_data.weather.on ? home_data.weather.sky : SKY_CLEAR;

@@ -127,8 +127,9 @@ lv_obj_t *fault_wave(lv_obj_t *cover, int top, const char *sign, const char *nam
     lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 52 - icon_font(46)->line_height / 2);
     lv_obj_t *title = centered(text_at(wave, fonts_make(48), STAGE_INK, 0, 167, name), 720);
     lv_obj_set_style_text_letter_space(title, -1, 0);
-    lv_font_t *font = fonts_make(28);
-    lv_obj_t *t = centered(text_at(wave, font, STAGE_INK, 0, 210, text), 640);
+    squeeze(title, 680);
+    lv_obj_t *t = centered(squeeze(text_at(wave, fonts_make(28), STAGE_INK, 0, 210, text), 640), 640);
+    const lv_font_t *font = lv_obj_get_style_text_font(t, 0);
     lv_obj_set_style_text_line_space(t, 36 - font->line_height, 0);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_set_height(t, 36 + font->line_height);

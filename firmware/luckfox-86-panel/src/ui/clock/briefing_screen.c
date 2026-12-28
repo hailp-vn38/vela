@@ -42,6 +42,7 @@ static lv_obj_t *line(lv_obj_t *root, const lv_font_t *f, int x, int baseline, c
     lv_obj_t *l = text_at(root, f, lv_color_hex(0x1a1530), x, baseline, text);
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
     lv_obj_set_size(l, 684 - x, f->line_height);
+    squeeze(l, 684 - x);
     return l;
 }
 
@@ -85,7 +86,7 @@ static void create(lv_obj_t *root)
     for (int i = 0; i < n && i < BRIEFING_WORK; i++) {
         reminder_clock(reminder[work[i]].at, a, sizeof(a));
         line(sky, FONT_TITLE, 36, 372 + 44 * i, a);
-        line(sky, FONT_TITLE, 140, 372 + 44 * i, reminder[work[i]].text);
+        line(sky, FONT_TITLE, 36 + text_px(30) * 104 / 30, 372 + 44 * i, reminder[work[i]].text);
     }
     quiet_at = lv_tick_get();
     timer = lv_timer_create(tick, 500, NULL);

@@ -52,10 +52,10 @@ static void build_ready(void)
     text(root_obj, 72, 0xffc15a, 376, 244, pin);
     lv_obj_t *b = stage_button(root_obj, 376, 304, 320, 128, lv_color_hex(TILE), change_pin);
     text(b, 30, CREAM, 24, 58, tr("Đổi mã"));
-    text(b, 22, CREAM, 24, 96, tr("Mọi máy phải nhập lại"));
+    squeeze(text(b, 22, CREAM, 24, 96, tr("Mọi máy phải nhập lại")), 280);
 
-    text(root_obj, 26, CREAM, 28, 490, tr("Quét mã, hoặc gõ vào trình duyệt cùng mạng"));
-    text(root_obj, 42, CREAM, 28, 546, shown.address);
+    squeeze(text(root_obj, 26, CREAM, 28, 490, tr("Quét mã, hoặc gõ vào trình duyệt cùng mạng")), 664);
+    squeeze(text(root_obj, 42, CREAM, 28, 546, shown.address), 664);
 }
 
 static void build(void)

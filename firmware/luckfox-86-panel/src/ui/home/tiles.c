@@ -51,7 +51,7 @@ static void music_tile(int w)
     lv_obj_set_pos(d, w - dw, 0);
     music_label(d, dw - 44, 136, 69, 100);
 
-    lv_font_t *f = fonts_make(42);
+    lv_font_t *f = fonts_exact(42);           /* đã to, và chỉ vừa phần không có đĩa */
     lv_point_t size;
     lv_text_get_size(&size, music_now()->title, f, 0, 0, 230, LV_TEXT_FLAG_NONE);
     lv_obj_t *t = text_at(o, f, lv_color_hex(0xfff3e2), 26, 64, music_now()->title);
@@ -61,6 +61,7 @@ static void music_tile(int w)
     t = text_at(o, FONT_BODY, lv_color_hex(0xfff3e2), 26, size.y > f->line_height ? 148 : 100, music_now()->artist);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_set_size(t, w - dw - 40, FONT_BODY->line_height);
+    squeeze(t, w - dw - 40);
 
     lv_obj_t *b = box(o, 84, 84, lv_color_hex(0xfff3e2));
     lv_obj_set_pos(b, 24, 166);
@@ -81,6 +82,7 @@ static lv_obj_t *number_tile(lv_obj_t *o, int w, int h, bool large, const char *
     lv_obj_t *t = text_at(o, f, DARK, 22, top + (large ? 104 : 80), text);
     lv_label_set_long_mode(t, LV_LABEL_LONG_DOT);
     lv_obj_set_size(t, w - 44, f->line_height);
+    squeeze(t, w - 44);
     return n;
 }
 

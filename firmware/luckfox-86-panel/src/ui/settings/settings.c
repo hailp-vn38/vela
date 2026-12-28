@@ -31,7 +31,7 @@ static lv_obj_t *tile(lv_obj_t *root, int y, const char *icon, const char *name,
     lv_obj_set_style_opa(o, LV_OPA_70, LV_STATE_PRESSED);
     lv_obj_add_event_cb(o, cb, LV_EVENT_CLICKED, NULL);
     ink(lbl(o, icon_font(30), C_TEXT, 20, 9, icon_utf8(icon)));
-    ink(text_at(o, FONT_SMALL, C_TEXT, 22, 62, name));
+    squeeze(ink(text_at(o, FONT_SMALL, C_TEXT, 22, 62, name)), 184);
     lv_obj_t *v = ink(text_at(o, FONT_BODY, C_TEXT, 22, 93, ""));
     lv_label_set_long_mode(v, LV_LABEL_LONG_DOT);
     lv_obj_set_size(v, 180, FONT_BODY->line_height);
@@ -42,7 +42,11 @@ static lv_obj_t *tile(lv_obj_t *root, int y, const char *icon, const char *name,
 static void tile_update(lv_obj_t *o, uint32_t color, const char *value)
 {
     lv_obj_t *v = lv_obj_get_child(o, 2);
-    if (strcmp(lv_label_get_text(v), value)) lv_label_set_text(v, value);
+    if (strcmp(lv_label_get_text(v), value)) {
+        lv_label_set_text(v, value);
+        use_font(v, FONT_BODY);
+        squeeze(v, 180);
+    }
     lv_color_t bg = lv_color_hex(color ? color : 0x30294f);
     if (lv_color_eq(lv_obj_get_style_bg_color(o, 0), bg)) return;
     lv_obj_set_style_bg_color(o, bg, 0);

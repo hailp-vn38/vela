@@ -32,13 +32,13 @@ static void item(lv_obj_t *page, pin_t p, int n, bool fits)
     lv_obj_set_style_radius(o, 28, 0);
     lv_obj_set_style_text_color(o, lv_color_hex(fits ? DARK : CREAM), 0);
     ink(lbl(o, icon_font(fits ? 52 : 36), C_TEXT, 20, 14, icon_utf8(t->icon)));
-    ink(text_at(o, fonts_make(26), C_TEXT, 22, fits ? 109 : 82, tr(t->name)));
+    squeeze(ink(text_at(o, fonts_make(26), C_TEXT, 22, fits ? 109 : 82, tr(t->name))), 182);
     if (fits) {
         lv_obj_set_style_opa(o, LV_OPA_70, LV_STATE_PRESSED);
         lv_obj_add_event_cb(o, add, LV_EVENT_CLICKED, (void *)(intptr_t)p);
         return;
     }
-    ink(text_at(o, fonts_make(22), C_TEXT, 22, 111, t->h == 4 ? tr("Cần 1 cột trống") : t->h == 2 ? tr("Cần 2×2 ô trống") : tr("Cần 2 ô ngang")));
+    squeeze(ink(text_at(o, fonts_make(22), C_TEXT, 22, 111, t->h == 4 ? tr("Cần 1 cột trống") : t->h == 2 ? tr("Cần 2×2 ô trống") : tr("Cần 2 ô ngang"))), 182);
     lv_obj_set_style_text_opa(o, 153, 0);
 }
 
@@ -53,7 +53,7 @@ static void create(lv_obj_t *root)
     lv_obj_set_pos(b, 546, 28);
     lv_obj_set_style_radius(b, 30, 0);
     lv_obj_add_event_cb(b, leave, LV_EVENT_CLICKED, NULL);
-    lv_obj_center(lbl(b, FONT_TITLE, lv_color_hex(CREAM), 0, 0, tr("Thôi")));
+    lv_obj_center(squeeze(lbl(b, FONT_TITLE, lv_color_hex(CREAM), 0, 0, tr("Thôi")), 126));
     for (int fits = 1; fits >= 0; fits--)
         for (int i = 0; i < PINS; i++)
             if (pin_at[i] < 0 && (pin_place(i, target) >= 0) == fits) item(page, i, n++, fits);

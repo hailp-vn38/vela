@@ -127,6 +127,6 @@ lv_obj_t *news_pill(lv_obj_t *p, int x, int y, int w, int h, lv_color_t bg, lv_c
         lv_obj_set_style_radius(stop, 2, 0);
         lv_obj_remove_flag(stop, LV_OBJ_FLAG_CLICKABLE);
     }
-    lbl(b, fonts_make(28), c, 0, 0, text);
+    squeeze(lbl(b, fonts_make(28), c, 0, 0, text), w - (icon ? 84 : 68));
     return b;
 }

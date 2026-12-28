@@ -10,6 +10,10 @@ lv_obj_t *lbl(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int y, const
 lv_obj_t *text_at(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int baseline, const char *t);
 /* chữ tự xuống dòng, chọn cỡ lớn nhất không quá px mà vẫn vừa khung w x h; dài quá thì cắt bằng dấu ba chấm */
 lv_obj_t *fit_text(lv_obj_t *p, int px, lv_color_t c, int x, int y, int w, int h, const char *t);
+/* Chữ một dòng rộng quá w thì thu nhỏ dần, giữ nguyên chân chữ; không nhỏ hơn cỡ ở mức TEXT_NORMAL. Trả lại l.
+ * Nhãn đổi chữ thì use_font() về cỡ gốc rồi mới gọi lại, kẻo mỗi lần gọi lại nhỏ thêm */
+lv_obj_t *squeeze(lv_obj_t *l, int w);
+void use_font(lv_obj_t *l, const lv_font_t *f);              /* đổi font mà giữ nguyên chân chữ của dòng đầu */
 void set_text(lv_obj_t *l, const char *t);     /* chỉ vẽ lại khi chữ đổi; l có thể NULL */
 void show(lv_obj_t *o, bool on);
 bool finger_down(void);                       /* ngón tay còn trên màn: khoan dựng lại, kẻo mất cú chạm */

@@ -1,4 +1,5 @@
 #include "fonts.h"
+#include "storage.h"
 
 extern const unsigned char font_ttf_data[];
 extern const size_t font_ttf_size;
@@ -56,19 +57,52 @@ static lv_font_t *make(int size, const lv_font_t *fallback)
     return f;
 }
 
-void fonts_init(void)
+#define SIZES 96                              /* đủ cho mọi cỡ của cả ba mức */
+static struct { int px; lv_font_t *f; } cache[SIZES];
+static text_size_t size;
+
+static void use_size(void)
 {
-    FONT_SMALL = make(20, &lv_font_montserrat_20);
-    FONT_BODY  = make(24, &lv_font_montserrat_24);
-    FONT_TITLE = make(30, &lv_font_montserrat_28);
+    FONT_SMALL = fonts_make(20);
+    FONT_BODY  = fonts_make(24);
+    FONT_TITLE = fonts_make(30);
 }
 
-lv_font_t *fonts_make(int px)
+void fonts_init(void)
 {
-    static struct { int px; lv_font_t *f; } cache[40];
+    int s = store_get_int("text_size", TEXT_NORMAL);
+    size = s > TEXT_NORMAL && s < TEXT_SIZES ? (text_size_t)s : TEXT_NORMAL;
+    use_size();
+}
+
+text_size_t text_size(void) { return size; }
+
+void text_size_set(text_size_t s)
+{
+    size = s;
+    store_set_int("text_size", s);
+    use_size();
+}
+
+int text_px(int px)
+{
+    static const int MORE[TEXT_SIZES] = { 0, 12, 25 };       /* %; chữ trên 30 px chỉ thêm bằng chữ 30 px */
+    return px > 60 ? px : px + (LV_MIN(px, 30) * MORE[size] + 50) / 100;
+}
+
+lv_font_t *fonts_make(int px) { return fonts_exact(text_px(px)); }
+
+lv_font_t *fonts_exact(int px)
+{
     int i = 0;
-    while (i < 39 && cache[i].px && cache[i].px != px) i++;
+    while (i < SIZES - 1 && cache[i].px && cache[i].px != px) i++;
     if (cache[i].px != px) { cache[i].px = px; cache[i].f = make(px, &lv_font_montserrat_40); }
     return cache[i].f;
 }
 
+int fonts_px(const lv_font_t *f)
+{
+    int i = 0;
+    while (i < SIZES - 1 && cache[i].f != f) i++;
+    return cache[i].px;
+}

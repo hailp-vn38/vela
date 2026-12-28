@@ -18,6 +18,33 @@ lv_obj_t *text_at(lv_obj_t *p, const lv_font_t *f, lv_color_t c, int x, int base
     return lbl(p, f, c, x, baseline - (f->line_height - f->base_line), t);
 }
 
+void use_font(lv_obj_t *l, const lv_font_t *f)
+{
+    const lv_font_t *old = lv_obj_get_style_text_font(l, 0);
+    lv_align_t align = lv_obj_get_style_align(l, 0);
+    if (f == old) return;
+    lv_obj_set_style_text_font(l, f, 0);
+    if (align == LV_ALIGN_DEFAULT || align == LV_ALIGN_TOP_LEFT || align == LV_ALIGN_TOP_MID || align == LV_ALIGN_TOP_RIGHT)
+        lv_obj_set_y(l, lv_obj_get_style_y(l, 0) + (old->line_height - old->base_line) - (f->line_height - f->base_line));
+    if (lv_obj_get_style_height(l, 0) == old->line_height) lv_obj_set_height(l, f->line_height);
+}
+
+lv_obj_t *squeeze(lv_obj_t *l, int w)
+{
+    lv_point_t need;
+    int px = fonts_px(lv_obj_get_style_text_font(l, 0)), least = px;
+    while (least > 1 && text_px(least) > px) least--;
+    lv_label_long_mode_t mode = lv_label_get_long_mode(l);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);           /* bỏ dấu ba chấm đã chèn vào chữ, kẻo đo nhầm */
+    for (;; px--) {
+        lv_text_get_size(&need, lv_label_get_text(l), fonts_exact(px), lv_obj_get_style_text_letter_space(l, 0), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (need.x <= w || px <= least) break;
+    }
+    use_font(l, fonts_exact(px));
+    lv_label_set_long_mode(l, mode);
+    return l;
+}
+
 lv_obj_t *fit_text(lv_obj_t *p, int px, lv_color_t c, int x, int y, int w, int h, const char *t)
 {
     static const int SIZE[] = { 150, 96, 72, 56, 40 };
@@ -26,7 +53,7 @@ lv_obj_t *fit_text(lv_obj_t *p, int px, lv_color_t c, int x, int y, int w, int h
     lv_point_t need;
     while (SIZE[i] > px) i++;
     for (;; i++) {
-        f = fonts_make(SIZE[i]);
+        f = fonts_exact(SIZE[i]);
         gap = SIZE[i] * 108 / 100 - f->line_height;
         space = -SIZE[i] * 3 / 100;
         lv_text_get_size(&need, t, f, space, gap, w, LV_TEXT_FLAG_NONE);

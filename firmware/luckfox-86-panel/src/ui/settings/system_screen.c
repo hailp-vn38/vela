@@ -205,6 +205,7 @@ static void clip_to(lv_obj_t *l, int w)
 {
     lv_label_set_long_mode(l, LV_LABEL_LONG_DOT);
     lv_obj_set_size(l, w, lv_obj_get_style_text_font(l, 0)->line_height);
+    squeeze(l, w);
 }
 
 static lv_obj_t *tile(int x, int y, int w, int h, uint32_t bg, uint32_t color, lv_event_cb_t cb, int arg)
@@ -216,10 +217,10 @@ static lv_obj_t *tile(int x, int y, int w, int h, uint32_t bg, uint32_t color, l
     return o;
 }
 
-static void fact(int x, int y, const char *name, const char *value)
+static void fact(int x, int y, int w, const char *name, const char *value)
 {
-    note(page, x, y + 22, name);
-    word(page, 30, x, y + 58, value);
+    squeeze(note(page, x, y + 22, name), w);
+    squeeze(word(page, 30, x, y + 58, value), w);
 }
 
 /* Ô rộng mở một màn khác */
@@ -227,7 +228,7 @@ static void link_tile(int y, const char *icon, const char *name, const char *val
 {
     lv_obj_t *o = tile(24, y, 672, 128, TIER[tier].tile, TIER[tier].ink, cb, 0);
     sign(o, 64, 24, 32, icon);
-    note(o, 116, 71, name);
+    squeeze(note(o, 116, 71, name), 470);
     clip_to(word(o, 30, 116, 105, value), 470);
     sign(o, 44, 604, 42, "chevron-right");
 }
@@ -236,7 +237,7 @@ static void switch_tile(int x, int y, bool on, const char *icon, const char *nam
 {
     lv_obj_t *o = tile(x, y, 329, 138, on ? CREAM : TIER[tier].tile, on ? DARK : TIER[tier].ink, cb, 0);
     sign(o, 38, 20, 13, icon);
-    note(o, 22, 81, name);
+    squeeze(note(o, 22, 81, name), 290);
     word(o, 30, 22, 115, on ? tr("Bật") : tr("Tắt"));
 }
 
@@ -292,6 +293,7 @@ static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_ena
 static void toggle_chime(lv_event_t *e) { (void)e; chime_set(!chime_enabled()); refresh(); }
 static void toggle_nightly(lv_event_t *e) { (void)e; quiet_set_nightly(!quiet_nightly()); refresh(); }
 static void tap_update(lv_event_t *e) { (void)e; updater_tap(); refresh(); }
+static void pick_size(lv_event_t *e) { text_size_set((text_size_t)(intptr_t)lv_event_get_user_data(e)); screen_reload(); }
 static void pick_idle(lv_event_t *e) { screensaver_set_idle((int)(intptr_t)lv_event_get_user_data(e)); refresh(); }
 
 static void pick_swipe(lv_event_t *e) { picking = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_current_target_obj(e)); refresh(); }
@@ -347,7 +349,7 @@ static lv_obj_t *half_tile(int x, int y, const char *icon, const char *name, con
 {
     lv_obj_t *o = tile(x, y, 329, 128, TIER[tier].tile, TIER[tier].ink, cb, 0);
     sign(o, 54, 20, 37, icon);
-    note(o, 88, 71, name);
+    squeeze(note(o, 88, 71, name), 225);
     clip_to(word(o, 30, 88, 105, value), 225);
     return o;
 }
@@ -357,7 +359,7 @@ static void build_net(int y)
     const view_t *v = &shown;
     lv_obj_t *web = tile(24, y + 140, v->wifi ? 448 : 672, 124, TIER[NET].tile, DARK, open_web, 0);
     sign(web, 54, 24, 35, "connection");
-    note(web, 100, 50, tr("Trang web của panel"));
+    squeeze(note(web, 100, 50, tr("Trang web của panel")), 330);
     clip_to(word(web, 26, 100, 89, !strncmp(v->web, "http://", 7) ? v->web + 7 : v->web), 330);
     int bars = v->dbm >= -55 ? 4 : v->dbm >= -65 ? 3 : v->dbm >= -75 ? 2 : 1;
     bool pair = speakers()->ready;            /* có Bluetooth: ô Wi-Fi nhường nửa phải cho ô loa */
@@ -372,7 +374,7 @@ static void build_net(int y)
     if (pair) half_tile(24, y, t, name, v->ssid, open_wifi);
     else link_tile(y, t, tr(NAME[bars - 1]), v->ssid, open_wifi);
     snprintf(t, sizeof(t), "%d dBm", v->dbm);
-    fact(496, y + 162, tr("Cường độ sóng"), t);
+    fact(496, y + 162, 200, tr("Cường độ sóng"), t);
 }
 
 static void build_voice(int y)
@@ -382,7 +384,7 @@ static void build_voice(int y)
                       : v->link == LINK_FAIL ? tr("Server, chưa mở được phiên") : v->link == LINK_CHECKING ? tr("Server, đang kết nối") : "Server";
     lv_obj_t *o = tile(24, y, 672, 106, TIER[VOICE].tile, DARK, open_server, 0);
     sign(o, 52, 24, 27, v->link == LINK_UNREACHABLE ? "server-off" : "server");
-    note(o, 100, 40, state);
+    squeeze(note(o, 100, 40, state), 490);
     clip_to(word(o, 30, 100, 76, v->server[0] ? v->server : tr("Chưa đặt địa chỉ")), 490);
     sign(o, 44, 604, 31, "chevron-right");
     char wake[32];
@@ -393,8 +395,8 @@ static void build_voice(int y)
 
 static lv_obj_t *light_content(lv_obj_t *p, int i)
 {
-    sign(p, 46, 20, 29, i ? "weather-night" : "weather-sunny");
-    lv_obj_t *l = word(p, 38, 207, 66, "");
+    sign(p, 46, 20, 13, i ? "weather-night" : "weather-sunny");
+    lv_obj_t *l = word(p, 38, 207, 50, "");
     lv_obj_set_width(l, 100);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
     return l;
@@ -403,18 +405,25 @@ static lv_obj_t *light_content(lv_obj_t *p, int i)
 static void build_screen(int y)
 {
     static const int IDLE[] = { 30, 60, 300, 600, 0 };
-    note(page, 28, y + 18, tr("Nghỉ màn sau"));
+    note(page, 28, y + 14, tr("Nghỉ màn sau"));
     for (int i = 0; i < 5; i++) {
         char t[16];
         bool on = shown.idle == IDLE[i];
         idle_name(IDLE[i], t, sizeof(t));
-        lv_obj_t *o = tile(24 + i * 271 / 2, y + 32, 130, 76, on ? CREAM : TIER[SCREEN].tile, on ? DARK : CREAM, pick_idle, IDLE[i]);
-        lv_obj_center(word(o, 26, 0, 0, t));
+        lv_obj_t *o = tile(24 + i * 271 / 2, y + 26, 130, 58, on ? CREAM : TIER[SCREEN].tile, on ? DARK : CREAM, pick_idle, IDLE[i]);
+        lv_obj_center(squeeze(word(o, 26, 0, 0, t), 114));
     }
-    note(page, 28, y + 146, tr("Độ sáng lúc nghỉ"));
+    note(page, 28, y + 112, tr("Độ sáng lúc nghỉ"));
     for (int i = 0; i < 2; i++) {
-        meter(&light[i], 24 + i * 343, y + 160, 104, TIER[SCREEN].tile, i ? 0xa78bff : 0xffc15a, slide, i, light_content);
+        meter(&light[i], 24 + i * 343, y + 124, 72, TIER[SCREEN].tile, i ? 0xa78bff : 0xffc15a, slide, i, light_content);
         show_light(i);
+    }
+    static const char *const SIZE[TEXT_SIZES] = { [TEXT_NORMAL] = "Vừa", [TEXT_LARGE] = "Lớn", [TEXT_LARGEST] = "Rất lớn" };
+    squeeze(note(page, 28, y + 246, tr("Cỡ chữ")), 150);
+    for (int i = 0; i < TEXT_SIZES; i++) {
+        bool on = (int)text_size() == i;
+        lv_obj_t *o = tile(192 + i * 171, y + 210, 162, 58, on ? CREAM : TIER[SCREEN].tile, on ? DARK : CREAM, pick_size, i);
+        lv_obj_center(squeeze(word(o, 26, 0, 0, tr(SIZE[i])), 146));
     }
 }
 
@@ -423,7 +432,7 @@ static void app_tile(int k, int y, int app, const char *name, const char *icon)
     bool on = shown.gesture[picking] == app;
     lv_obj_t *o = tile(24 + k % 5 * 137, y + 30 + k / 5 * 122, 124, 110, on ? CREAM : TIER[GESTURE].tile, on ? DARK : CREAM, pick_app, app);
     lv_obj_align(sign(o, 46, 0, 0, icon), LV_ALIGN_TOP_MID, 0, 14);
-    lv_obj_align(word(o, 22, 0, 0, name), LV_ALIGN_BOTTOM_MID, 0, -12);
+    lv_obj_align(squeeze(word(o, 22, 0, 0, name), 114), LV_ALIGN_BOTTOM_MID, 0, -12);
 }
 
 static void build_gesture(int y)
@@ -456,24 +465,24 @@ static void build_place(int y)
     }
     char t[40];
     snprintf(t, sizeof(t), tr("Giờ trên panel, %s"), shown.zone);
-    fact(377, y + 162, t, shown.clock);
+    fact(377, y + 162, 319, t, shown.clock);
 }
 
 static lv_obj_t *hold_content(lv_obj_t *p, int i)
 {
     sign(p, 48, 20, 31, i ? "delete-outline" : "restart");
-    word(p, 28, 82, 47, i ? tr("Xóa mọi cài đặt") : tr("Khởi động lại"));
+    squeeze(word(p, 28, 82, 47, i ? tr("Xóa mọi cài đặt") : tr("Khởi động lại")), 235);
     return note(p, 82, 79, "");
 }
 
 static void build_device(int y)
 {
     char t[16];
-    fact(48, y - 6, tr("Phiên bản"), FIRMWARE_VERSION);
-    fact(250, y - 6, tr("Đã chạy"), shown.uptime);
+    fact(48, y - 6, 186, tr("Phiên bản"), FIRMWARE_VERSION);
+    fact(250, y - 6, 174, tr("Đã chạy"), shown.uptime);
     snprintf(t, sizeof(t), "%d MB", shown.mem);
-    if (shown.mem) fact(440, y - 6, tr("Bộ nhớ còn trống"), t);
-    fact(48, y + 72, "Device ID", device_id());
+    if (shown.mem) fact(440, y - 6, 256, tr("Bộ nhớ còn trống"), t);
+    fact(48, y + 72, shown.update == UPDATE_OFF ? 648 : 327, "Device ID", device_id());
     static const char *const UPDATE[] = { [UPDATE_NONE] = "Không có bản mới", [UPDATE_CHECKING] = "Đang hỏi server", [UPDATE_DOWNLOADING] = "Đang tải",
         [UPDATE_READY] = "Cài bản mới", [UPDATE_UNREACHABLE] = "Không hỏi được", [UPDATE_FAILED] = "Tải bản mới hỏng" };
     if (shown.update != UPDATE_OFF) {
@@ -481,7 +490,7 @@ static void build_device(int y)
         char s[40];
         snprintf(s, sizeof(s), shown.update == UPDATE_DOWNLOADING ? "%s %d%%" : "%s", shown.update_wait ? tr("Chờ panel rảnh") : tr(UPDATE[shown.update]), shown.update_pct);
         note(o, 22, 34, tr("Cập nhật"));
-        word(o, 26, 22, 66, s);
+        squeeze(word(o, 26, 22, 66, s), 265);
     }
     for (int i = 0; i < 2; i++) {
         meter(&hold[i], 24 + i * 343, y + 156, 110, i ? 0x5a2440 : TIER[DEVICE].tile, i ? 0xff7a7f : 0xffc15a, hold_btn, i, hold_content);

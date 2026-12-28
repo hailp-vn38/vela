@@ -132,6 +132,7 @@ static void add_reading(sheet_t *s)
     if (reading + 1 < queued) news_pill(s->o, 504, 620, 176, 80, paper, pen, "chevron-right", true, tr("Tin sau"), skip);
     lv_snprintf(text, sizeof(text), tr("Tin %d trên %d"), reading + 1, queued);
     lv_obj_t *l = text_at(s->o, FONT_BODY, paper, 236, 668, text);
+    squeeze(l, 248);
     lv_obj_set_width(l, 248);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_text_opa(l, 204, 0);

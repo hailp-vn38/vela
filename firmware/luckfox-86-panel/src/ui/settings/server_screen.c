@@ -113,6 +113,7 @@ static void build_edit(void)
     if (bad || !setup_running()) {
         t = lbl(root_obj, FONT_SMALL, STAGE_INK, 28, letters ? 248 : 231, "");
         lv_label_set_text_fmt(t, tr("Device ID %s · bản %s"), device_id(), FIRMWARE_VERSION);
+        squeeze(t, 664);
         lv_obj_set_style_text_opa(t, LV_OPA_70, 0);
     }
 }

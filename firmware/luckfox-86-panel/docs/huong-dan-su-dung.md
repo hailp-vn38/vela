@@ -180,20 +180,24 @@ Màn Cài đặt có âm lượng, độ sáng, Wi-Fi, bật tắt "Alexa", [kh�
 | --- | --- |
 | Mạng | mạng đang dùng, sóng, đổi Wi-Fi, [trang web của panel](#trang-web-của-panel) |
 | Trợ lý | trạng thái và địa chỉ server, bật tắt "Alexa", tiếng ting khi nối |
-| Màn hình | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng lúc nghỉ |
+| Màn hình | thời gian chờ (30 giây, 1, 5, 10 phút hoặc không nghỉ), độ sáng lúc nghỉ, [cỡ chữ](#cỡ-chữ) |
 | Cử chỉ 2 ngón | ứng dụng mở khi vuốt 2 ngón theo từng hướng |
 | Nơi ở và giờ | nơi dùng cho thời tiết, im lặng mỗi đêm, giờ, múi giờ |
 | Thiết bị | phiên bản, cập nhật, khởi động lại, xóa mọi cài đặt |
 
-"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức, ngôn ngữ, các mức đã chỉnh, mã PIN của trang web, ảnh bìa nhạc đã tải và mọi ảnh trong album.
+"Khởi động lại" và "Xóa mọi cài đặt" phải giữ đủ 3 giây. **Xóa thì mất** Wi-Fi, server, nơi ở, ghim, cử chỉ 2 ngón, lời nhắc, báo thức, ngôn ngữ, cỡ chữ, các mức đã chỉnh, mã PIN của trang web, ảnh bìa nhạc đã tải và mọi ảnh trong album.
 
 ### Ngôn ngữ
 
 Panel có tiếng Việt (mặc định) và tiếng Anh. Chạm **VI | EN** ở màn Xin chào lúc thiết lập, trong Cài đặt, trong Hệ thống, hoặc ở đầu [trang web của panel](#trang-web-của-panel). Panel và trang web đổi cùng lúc và nhớ lựa chọn này. Bản tin sáng cũng được đọc bằng tiếng Anh, nên giọng đọc trên server phải nói được tiếng Anh. Nội dung tin tức, tên bài hát, lời nhắc đã đặt và câu trả lời của trợ lý không đổi theo.
 
+### Cỡ chữ
+
+Ba mức **Vừa** (mặc định), **Lớn** và **Rất lớn**, áp dụng cho mọi màn của panel. Chọn ở **Hệ thống → Màn hình**, hoặc ở phần Cài đặt của [trang web của panel](#trang-web-của-panel). Panel đổi ngay và nhớ lựa chọn này. Chữ vốn đã to như đồng hồ thì giữ nguyên; chỗ chật thì chữ chỉ to lên vừa khung. Cỡ chữ của trang web theo trình duyệt, không theo mức này.
+
 ### Trang web của panel
 
-Xem trạng thái và chỉnh ngôn ngữ, âm lượng, độ sáng, màn chờ, "Alexa", tiếng ting, im lặng mỗi đêm từ điện thoại hoặc máy tính cùng mạng, không cần server.
+Xem trạng thái và chỉnh ngôn ngữ, cỡ chữ trên panel, âm lượng, độ sáng, màn chờ, "Alexa", tiếng ting, im lặng mỗi đêm từ điện thoại hoặc máy tính cùng mạng, không cần server.
 
 1. Mở **Hệ thống → Mạng → Trang web của panel**.
 2. Quét mã QR, hoặc gõ địa chỉ đang hiện vào trình duyệt.

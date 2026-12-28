@@ -5,6 +5,7 @@
 #include "chime.h"
 #include "countdown.h"
 #include "device.h"
+#include "fonts.h"
 #include "forecast.h"
 #include "home_data.h"
 #include "lang.h"
@@ -141,6 +142,7 @@ static void publish(void)
     cJSON_AddNumberToObject(o, "idle", screensaver_idle());
     cJSON_AddNumberToObject(o, "saver_day", screensaver_light(false));
     cJSON_AddNumberToObject(o, "saver_night", screensaver_light(true));
+    cJSON_AddNumberToObject(o, "text_size", text_size());
     cJSON_AddBoolToObject(o, "wake_word", voice_wake_enabled());
     cJSON_AddBoolToObject(o, "chime", chime_enabled());
     cJSON_AddBoolToObject(o, "quiet_nightly", quiet_nightly());
@@ -162,9 +164,11 @@ static void apply(const web_change_t *c)
     if (c->quiet_nightly != WEB_KEEP) quiet_set_nightly(c->quiet_nightly);
     if (c->saver_photos != WEB_KEEP) photo_frame_set(c->saver_photos);
     screensaver_relight();
-    if (c->english == WEB_KEEP || c->english == (lang_get() == LANG_EN)) return;
-    lang_set(c->english ? LANG_EN : LANG_VI);
-    screen_reload();
+    bool lang = c->english != WEB_KEEP && c->english != (lang_get() == LANG_EN);
+    bool size = c->text_size != WEB_KEEP && c->text_size != (int)text_size();
+    if (lang) lang_set(c->english ? LANG_EN : LANG_VI);
+    if (size) text_size_set((text_size_t)c->text_size);
+    if (lang || size) screen_reload();
 }
 
 /* id: một bài trong kết quả tìm gần nhất của trang web */
