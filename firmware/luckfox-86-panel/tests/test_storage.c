@@ -38,7 +38,10 @@ int main(void)
     char album[512];
     store_dir("album", album, sizeof(album));
     CHECK(!mkdir(album, 0700));
-    CHECK(store_erase() && access(s, F_OK) && access(album, F_OK));
+    char scenery[512];
+    store_dir("scenery", scenery, sizeof(scenery));
+    CHECK(!mkdir(scenery, 0700));
+    CHECK(store_erase() && access(s, F_OK) && access(album, F_OK) && access(scenery, F_OK));
     CHECK(store_get_int("news_seen", 0) == 0 && store_get_int("volume", 60) == 60);
     store_get_str("voice_client_id", s, sizeof(s));
     CHECK(!strcmp(s, "id"));                  /* server vẫn nhận ra panel */

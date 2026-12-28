@@ -164,7 +164,10 @@ Số liệu lấy lại mỗi 30 phút từ Open-Meteo. Tọa độ nơi đã ch
 ![Màn chờ](giao-dien/anh/28-cho-dem.png)
 
 - Tự bật sau 60 giây không dùng. Hiện giờ, kèm hẹn giờ hoặc nhạc nếu có, và lời nhắc sắp tới.
-- Album có ảnh thì ban ngày màn chờ lần lượt chạy ảnh, 30 giây một ảnh, kèm giờ. Đang hẹn giờ hoặc phát nhạc thì không chạy ảnh. Tắt ở nút "Hiện ở màn chờ" trong màn Album, hoặc trên [trang web của panel](#trang-web-của-panel).
+- Ban ngày màn chờ lần lượt chạy ảnh, kèm giờ. Đang hẹn giờ hoặc phát nhạc thì không chạy ảnh. Chọn ở **Cài đặt → Màn chờ → Ảnh màn chờ**, hoặc trên [trang web của panel](#trang-web-của-panel):
+  - **Phong cảnh:** panel tự tải 12 ảnh từ picsum.photos, cứ hai tiếng thêm một ảnh mới thay ảnh cũ nhất. "Thay bộ mới ngay" đổi cả bộ. Mất mạng thì chạy tiếp các ảnh đã tải.
+  - **Album:** ảnh của bạn. Đây là lựa chọn có sẵn; album trống thì hiện đồng hồ.
+  - **Đổi ảnh sau:** 30 giây, 5 phút, 30 phút hoặc 1 giờ.
 - Muốn màn chờ chỉ hiện vài ảnh, hoặc một ảnh cố định: mở ảnh đó trong màn Album rồi bấm "Chọn cho màn chờ", hoặc bấm vào ảnh trên trang web rồi bấm "Dùng cho màn chờ". Bỏ chọn hết thì màn chờ lại chạy mọi ảnh.
 - Chạm hoặc gọi trợ lý để trở lại.
 - Đèn nền tối đa 30 %, ban đêm (22 giờ đến 6 giờ) 10 %.

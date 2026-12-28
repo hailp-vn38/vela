@@ -24,7 +24,7 @@ pub use types::{
 };
 
 #[cfg(feature = "player")]
-pub use cover::fetch_cover;
+pub use cover::{fetch_cover, fetch_square};
 #[cfg(feature = "player")]
 pub use explore::{Explore, Sleeve, explore, tracks};
 #[cfg(feature = "player")]

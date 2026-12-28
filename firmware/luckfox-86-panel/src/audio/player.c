@@ -20,9 +20,6 @@
 #include <time.h>
 #include <unistd.h>
 
-#ifndef MUSIC_PLAYER_BIN
-#define MUSIC_PLAYER_BIN "/usr/bin/music-player"
-#endif
 #define QUEUE 64
 #define PLAYED 8                              /* số bài đã nghe giữ lại để bấm lùi */
 #define FAILS 3                               /* hỏng liền bấy nhiêu bài thì thôi, không nhảy bài mãi */
@@ -86,10 +83,9 @@ typedef struct { pid_t pid; int fd; } child_t;
 static bool spawn_l(void)
 {
     int in[2], err[2];
-    const char *bin = getenv("VELA_MUSIC_PLAYER");
+    const char *bin = player_bin();
     char cache[512];
     store_dir("music", cache, sizeof(cache));
-    if (!bin) bin = MUSIC_PLAYER_BIN;
     if (pcm[0] < 0 || access(bin, X_OK) || pipe(in)) return false;
     if (pipe(err)) { close(in[0]); close(in[1]); return false; }
     for (int i = 0; i < 2; i++) { fcntl(in[i], F_SETFD, FD_CLOEXEC); fcntl(err[i], F_SETFD, FD_CLOEXEC); }

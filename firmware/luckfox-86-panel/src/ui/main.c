@@ -8,8 +8,10 @@
 #include "hal.h"
 #include "music_data.h"
 #include "news_parts.h"
+#include "photo_frame.h"
 #include "quiet.h"
 #include "reminder.h"
+#include "scenery.h"
 #include "screens.h"
 #include "setup.h"
 #include "sysinfo.h"
@@ -42,6 +44,8 @@ int main(void)
     demo_init(getenv("VELA_DEMO"));
     if (!getenv("VELA_DEMO")) { news_start(); updater_init(); }
     album_init();
+    scenery_init();
+    photo_frame_init();
     web_panel_init();
     hal_debug_init(demo_key);
 

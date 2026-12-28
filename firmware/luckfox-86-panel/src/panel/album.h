@@ -33,6 +33,7 @@ int album_end(album_upload_t *u);             /* số của ảnh; 0 nếu thi�
 bool album_remove(int id);
 size_t album_thumb(int id, uint8_t *out, size_t cap);      /* số byte JPEG; 0 = không có */
 
+/* Ba hàm dưới nhận cả số của ảnh phong cảnh (scenery.h) */
 bool album_read(int id, uint32_t *out);       /* đọc ngay trong luồng đang gọi, ALBUM_SIDE x ALBUM_SIDE điểm XRGB8888 */
 
 /* Đọc ảnh cho giao diện bằng luồng nền. want: các ảnh sắp hiện, quan trọng trước; n = 0 thì trả lại bộ nhớ */

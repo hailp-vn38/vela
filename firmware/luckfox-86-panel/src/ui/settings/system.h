@@ -3,7 +3,9 @@
 #define SYSTEM_H
 #include "device.h"
 #include "gestures.h"
+#include "photo_frame.h"
 #include "power.h"
+#include "scenery.h"
 #include "update.h"
 #include "voice.h"
 #include "wifi.h"
@@ -20,7 +22,7 @@ extern const group_t GROUP[GROUPS];
 /* Đang ở đâu trong màn Cài đặt */
 typedef struct {
     int group;                                /* NONE: màn tổng */
-    bool swipes;                              /* trong nhóm Màn hình: bảng bốn hướng vuốt 2 ngón */
+    bool inner;                               /* bảng bên trong nhóm. Màn hình: bốn hướng vuốt 2 ngón; Màn chờ: ảnh */
     int picking;                              /* đang chọn ứng dụng cho hướng này, SWIPE_NONE: không */
 } nav_t;
 extern nav_t nav;
@@ -28,9 +30,12 @@ extern nav_t nav;
 /* Mọi thứ đang hiện, trừ các thanh kéo. Khác lần dựng trước thì dựng lại; chỉ điền phần của nhóm đang mở */
 typedef struct {
     nav_t nav;
-    int idle, volume, bright, dbm, mem, from, to, photos;            /* from, to: giờ im lặng, phút trong ngày */
+    int idle, volume, bright, dbm, mem, from, to;            /* from, to: giờ im lặng, phút trong ngày */
+    int album, every;                         /* số ảnh trong album; mỗi ảnh đứng mấy giây */
+    photos_t photos;
+    scenery_t scenery;
     int gesture[SWIPES];
-    bool wifi, wake, chime, nightly, quiet, no_clock, saver_photos;
+    bool wifi, wake, chime, nightly, quiet, no_clock;
     int speaker;                              /* loa Bluetooth đang dùng, -1: không có */
     voice_link_t link;
     power_state_t power;

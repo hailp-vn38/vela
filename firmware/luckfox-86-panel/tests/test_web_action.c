@@ -122,6 +122,7 @@ int main(void)
     tzset();
     IS("{}", "bad_request");
     IS("{\"action\":\"khac\"}", "bad_request");
+    IS("{\"action\":\"scenery_refresh\"}", "bad_request");      /* đang tắt */
     timers();
     reminders();
     printf(fails ? "web_action: %d lỗi\n" : "web_action: ok\n", fails);

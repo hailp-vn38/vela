@@ -130,13 +130,13 @@ static void open_web(lv_event_t *e) { (void)e; screen_open(&screen_web); }
 
 static void draw_saver(void)
 {
-    saver_on = photo_frame_enabled();
+    saver_on = photo_frame_source() == PHOTOS_ALBUM;
     lv_obj_clean(saver_btn);
     lv_obj_set_style_bg_color(saver_btn, lv_color_hex(saver_on ? CREAM : 0x43286a), 0);
     lv_obj_center(text_at(saver_btn, fonts_make(26), lv_color_hex(saver_on ? 0x1a1530 : CREAM), 0, 0, saver_on ? tr("Hiện ở màn chờ: Bật") : tr("Hiện ở màn chờ: Tắt")));
 }
 
-static void toggle_saver(lv_event_t *e) { (void)e; photo_frame_set(!saver_on); draw_saver(); }
+static void toggle_saver(lv_event_t *e) { (void)e; photo_frame_set(saver_on ? PHOTOS_OFF : PHOTOS_ALBUM); draw_saver(); }
 
 static void pick(lv_event_t *e)                /* tick() thấy album đổi thì dựng lại màn */
 {
@@ -200,7 +200,7 @@ static void tick(lv_timer_t *t)
     if (screensaver_active()) { away = true; return; }
     if (sliding || finger_down()) return;
     if (away) { away = false; if (count) settle(); }
-    if (count && saver_on != photo_frame_enabled()) draw_saver();         /* đổi từ trang web */
+    if (count && saver_on != (photo_frame_source() == PHOTOS_ALBUM)) draw_saver();         /* đổi từ trang web */
     if (version != album_version()) build(count ? cur->id : 0);
     else if (count && cur->waiting && album_photo(cur->id, cur->px) != ALBUM_WAIT) fill(cur, at, 0);
 }

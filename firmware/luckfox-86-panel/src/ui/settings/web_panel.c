@@ -14,6 +14,7 @@
 #include "player.h"
 #include "quiet.h"
 #include "reminder.h"
+#include "scenery.h"
 #include "screens.h"
 #include "speaker.h"
 #include "sysinfo.h"
@@ -150,7 +151,13 @@ static void publish(void)
     quiet_hours(&from, &to);
     cJSON_AddNumberToObject(o, "quiet_from", from);
     cJSON_AddNumberToObject(o, "quiet_to", to);
-    cJSON_AddBoolToObject(o, "saver_photos", photo_frame_enabled());
+    cJSON_AddNumberToObject(o, "saver_photos", photo_frame_source());
+    cJSON_AddNumberToObject(o, "saver_every", photo_frame_every());
+    scenery_t pictures = scenery_get();
+    cJSON *s = cJSON_AddObjectToObject(o, "scenery");
+    cJSON_AddNumberToObject(s, "count", pictures.count);
+    cJSON_AddNumberToObject(s, "left", pictures.left);
+    cJSON_AddBoolToObject(s, "failed", pictures.failed);
     cJSON_AddBoolToObject(o, "quiet", quiet_on());
     web_publish(cJSON_PrintUnformatted(o));
     cJSON_Delete(o);
@@ -169,7 +176,8 @@ static void apply(const web_change_t *c)
     int from, to;
     quiet_hours(&from, &to);
     quiet_set_hours(c->quiet_from != WEB_KEEP ? c->quiet_from : from, c->quiet_to != WEB_KEEP ? c->quiet_to : to);
-    if (c->saver_photos != WEB_KEEP) photo_frame_set(c->saver_photos);
+    if (c->saver_photos != WEB_KEEP) photo_frame_set((photos_t)c->saver_photos);
+    if (c->saver_every != WEB_KEEP) photo_frame_set_every(c->saver_every);
     screensaver_relight();
     bool lang = c->english != WEB_KEEP && c->english != (lang_get() == LANG_EN);
     bool size = c->text_size != WEB_KEEP && c->text_size != (int)text_size();

@@ -3,6 +3,7 @@
 #include "countdown.h"
 #include "lang.h"
 #include "reminder.h"
+#include "scenery.h"
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -129,5 +130,6 @@ const char *web_action(const cJSON *o)
     if (!strcmp(name, "timer_cancel")) return timer_change(o, true);
     if (!strcmp(name, "reminder_add")) return add_reminder(o);
     if (!strcmp(name, "reminder_remove")) return remove_reminder(o);
+    if (!strcmp(name, "scenery_refresh")) return scenery_refresh() ? NULL : BAD;
     return BAD;
 }

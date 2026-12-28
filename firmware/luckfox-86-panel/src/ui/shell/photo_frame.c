@@ -1,9 +1,9 @@
 #include "photo_frame.h"
 #include "album.h"
+#include "scenery.h"
 #include "storage.h"
 #include "widgets.h"
 
-#define EVERY_MS 30000
 #define SLIDE_MS 700                          /* trượt chứ không mờ chồng: trộn hai ảnh cả màn quá nặng cho bo */
 
 typedef struct { lv_obj_t *o; uint32_t *px; lv_image_dsc_t dsc; } sheet_t;
@@ -11,8 +11,15 @@ typedef struct { lv_obj_t *o; uint32_t *px; lv_image_dsc_t dsc; } sheet_t;
 static lv_obj_t *frame, *stage, *clock_at, *bell, *bell_at;
 static sheet_t sheets[2];
 static int cur, id, skipped;                  /* id: ảnh hiện gần nhất, giữ qua các lần nghỉ; skipped: ảnh đọc hỏng vừa bỏ qua */
-static uint32_t since, version;
-static bool on, running;
+static uint32_t since;
+static photos_t source;
+static int every;                             /* giây */
+static bool running;
+
+static uint32_t every_ms(void) { return (uint32_t)every * 1000; }
+static bool any(void) { return source == PHOTOS_ALBUM ? album_count() : source == PHOTOS_SCENERY && scenery_get().count; }
+static int after(int i) { return source == PHOTOS_ALBUM ? album_next(i) : scenery_next(i); }
+static bool shown(int i) { return source == PHOTOS_ALBUM ? album_shown(i) : scenery_has(i); }
 
 static void place(sheet_t *s, int x)
 {
@@ -40,23 +47,21 @@ static void set_slide(void *unused, int32_t x)
 
 static void slid(lv_anim_t *a) { (void)a; drop(&sheets[!cur]); }
 
-/* Ảnh đầu đọc ngay tại chỗ, để màn chờ hiện lên là có ảnh */
+/* Ảnh đầu đọc ngay tại chỗ, để màn chờ hiện lên là có ảnh. Ảnh lần trước chưa đủ giờ thì hiện tiếp */
 static bool start(void)
 {
     for (int i = 0; i < 2; i++) if (!sheets[i].px) sheets[i].px = lv_malloc(ALBUM_SIDE * ALBUM_SIDE * 4);
     if (!sheets[0].px || !sheets[1].px) return false;
-    id = album_next(id);
-    if (!album_read(id, sheets[0].px)) return false;     /* lần gọi sau thử ảnh kế */
+    if (!shown(id) || lv_tick_elaps(since) >= every_ms()) { id = after(id); since = lv_tick_get(); }
+    if (!album_read(id, sheets[0].px)) { since = lv_tick_get() - every_ms(); return false; }     /* lần gọi sau thử ảnh kế */
     cur = skipped = 0;
     place(&sheets[0], 0);
-    since = lv_tick_get();
-    version = album_version();
     return true;
 }
 
 static void advance(void)
 {
-    int next = album_next(skipped ? skipped : id);
+    int next = after(skipped ? skipped : id);
     if (next == id) { since = lv_tick_get(); skipped = 0; return; }       /* chỉ có một ảnh */
     album_state_t state = album_photo(next, sheets[!cur].px);
     if (state == ALBUM_WAIT) { album_want(&next, 1); return; }            /* gọi lại mỗi nhịp cũng được: màn Album bên dưới có thể vừa hỏi ảnh khác */
@@ -74,17 +79,14 @@ static void advance(void)
 
 bool photo_frame_run(const char *now, const char *next_reminder)
 {
-    if (!on || !album_count() || (!running && !start())) { photo_frame_stop(); return false; }
+    if (!any() || (!running && !start())) { photo_frame_stop(); return false; }
     running = true;
     show(frame, true);
     set_text(clock_at, now);
     set_text(bell_at, next_reminder);
     show(bell, next_reminder[0]);
-    if (version != album_version()) {         /* ảnh đang hiện vừa bị xóa hoặc không còn được chọn: đổi luôn */
-        version = album_version();
-        if (!album_shown(id)) since = lv_tick_get() - EVERY_MS;
-    }
-    if (lv_tick_elaps(since) >= EVERY_MS && !lv_anim_get(stage, set_slide)) advance();
+    bool due = lv_tick_elaps(since) >= every_ms() || !shown(id);          /* ảnh đang hiện vừa bị xóa, không còn được chọn hoặc đã đổi nguồn: đổi luôn */
+    if (due && !lv_anim_get(stage, set_slide)) advance();
     return true;
 }
 
@@ -101,8 +103,24 @@ void photo_frame_stop(void)
     }
 }
 
-bool photo_frame_enabled(void) { return on; }
-void photo_frame_set(bool want) { on = want; store_set_int("saver_photos", want); }
+photos_t photo_frame_source(void) { return source; }
+int photo_frame_every(void) { return every; }
+void photo_frame_set_every(int seconds) { every = seconds; store_set_int("saver_every", seconds); }
+
+void photo_frame_set(photos_t want)
+{
+    source = want;
+    store_set_int("saver_photos", want);
+    scenery_set(want == PHOTOS_SCENERY);
+}
+
+void photo_frame_init(void)
+{
+    int s = store_get_int("saver_photos", PHOTOS_ALBUM);
+    source = s >= PHOTOS_OFF && s <= PHOTOS_SCENERY ? (photos_t)s : PHOTOS_ALBUM;
+    every = LV_CLAMP(PHOTOS_EVERY_MIN, store_get_int("saver_every", 30), PHOTOS_EVERY_MAX);
+    scenery_set(source == PHOTOS_SCENERY);
+}
 
 static lv_obj_t *layer(lv_obj_t *p, int y, int h)
 {
@@ -115,7 +133,6 @@ static lv_obj_t *layer(lv_obj_t *p, int y, int h)
 
 void photo_frame_create(lv_obj_t *cover)
 {
-    on = store_get_int("saver_photos", 1);
     frame = layer(cover, 0, 720);
     stage = layer(frame, 0, 720);
     lv_obj_t *shade = layer(frame, 400, 320);            /* để giờ đọc được trên ảnh sáng */

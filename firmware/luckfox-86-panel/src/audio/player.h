@@ -50,5 +50,6 @@ bool player_requested(void);                  /* như trên, và nhạc được
 /* ---- cho music_catalog.c ---- */
 struct cJSON;
 track_t player_track(const struct cJSON *o);  /* một phần tử của "tracks" */
+const char *player_bin(void);                 /* tệp chạy music-player; scenery.c cũng dùng */
 bool player_command(const char *cmd, const char *kind, const char *id);       /* gửi tới music-player; false = không chạy được nó */
 #endif

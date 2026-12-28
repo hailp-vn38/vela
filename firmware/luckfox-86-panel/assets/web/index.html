@@ -130,7 +130,27 @@
           <label for="saver_day"><i class="icon" aria-hidden="true">&#xF0599;</i>Sáng ban ngày<output></output></label></div>
         <div class="meter violet"><input type="range" id="saver_night" name="saver_night" min="5" max="100" step="5">
           <label for="saver_night"><i class="icon" aria-hidden="true">&#xF0594;</i>Sáng ban đêm<output></output></label></div>
-        <label class="switch"><input type="checkbox" role="switch" name="saver_photos"><i class="icon" aria-hidden="true">&#xF04B9;</i><span>Ảnh trong album</span></label>
+        <fieldset>
+          <legend>Hiện ảnh</legend>
+          <div class="choices">
+            <label><input type="radio" name="saver_photos" value="2"><span>Phong cảnh</span></label>
+            <label><input type="radio" name="saver_photos" value="1"><span>Album</span></label>
+            <label><input type="radio" name="saver_photos" value="0"><span>Không</span></label>
+          </div>
+        </fieldset>
+        <fieldset id="every">
+          <legend>Đổi ảnh sau</legend>
+          <div class="choices sizes">
+            <label><input type="radio" name="saver_every" value="30"><span>30 giây</span></label>
+            <label><input type="radio" name="saver_every" value="300"><span>5 phút</span></label>
+            <label><input type="radio" name="saver_every" value="1800"><span>30 phút</span></label>
+            <label><input type="radio" name="saver_every" value="3600"><span>1 giờ</span></label>
+          </div>
+        </fieldset>
+        <div id="scenery" hidden>
+          <p><b></b> Lấy từ picsum.photos, hai tiếng thêm một ảnh mới.</p>
+          <button type="button" id="renew"><i class="icon" aria-hidden="true">&#xF0450;</i>Thay bộ mới ngay</button>
+        </div>
         <p>Đêm tính từ 22h đến 6h. Màn chờ không sáng hơn độ sáng đang dùng.</p>
       </section>
       <section class="group">

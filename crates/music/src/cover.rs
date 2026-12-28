@@ -15,6 +15,11 @@ pub async fn fetch_cover(http: &Client, url: &str, side: usize) -> Option<Vec<u8
         Some(base) => format!("{base}=w{side}-h{side}-l90-rj"),
         None => url.to_owned(),
     };
+    fetch_square(http, &url, side).await
+}
+
+/// Như [`fetch_cover`], cho địa chỉ ảnh JPEG bất kỳ.
+pub async fn fetch_square(http: &Client, url: &str, side: usize) -> Option<Vec<u8>> {
     let mut response = http.get(url).send().await.ok()?.error_for_status().ok()?;
     let mut jpeg = Vec::new();
     while let Some(chunk) = response.chunk().await.ok()? {

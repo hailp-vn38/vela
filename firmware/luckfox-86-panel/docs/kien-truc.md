@@ -156,6 +156,15 @@ Người trong nhà mở `http://<IP của panel>` để xem trạng thái và c
 - Chỉ nhận `Host` là địa chỉ IP hoặc `localhost`, để tên miền lạ trỏ vào panel không đọc được gì. Vì vậy mở bằng tên máy do router đặt sẽ bị từ chối. Yêu cầu POST phải có `Origin` khớp với `Host`.
 - HTTP không mã hóa: chỉ dùng trong mạng nhà, không mở ra Internet.
 
+### Ảnh phong cảnh
+
+`src/panel/scenery.c` giữ 12 ảnh trong `/opt/scenery` (18 MB), chỉ gọi ra mạng khi người dùng chọn "Phong cảnh" cho màn chờ.
+
+- Nguồn là `https://picsum.photos` (ảnh Unsplash, dùng miễn phí, không cần tài khoản). Danh sách 81 ảnh trong `PICTURE[]` đã chọn tay để không có chân dung hay nhãn hiệu. Dịch vụ thấy địa chỉ IP của nhà; panel không gửi gì khác.
+- Lần đầu tải đủ 12 ảnh, mỗi ảnh khoảng 100 KB. Sau đó cứ hai tiếng (`SCENERY_EVERY_S`, tính từ lần tải trước hoặc từ lúc khởi động) một ảnh mới thay ảnh cũ nhất, đi hết danh sách mới lặp lại.
+- Panel không có TLS và bộ giải mã JPEG nên mỗi ảnh là một lần chạy `music-player --picture <url> <tệp>`, xong là thoát. Hỏng thì thử lại sau 30 giây, rồi gấp đôi, tối đa 8 phút; trong lúc đó vẫn chạy bộ đang có.
+- Tệp cùng định dạng với album. Số của ảnh phong cảnh là số âm, nên `album_read()` và `album_want()` đọc được cả hai loại.
+
 ### Không làm phiền
 
 `src/platform/quiet.c` giữ trạng thái, gọi được từ mọi luồng. `alert.c` hỏi `quiet_on()` lúc lời nhắc tới giờ, `chime.c` hỏi trước khi kêu "ting". Không hạ âm lượng, vì `chime_ring()` luôn kêu ít nhất mức 30 %.
@@ -197,7 +206,8 @@ Không mở được DRM thì `hal_board.c` dùng `/dev/fb0`.
 | `/data/idle_seconds` | số giây chờ trước màn chờ, 15–600; 0 là không nghỉ | 60 |
 | `/data/gesture_up`, `_down`, `_left`, `_right` | ứng dụng mở khi vuốt 2 ngón: số thứ tự trong bảng `APP` của `apps.c`, -1 là không | -1 |
 | `/data/pin_cells` | các mục ở màn ghim, dạng `mục:ô` (bảng `PIN` của `pin_grid.c`), `-` là đã bỏ hết | `0:0 1:1 2:2 3:10 5:14` |
-| `/data/saver_photos` | chạy ảnh trong album ở màn chờ: 1 bật, 0 tắt | 1 |
+| `/data/saver_photos` | ảnh ở màn chờ: 0 không, 1 album, 2 phong cảnh tải từ mạng | 1 |
+| `/data/saver_every` | mỗi ảnh ở màn chờ đứng mấy giây, 10–86400 | 30 |
 | `/data/text_size` | cỡ chữ của cả panel: 0 vừa, 1 lớn, 2 rất lớn, 3 nhỏ | 0 |
 | `/data/saver_day`, `/data/saver_night` | đèn nền lúc nghỉ, ngày và đêm, phần trăm | 30, 10 |
 | `/data/place` | nơi xem thời tiết | – |

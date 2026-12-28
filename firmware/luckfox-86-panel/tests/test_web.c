@@ -142,8 +142,9 @@ static void change_settings(const char *home, const char *cookie)
     CHECK(seen.wake_word == WEB_KEEP && seen.chime == WEB_KEEP && seen.quiet_nightly == WEB_KEEP);
     CHECK(ask("POST /api/settings", home, cookie, "{\"wake_word\":false,\"chime\":true}") == 200);
     CHECK(seen.wake_word == 0 && seen.chime == 1 && seen.quiet_nightly == WEB_KEEP && seen.volume == WEB_KEEP);
-    CHECK(ask("POST /api/settings", home, cookie, "{\"saver_photos\":false}") == 200 && seen.saver_photos == 0 && seen.quiet_nightly == WEB_KEEP);
+    CHECK(ask("POST /api/settings", home, cookie, "{\"saver_photos\":2,\"saver_every\":300}") == 200 && seen.saver_photos == 2 && seen.saver_every == 300 && seen.quiet_nightly == WEB_KEEP);
     CHECK(ask("POST /api/settings", home, cookie, "{\"quiet_nightly\":true}") == 200 && seen.quiet_nightly == 1);
+    CHECK(ask("POST /api/settings", home, cookie, "{\"saver_photos\":3}") == 400 && ask("POST /api/settings", home, cookie, "{\"saver_every\":0}") == 400);
     CHECK(ask("POST /api/settings", home, cookie, "{\"english\":true}") == 200 && seen.english == 1 && seen.saver_photos == WEB_KEEP);
     CHECK(ask("POST /api/settings", home, cookie, "{\"text_size\":3}") == 200 && seen.text_size == 3 && seen.english == WEB_KEEP);
     CHECK(ask("POST /api/settings", home, cookie, "{\"quiet_from\":0,\"quiet_to\":1439}") == 200 && seen.quiet_from == 0 && seen.quiet_to == 1439 && seen.quiet_nightly == WEB_KEEP);

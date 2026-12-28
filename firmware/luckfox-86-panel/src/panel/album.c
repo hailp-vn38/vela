@@ -1,5 +1,6 @@
 #include "album.h"
 #include "log.h"
+#include "scenery.h"
 #include "storage.h"
 #include <dirent.h>
 #include <errno.h>
@@ -254,7 +255,8 @@ bool album_read(int id, uint32_t *out)
 {
     char path[512];
     uint8_t row[ALBUM_SIDE * 3];
-    name(path, id, 0, "");
+    if (id < 0) scenery_path(id, path, sizeof(path));
+    else name(path, id, 0, "");
     FILE *f = fopen(path, "rbe");
     bool ok = f != NULL;
     for (int y = 0; ok && y < ALBUM_SIDE; y++) {

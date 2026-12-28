@@ -6,6 +6,13 @@ import os
 import select
 import sys
 
+if sys.argv[1] == "--picture":
+    if os.path.exists(os.path.join(os.environ["HOME"], "offline")):
+        sys.exit(1)
+    with open(sys.argv[3], "wb") as f:
+        f.write(bytes([7, 8, 9]) * (720 * 720))
+    sys.exit()
+
 RATE = 48000
 track, left, paused, seq, position, tries = None, 0, False, 0, 0, 0
 

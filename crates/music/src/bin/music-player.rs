@@ -5,6 +5,9 @@
 //! - stdin: mỗi dòng một lệnh JSON, xem [`Command`]. Đóng stdin thì chương trình thoát.
 //! - stdout: PCM S16LE, 48 kHz, mono. Bên đọc quyết định nhịp phát: ngừng đọc là nhạc ngừng.
 //! - stderr: mỗi dòng một sự kiện JSON, xem [`Event`]. Dòng không bắt đầu bằng `{` là log.
+//!
+//! `music-player --picture <url> <tệp>`: chỉ tải một ảnh JPEG, cắt vuông rồi ghi điểm ảnh thô, xong thì thoát.
+//! Mã thoát khác 0 là không có ảnh, khi đó không để lại tệp nào mang tên đã cho.
 
 use std::{
     collections::HashMap,
@@ -28,6 +31,9 @@ use tokio::sync::mpsc;
 const COVER_SIDE: usize = 292;
 /// Cạnh ảnh trên kệ (`CATALOG_ART` trong `music_catalog.h`).
 const ART_SIDE: usize = 320;
+/// Cạnh ảnh của `--picture` (`ALBUM_SIDE` trong `album.h`).
+const PICTURE_SIDE: usize = 720;
+const PICTURE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Một danh sách chỉ trả ngần này bài.
 const MAX_TRACKS: usize = 50;
 const EXPLORE_TIMEOUT: Duration = Duration::from_secs(60);
@@ -325,6 +331,24 @@ impl Covers {
     }
 }
 
+/// Mỗi điểm ba byte: lam, lục, đỏ, như tệp `.bgr` trong album của panel.
+async fn picture(url: &str, path: &Path) -> std::io::Result<()> {
+    let http = reqwest::Client::new();
+    let fetch = music::fetch_square(&http, url, PICTURE_SIDE);
+    let Ok(Some(pixels)) = tokio::time::timeout(PICTURE_TIMEOUT, fetch).await else {
+        return Err(std::io::Error::other("không tải được ảnh"));
+    };
+    let bgr: Vec<u8> = pixels
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|&[b, g, r, _]| [b, g, r])
+        .collect();
+    let part = path.with_extension("part");
+    std::fs::write(&part, bgr)?;
+    std::fs::rename(&part, path)
+}
+
 async fn cover(http: reqwest::Client, url: String, id: String, dir: PathBuf) {
     let fetch = music::fetch_cover(&http, &url, COVER_SIDE);
     let Ok(Some(pixels)) = tokio::time::timeout(COVER_TIMEOUT, fetch).await else {
@@ -490,6 +514,12 @@ fn read_commands(tx: mpsc::UnboundedSender<Command>) {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::io::Result<()> {
+    let args: Vec<_> = std::env::args().collect();
+    if let [_, mode, url, path] = args.as_slice()
+        && mode == "--picture"
+    {
+        return picture(url, Path::new(path)).await;
+    }
     let cache_dir = std::env::args_os()
         .nth(1)
         .map_or_else(std::env::temp_dir, PathBuf::from);

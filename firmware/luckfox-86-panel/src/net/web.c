@@ -200,9 +200,9 @@ static bool parse_change(const cJSON *o, web_change_t *out)
         { "volume", 0, 100, &out->volume }, { "brightness", 5, 100, &out->brightness }, { "idle", 15, 600, &out->idle },
         { "saver_day", 5, 100, &out->saver_day }, { "saver_night", 5, 100, &out->saver_night }, { "text_size", 0, 3, &out->text_size },
         { "wake_word", 0, SWITCH, &out->wake_word }, { "chime", 0, SWITCH, &out->chime }, { "quiet_nightly", 0, SWITCH, &out->quiet_nightly },
-        { "quiet_from", 0, 1439, &out->quiet_from }, { "quiet_to", 0, 1439, &out->quiet_to }, { "saver_photos", 0, SWITCH, &out->saver_photos }, { "english", 0, SWITCH, &out->english } };
+        { "quiet_from", 0, 1439, &out->quiet_from }, { "quiet_to", 0, 1439, &out->quiet_to }, { "saver_photos", 0, 2, &out->saver_photos }, { "saver_every", 10, 86400, &out->saver_every }, { "english", 0, SWITCH, &out->english } };
     const cJSON *v;
-    *out = (web_change_t){ WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP };
+    *out = (web_change_t){ WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP, WEB_KEEP };
     cJSON_ArrayForEach(v, o) {
         size_t i = 0;
         while (i < sizeof(FIELD) / sizeof(*FIELD) && strcmp(v->string, FIELD[i].name)) i++;

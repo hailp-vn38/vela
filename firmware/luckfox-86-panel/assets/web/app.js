@@ -1,7 +1,7 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const EVERY = 2000;
-const LEVELS = ["volume", "brightness", "idle", "saver_day", "saver_night", "text_size", "wake_word", "chime", "quiet_nightly", "quiet_from", "quiet_to", "saver_photos"];
+const LEVELS = ["volume", "brightness", "idle", "saver_day", "saver_night", "text_size", "wake_word", "chime", "quiet_nightly", "quiet_from", "quiet_to", "saver_photos", "saver_every"];
 const form = $("levels").elements;
 const minutes = (time) => (time ? time.slice(0, 2) * 60 + +time.slice(3) : NaN);
 const dayTime = (m) => [m / 60, m % 60].map((n) => String(Math.floor(n)).padStart(2, "0")).join(":");
@@ -95,6 +95,11 @@ function showLevels(s) {
     else { input.value = s[id]; label(input); }
   }
   $("odd").textContent = [...form.idle].some((r) => r.checked) ? "" : t("{0} giây", s.idle);
+  const { count, left, failed } = s.scenery;
+  $("every").hidden = !s.saver_photos;
+  $("scenery").hidden = s.saver_photos !== 2;
+  $("scenery").querySelector("b").textContent = failed ? t("Chưa tải được, đang thử lại.") : left ? t("Đang tải, còn {0} ảnh.", left) : t("Đang có {0} ảnh.", count);
+  $("renew").disabled = left > 0 && !failed;
 }
 
 /* ---- trời và những gì đang diễn ra ---- */
@@ -426,7 +431,7 @@ $("choose").addEventListener("click", async () => {
   try {
     const r = await fetch(`/api/photos/${viewing}/chosen`, { method: on ? "PUT" : "DELETE" });
     if (!r.ok) throw new Error(r.status);
-    if (on && !form.saver_photos.checked) form.saver_photos.click();      // chọn ảnh mà màn chờ đang tắt ảnh thì bật luôn
+    if (on && form.saver_photos.value !== "1") form.saver_photos[1].click();      // chọn ảnh mà màn chờ đang không chạy album thì đổi luôn
     await loadAlbum();
   } catch {
     $("choose").lastElementChild.textContent = t("Chưa lưu được, bấm để thử lại");
@@ -613,6 +618,7 @@ $("lang").addEventListener("click", async (e) => {
   }
 });
 
+$("renew").addEventListener("click", () => act("scenery_refresh"));
 $("levels").addEventListener("input", (e) => { held.add(e.target.name); label(e.target); });
 $("levels").addEventListener("change", (e) => {
   if (e.target.type === "time" && (!e.target.value || form.quiet_from.value === form.quiet_to.value)) {

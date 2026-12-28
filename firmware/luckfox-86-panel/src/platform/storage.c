@@ -10,11 +10,11 @@
 
 /* Mọi thứ store_erase() xóa. DIR_KEY: các thư mục của store_dir(). KEEP: định danh của thiết bị, không phải cài đặt */
 static const char *const SETTING[] = { "voice_server", "place", "pins", "pin_cells", "reminders", "volume", "brightness", "wake_word", "chime",
-                                       "idle_seconds", "saver_photos", "saver_day", "saver_night", "quiet_until", "quiet_nightly", "quiet_from", "quiet_to",
+                                       "idle_seconds", "saver_photos", "saver_every", "saver_day", "saver_night", "quiet_until", "quiet_nightly", "quiet_from", "quiet_to",
                                        "news_seen",
                                        "gesture_up", "gesture_down", "gesture_left", "gesture_right", "web_on", "web_pin", "web_token",
                                        "language", "text_size" };
-static const char *const DIR_KEY[] = { "music", "album" };
+static const char *const DIR_KEY[] = { "music", "album", "scenery" };
 #define KEEP "voice_client_id"
 #define COUNT(a) (sizeof(a) / sizeof(*(a)))
 
@@ -28,7 +28,7 @@ static const char *path(const char *key)
 {
     static _Thread_local char p[512];   /* luồng phiên và luồng giao diện cùng gọi */
 #ifdef APP_BOARD
-    snprintf(p, sizeof(p), strcmp(key, "album") ? "/data/%s" : "/opt/%s", key);       /* /data chỉ có 256 MB */
+    snprintf(p, sizeof(p), strcmp(key, "album") && strcmp(key, "scenery") ? "/data/%s" : "/opt/%s", key);       /* /data chỉ có 256 MB */
 #else
     snprintf(p, sizeof(p), "%s/.vela_%s", getenv("HOME") ? getenv("HOME") : ".", key);
 #endif

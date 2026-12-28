@@ -7,7 +7,6 @@
 #include "chime.h"
 #include "device.h"
 #include "lang.h"
-#include "photo_frame.h"
 #include "quiet.h"
 #include "screens.h"
 #include "slider.h"
@@ -123,17 +122,19 @@ static void open_web(lv_event_t *e) { (void)e; screen_open(&screen_web); }
 static void open_speaker(lv_event_t *e) { (void)e; screen_open(&screen_speaker); }
 static void open_server(lv_event_t *e) { (void)e; screen_open(&screen_server); }
 static void open_place(lv_event_t *e) { (void)e; place_open(&screen_system); }
-static void open_swipes(lv_event_t *e) { (void)e; nav.swipes = true; system_refresh(); }
+static void open_inner(lv_event_t *e) { (void)e; nav.inner = true; system_refresh(); }
 static void toggle_wake(lv_event_t *e) { (void)e; voice_set_wake(!voice_wake_enabled()); system_refresh(); }
 static void toggle_chime(lv_event_t *e) { (void)e; chime_set(!chime_enabled()); system_refresh(); }
 static void toggle_quiet(lv_event_t *e) { (void)e; system_no_clock = !quiet_set(!quiet_on(), 0, time(NULL)); system_refresh(); }
 static void toggle_nightly(lv_event_t *e) { (void)e; quiet_set_nightly(!quiet_nightly()); system_refresh(); }
-static void toggle_photos(lv_event_t *e) { (void)e; photo_frame_set(!photo_frame_enabled()); system_refresh(); }
 static void tap_update(lv_event_t *e) { (void)e; updater_tap(); system_refresh(); }
 static int arg_of(lv_event_t *e) { return (int)(intptr_t)lv_event_get_user_data(e); }
 static void pick_size(lv_event_t *e) { text_size_set((text_size_t)arg_of(e)); screen_reload(); }
 static void pick_lang(lv_event_t *e) { lang_set((lang_t)arg_of(e)); screen_reload(); }
 static void pick_idle(lv_event_t *e) { screensaver_set_idle(arg_of(e)); system_refresh(); }
+static void pick_photos(lv_event_t *e) { photo_frame_set((photos_t)arg_of(e)); system_refresh(); }
+static void pick_every(lv_event_t *e) { photo_frame_set_every(arg_of(e)); system_refresh(); }
+static void renew_scenery(lv_event_t *e) { (void)e; scenery_refresh(); system_refresh(); }
 static void pick_swipe(lv_event_t *e) { nav.picking = arg_of(e); system_refresh(); }
 static void pick_app(lv_event_t *e) { gesture_set(nav.picking, arg_of(e)); nav.picking = SWIPE_NONE; system_refresh(); }
 
@@ -273,7 +274,7 @@ static void build_screen(void)
     int n = 0;
     for (int k = 0; k < SWIPES; k++) n += shown.gesture[k] >= 0;
     snprintf(t, sizeof(t), n ? tr("%d hướng") : tr("Chưa đặt"), n);
-    link_row(Y + 362, "tablet", tr("Vuốt 2 ngón để mở nhanh"), t, open_swipes, 0);
+    link_row(Y + 362, "tablet", tr("Vuốt 2 ngón để mở nhanh"), t, open_inner, 0);
 }
 
 static void build_swipes(void)
@@ -300,6 +301,8 @@ static void build_apps(void)
     for (int i = 0, k = 1; k < 9 && i < 16; i++) if (app_get(i, &name, &icon)) app_tile(k++, i, name, icon);
 }
 
+static const char *const PHOTOS[] = { [PHOTOS_OFF] = "Không", [PHOTOS_ALBUM] = "Album", [PHOTOS_SCENERY] = "Phong cảnh" };
+
 static void build_saver(void)
 {
     static const int IDLE[] = { 30, 60, 300, 600, 0 };
@@ -311,7 +314,31 @@ static void build_saver(void)
     }
     level_row(DAY, Y + 148, 112);
     level_row(NIGHT, Y + 272, 112);
-    switch_row(Y + 396, shown.saver_photos, "image", tr("Ảnh trong album"), !shown.photos ? tr("Chưa có ảnh") : shown.saver_photos ? tr("Bật") : tr("Tắt"), toggle_photos);
+    link_row(Y + 396, "image", tr("Ảnh màn chờ"), tr(PHOTOS[shown.photos]), open_inner, 0);
+}
+
+static void build_photos(void)
+{
+    static const struct { int s; const char *name; } EVERY[] = { { 30, "30 giây" }, { 300, "5 phút" }, { 1800, "30 phút" }, { 3600, "1 giờ" } };
+    static const photos_t ORDER[] = { PHOTOS_SCENERY, PHOTOS_ALBUM, PHOTOS_OFF };
+    const scenery_t *s = &shown.scenery;
+    char t[64], name[24];
+    heading(Y - 6, tr("Hiện ảnh"));
+    for (int i = 0; i < 3; i++) choice(24 + i * 228, Y + 36, 216, 104, shown.photos == ORDER[i], 28, tr(PHOTOS[ORDER[i]]), pick_photos, ORDER[i]);
+    if (shown.photos == PHOTOS_OFF) return;
+    heading(Y + 164, tr("Đổi ảnh sau"));
+    for (int i = 0; i < 4; i++) choice(24 + i * 170, Y + 206, 162, 104, shown.every == EVERY[i].s, 28, tr(EVERY[i].name), pick_every, EVERY[i].s);
+    if (shown.photos == PHOTOS_ALBUM) {
+        snprintf(t, sizeof(t), tr_n("%d ảnh", shown.album), shown.album);
+        fact(50, Y + 340, 600, tr("Trong album"), shown.album ? t : tr("Chưa có ảnh"));
+        return;
+    }
+    if (s->failed) snprintf(t, sizeof(t), "%s", tr("Chưa tải được, đang thử lại"));
+    else if (s->left) snprintf(t, sizeof(t), tr("Đang tải, còn %d ảnh"), s->left);
+    else snprintf(t, sizeof(t), "%s", tr("Thay bộ mới ngay"));
+    snprintf(name, sizeof(name), tr_n("%d ảnh", s->count), s->count);
+    row(Y + 340, false, "refresh", name, t, 540, s->left && !s->failed ? NULL : renew_scenery, 0);
+    heading(Y + 480, tr("Lấy từ picsum.photos, hai tiếng thêm một ảnh mới"));
 }
 
 static void build_place(void)
@@ -352,7 +379,7 @@ void group_build(lv_obj_t *p)
     static void (*const INSIDE[GROUPS])(void) = { build_net, build_sound, build_voice, build_quiet, build_screen, build_saver, build_place, build_device };
     page = p;
     if (nav.picking != SWIPE_NONE) build_apps();
-    else if (nav.swipes) build_swipes();
+    else if (nav.inner) nav.group == SAVER ? build_photos() : build_swipes();
     else INSIDE[nav.group]();
 }
 

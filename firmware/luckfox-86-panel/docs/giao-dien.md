@@ -408,8 +408,9 @@ Bật sau 60 giây không dùng, đổi được ở nhóm Màn chờ trong Cài
 | --- | --- |
 | ![](giao-dien/anh/29-cho-hen-gio.png) | ![](giao-dien/anh/30-cho-nhac.png) |
 
-- Có ảnh được chọn thì khung ảnh chỉ chạy các ảnh đó, một ảnh thì đứng yên; không chọn ảnh nào thì chạy cả album.
-- Album có ảnh thì từ 6:00 đến 22:00 màn chờ là [khung ảnh](giao-dien/anh/e6-cho-khung-anh.png): mỗi ảnh 30 giây, ảnh sau trượt vào trong 0,7 giây, giờ cỡ 150 ở góc trái dưới trên nền tối dần. Hẹn giờ, nhạc và lời nhắc chưa xem được ưu tiên hơn ảnh. Ban đêm vẫn là đồng hồ nền đen. Bật tắt bằng nút ở màn Album hoặc trên trang web.
+- Ảnh lấy từ album hoặc bộ [phong cảnh](kien-truc.md#ảnh-phong-cảnh) tự thay mới, chọn ở **Cài đặt → Màn chờ → Ảnh màn chờ**, cùng thời gian đổi ảnh: 30 giây, 5 phút, 30 phút, 1 giờ.
+- Với album, có ảnh được chọn thì khung ảnh chỉ chạy các ảnh đó, một ảnh thì đứng yên; không chọn ảnh nào thì chạy cả album.
+- Có ảnh thì từ 6:00 đến 22:00 màn chờ là [khung ảnh](giao-dien/anh/e6-cho-khung-anh.png): hết giờ thì ảnh sau trượt vào trong 0,7 giây, giờ cỡ 150 ở góc trái dưới trên nền tối dần. Hẹn giờ, nhạc và lời nhắc chưa xem được ưu tiên hơn ảnh. Ban đêm vẫn là đồng hồ nền đen. Vào lại màn chờ khi ảnh chưa đủ giờ thì hiện tiếp ảnh đó. Nút ở màn Album cũng bật tắt được phần album.
 - Đang hẹn giờ được ưu tiên hơn nhạc. Mực nước là phần thời gian còn lại.
 - Có lời nhắc thì hiện chuông và giờ nhắc ở góc phải dưới.
 - Đang không làm phiền thì có mặt trăng `#a78bff` ở góc phải trên. Lời nhắc tới giờ lúc này hiện luôn trên màn chờ, đèn nền không đổi.

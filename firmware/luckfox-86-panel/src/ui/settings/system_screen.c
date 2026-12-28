@@ -132,8 +132,10 @@ static void read_view(view_t *v)
     } else if (g == SCREEN) {
         for (int i = 0; i < SWIPES; i++) v->gesture[i] = gesture_app(i);
     } else if (g == SAVER) {
-        v->saver_photos = photo_frame_enabled();
-        v->photos = album_count();
+        v->photos = photo_frame_source();
+        v->every = photo_frame_every();
+        v->album = album_count();
+        v->scenery = scenery_get();
     } else if (g == PLACE) {
         read_clock(v);
     } else if (g == DEVICE) {
@@ -252,7 +254,7 @@ static void back(lv_event_t *e)
     (void)e;
     if (nav.group == NONE) { screen_back(); return; }
     if (nav.picking != SWIPE_NONE) nav.picking = SWIPE_NONE;
-    else if (nav.swipes) nav.swipes = false;
+    else if (nav.inner) nav.inner = false;
     else nav.group = NONE;
     system_refresh();
 }
@@ -320,7 +322,7 @@ static void build(void)
     lv_obj_set_style_text_color(page, lv_color_hex(CREAM), 0);
     lv_obj_add_event_cb(page, draw, LV_EVENT_DRAW_MAIN, NULL);
     header_btn(page, 8, 8, "chevron-left", back);
-    const char *name = nav.group == NONE ? "Cài đặt" : nav.swipes ? "Vuốt 2 ngón" : GROUP[nav.group].name;
+    const char *name = nav.group == NONE ? "Cài đặt" : nav.inner ? (nav.group == SAVER ? "Ảnh màn chờ" : "Vuốt 2 ngón") : GROUP[nav.group].name;
     title = squeeze(ink(text_at(page, fonts_make(36), C_TEXT, 92, 63, nav.picking != SWIPE_NONE ? swipe_name(nav.picking) : tr(name))), BOAT_X - 98);
     mic_btn = wake_mic(page, 624);
     lv_obj_set_y(mic_btn, 8);
@@ -332,7 +334,7 @@ static void build(void)
     group_build(in);
 }
 
-static int depth(const nav_t *n) { return n->group == NONE ? 0 : 1 + n->swipes + (n->picking != SWIPE_NONE); }
+static int depth(const nav_t *n) { return n->group == NONE ? 0 : 1 + n->inner + (n->picking != SWIPE_NONE); }
 
 static void tick(lv_timer_t *t)
 {
