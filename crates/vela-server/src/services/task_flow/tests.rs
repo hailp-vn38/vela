@@ -618,7 +618,7 @@ fn custom_subagents_enforce_flow_tool_boundaries_and_sync_active_subagents_promp
 
     // Project JSON and verify `is_builtin`, auto-injected `skill` tool, and `allowed_subagents`
     let projected = project_agents_json(&cfg, &loaded, &catalog);
-    assert_eq!(projected.len(), 12);
+    assert_eq!(projected.len(), 13);
     let daily_root_json = projected.iter().find(|a| a["id"] == "daily_root").unwrap();
     assert_eq!(daily_root_json["is_builtin"], true);
     assert!(

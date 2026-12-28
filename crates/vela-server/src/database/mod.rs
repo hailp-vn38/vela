@@ -32,6 +32,9 @@ pub(crate) mod templates;
 pub(crate) mod wiki_conversations;
 #[cfg(test)]
 mod wiki_conversations_tests;
+pub(crate) mod wiki_reviews;
+#[cfg(test)]
+mod wiki_reviews_tests;
 
 pub use identity::{admission, device_enrollments};
 pub(crate) use identity::{agents, devices};

@@ -53,17 +53,20 @@ pub(in crate::app::admin) async fn analyze(
     match crate::services::task_flow::submit_wiki_source_analysis(orch, ledger.as_ref(), &source_id)
         .await
     {
-        Ok(task) => (
-            StatusCode::ACCEPTED,
-            Json(serde_json::json!({
-                "job_id": task.id,
-                "session_id": task.session_id,
-                "turn_id": task.latest_turn_id,
-                "source_ref": source_id,
-                "replayed": false,
-            })),
-        )
-            .into_response(),
+        Ok(task) => {
+            super::expect_review(&state, &task, &source_id).await;
+            (
+                StatusCode::ACCEPTED,
+                Json(serde_json::json!({
+                    "job_id": task.id,
+                    "session_id": task.session_id,
+                    "turn_id": task.latest_turn_id,
+                    "source_ref": source_id,
+                    "replayed": false,
+                })),
+            )
+                .into_response()
+        }
         Err(_) => error(&req, StatusCode::SERVICE_UNAVAILABLE, "runtime_unavailable"),
     }
 }
@@ -112,6 +115,7 @@ pub(in crate::app::admin) struct ReviewsQuery {
     limit: Option<usize>,
 }
 
+/// `items`: reviews the auto-flow could not settle, each identified by its source path.
 pub(in crate::app::admin) async fn reviews(
     State(state): State<AppState>,
     Query(query): Query<ReviewsQuery>,
@@ -121,15 +125,24 @@ pub(in crate::app::admin) async fn reviews(
         return knowledge_unavailable(&req);
     };
     let limit = query.limit.unwrap_or(20).clamp(1, 200);
-    let reviewed = blocking(&wiki, move |wiki| {
+    let mut items = match state.background.autoflow.as_ref() {
+        Some(autoflow) => match autoflow.reviews().needing_attention().await {
+            Ok(items) => items,
+            Err(_) => return knowledge_unavailable(&req),
+        },
+        None => Vec::new(),
+    };
+    items.truncate(limit);
+    let checked = blocking(&wiki, move |wiki| {
         Ok((wiki.maintain().recent_logs(limit)?, wiki.maintain().lint()?))
     })
     .await;
-    match reviewed {
+    match checked {
         Ok((logs, lint)) => {
             publish_wiki_lint_if_needed(&state, &lint).await;
             Json(serde_json::json!({
-                "items": logs,
+                "items": items,
+                "logs": logs,
                 "lint": lint,
                 "next_cursor": Value::Null,
             }))
@@ -139,57 +152,54 @@ pub(in crate::app::admin) async fn reviews(
     }
 }
 
+/// `id` is the source path of the review, `sources/...`.
 pub(in crate::app::admin) async fn review(
     State(state): State<AppState>,
     Path(id): Path<String>,
     req: Request,
 ) -> Response {
-    let Some(wiki) = open_wiki(&state).await else {
+    let Some(autoflow) = state.background.autoflow.as_ref() else {
         return knowledge_unavailable(&req);
     };
-    match blocking(&wiki, |wiki| wiki.maintain().lint()).await {
-        Ok(lint) => {
-            publish_wiki_lint_if_needed(&state, &lint).await;
-            Json(serde_json::json!({
-                "id": id,
-                "status": if lint.is_healthy { "approved" } else { "needs_attention" },
-                "lint": lint,
-            }))
-            .into_response()
-        }
-        Err(err) => wiki_error(&req, err),
+    match autoflow.reviews().get(&id).await {
+        Ok(Some(review)) => Json(review).into_response(),
+        Ok(None) => error(&req, StatusCode::NOT_FOUND, "not_found"),
+        Err(_) => knowledge_unavailable(&req),
     }
 }
 
+/// Keeps the pages as they are and stops asking about this review.
 pub(in crate::app::admin) async fn approve(
     State(state): State<AppState>,
     Path(id): Path<String>,
     req: Request,
 ) -> Response {
-    // `wiki/index.md` is already kept current by every write.
-    if open_wiki(&state).await.is_none() {
+    let Some(autoflow) = state.background.autoflow.as_ref() else {
         return knowledge_unavailable(&req);
-    }
-    Json(serde_json::json!({
-        "id": id,
-        "status": "approved",
-    }))
-    .into_response()
+    };
+    let changed = autoflow.reviews().accept(&id).await.ok();
+    settled(&req, changed)
 }
 
+/// Sends the findings back to be repaired and reviewed again.
 pub(in crate::app::admin) async fn reject(
     State(state): State<AppState>,
     Path(id): Path<String>,
     req: Request,
 ) -> Response {
-    if open_wiki(&state).await.is_none() {
+    let Some(autoflow) = state.background.autoflow.as_ref() else {
         return knowledge_unavailable(&req);
+    };
+    let changed = autoflow.reject_review(&id).await.ok();
+    settled(&req, changed)
+}
+
+fn settled(req: &Request, changed: Option<bool>) -> Response {
+    match changed {
+        Some(true) => StatusCode::NO_CONTENT.into_response(),
+        Some(false) => error(req, StatusCode::NOT_FOUND, "not_found"),
+        None => knowledge_unavailable(req),
     }
-    Json(serde_json::json!({
-        "id": id,
-        "status": "rejected",
-    }))
-    .into_response()
 }
 
 pub(in crate::app::admin) async fn resolve_draft(

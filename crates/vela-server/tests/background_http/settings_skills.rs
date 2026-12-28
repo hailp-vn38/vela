@@ -248,7 +248,7 @@ prompts_dir = "{}"
     assert_eq!(db_tts_entry["tags"], json!(["tts"]));
 
     let agents = initial["agents"].as_array().unwrap();
-    assert_eq!(agents.len(), 10);
+    assert_eq!(agents.len(), 11);
     let initial_collector = agents
         .iter()
         .find(|a| a["id"] == "source_collector")

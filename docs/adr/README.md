@@ -14,7 +14,7 @@ Các quyết định kiến trúc (Architecture Decision Record) của project, 
 
 Trạng thái được trích tự động từ dòng "Status" của từng file và chuẩn hóa; khi cần chính xác, đọc dòng đó trong ADR. **Runtime hiện hành của Task, Wiki và Reminder theo [ADR 0127](0127-orchestrator-flow-task-and-wiki-runtime.md)**, thay thế phần lớn các ADR về Job/plugin cũ (0093–0126). [ADR 0166](0166-orchestrator-wiki-workspace-crates.md) và [ADR 0167](0167-autoflow-one-task-per-source.md) đã được chấp nhận để thay runtime này, chưa triển khai (hiệu lực khi mã chuyển xong).
 
-Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0176), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
+Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao nhất là 0178), có tiêu đề `# ADR NNNN — …`, dòng `Status:` và phần Decision/Consequences.
 
 ## Nền tảng và kiến trúc
 
@@ -187,6 +187,7 @@ Thêm ADR mới: tạo `NNNN-tên-ngắn.md` với số kế tiếp (hiện cao 
 | [0143](0143-required-job-skills-preloaded-into-agent-prompts.md) | Required Job Skill được nạp sẵn vào system prompt của Built-in Sub-Agent | Chấp nhận | Sẽ được sửa bởi 0166 khi triển khai |
 | [0144](0144-job-skill-tool-requirements.md) | Job Skill khai báo tool nó cần, server cảnh báo khi Sub-Agent thiếu | Chấp nhận |  |
 | [0166](0166-orchestrator-wiki-workspace-crates.md) | Orchestrator và Wiki là hai crate trong workspace, mỗi crate một store | Chấp nhận, chưa triển khai | Thay 0127; sửa 0129, 0140, 0143 |
+| [0178](0178-review-ingested-wiki-sources.md) | Review trang Wiki với nguồn sau khi ingest, tự sửa một lần | Chấp nhận | Bổ sung 0167 |
 | [0167](0167-autoflow-one-task-per-source.md) | Wiki Auto-Flow: mỗi nguồn một Task, chạy thẳng `wiki_ingestor` | Chấp nhận, chưa triển khai | Thay một phần 0136 |
 
 ## Knowledge, Wiki, Memory

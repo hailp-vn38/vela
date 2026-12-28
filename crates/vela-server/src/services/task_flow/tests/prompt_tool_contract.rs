@@ -11,8 +11,11 @@ use wiki::{Wiki, WikiConfig};
 const NOT_WIKI_TOOLS: &[&str] = &[
     "wiki_root",
     "wiki_ingestor",
+    "wiki_reviewer",
     "wiki_curator",
     "wiki_researcher",
+    // A server tool of the auto-flow, not one of the vault's.
+    "wiki_review_submit",
     // Parameter of `wiki_ingest_source`, not a tool.
     "wiki_markdown_body",
 ];

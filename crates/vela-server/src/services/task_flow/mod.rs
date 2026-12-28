@@ -268,6 +268,16 @@ async fn init_orchestrator(
         .database
         .as_ref()
         .map(|database| autoflow::ledger::CollectionLedger::new(database.pool().clone()));
+    let reviews = memory
+        .database
+        .as_ref()
+        .map(|database| crate::database::wiki_reviews::WikiReviews::new(database.pool().clone()));
+    if let Some(reviews) = reviews.clone() {
+        host_tools.push(Arc::new(autoflow::review::WikiReviewSubmitTool::new(
+            wiki.clone(),
+            reviews,
+        )));
+    }
     if let Some(ledger) = ledger.clone() {
         let saved = Arc::clone(&shared);
         let on_source_saved: tools::sources::OnSourceSaved =
@@ -330,11 +340,12 @@ async fn init_orchestrator(
 
     spawn_job_session_reaper(&orchestrator);
     spawn_job_retention(&orchestrator);
-    let autoflow = ledger.map(|ledger| {
+    let autoflow = ledger.zip(reviews).map(|(ledger, reviews)| {
         autoflow::AutoFlow {
             orchestrator: Arc::clone(&orchestrator),
             wiki,
             ledger,
+            reviews,
             shared,
             vault_dir: wiki_cfg.vault_dir.clone(),
             watch_sources: true,

@@ -658,6 +658,9 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
     };
     if let Some(orch) = runtime.orchestrator.clone() {
         if let Some(hub) = state.notification_hub.clone() {
+            if let Some(autoflow) = &runtime.autoflow {
+                autoflow.notify_through(Arc::clone(&hub));
+            }
             let events = orch.tasks().subscribe_all();
             let stopping = state.lifecycle.stopping().clone();
             let orch = Arc::clone(&orch);

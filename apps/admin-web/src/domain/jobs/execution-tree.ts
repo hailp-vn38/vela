@@ -143,6 +143,8 @@ export function formatRoleDisplayName(role: string | null | undefined, isRoot = 
       return isRoot ? 'Source Collector' : 'Sub-agent · Source Collector'
     case 'wiki_ingestor':
       return isRoot ? 'Wiki Ingestor' : 'Sub-agent · Wiki Ingestor'
+    case 'wiki_reviewer':
+      return isRoot ? 'Wiki Reviewer' : 'Sub-agent · Wiki Reviewer'
     case 'general':
       return isRoot ? 'General' : 'Sub-agent · General'
     default:

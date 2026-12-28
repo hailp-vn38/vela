@@ -10,7 +10,7 @@ use tracing::{debug, warn};
 
 use super::signature::Signature;
 use super::{AutoFlow, FlowError, PROVIDER_RETRY_DELAY, SOURCES_POLL_INTERVAL};
-use super::{attempts, plan, plan::Step, prompt};
+use super::{attempts, plan, plan::Step, prompt, review};
 use crate::services::task_flow::wiki_agents::is_wiki_task;
 
 /// Fallback check of Task state when no event arrives.
@@ -18,6 +18,12 @@ const TASK_POLL: Duration = Duration::from_secs(5);
 /// Synthesis Tasks in a row that each changed the vault. A curator that never converges would
 /// otherwise run for ever.
 const MAX_SYNTHESIS_STAGES_PER_PASS: usize = 16;
+
+/// The source a review or repair Task works on.
+enum UnderReview {
+    Review(String),
+    Repair(String),
+}
 
 struct Cycle {
     flow: AutoFlow,
@@ -60,6 +66,9 @@ impl Cycle {
                 self.hold_until = None;
                 self.last_signature = None;
             }
+            if let Err(error) = review::announce(&self.flow).await {
+                warn!(%error, "auto-flow could not announce a review that needs a person");
+            }
             if !self.wait_for_wiki_idle().await {
                 return;
             }
@@ -70,6 +79,7 @@ impl Cycle {
                     return;
                 }
             };
+            let mut under_review = None;
             let request = match step {
                 Step::Idle => return,
                 Step::Settle(remaining) => {
@@ -87,7 +97,26 @@ impl Cycle {
                     recent_same_topic,
                 } => {
                     self.flow.shared.forget_saved(&path);
+                    // Queued before the Task exists, so a restart in between cannot skip the review.
+                    if let Err(error) = review::queue(&self.flow, &path, false).await {
+                        warn!(%error, source = %path, "auto-flow could not queue a review");
+                    }
                     prompt::ingest_request(&path, incomplete.as_ref(), &recent_same_topic)
+                }
+                Step::Review(review) => {
+                    let request = prompt::review_request(&review);
+                    under_review = Some(UnderReview::Review(review.source_rel_path));
+                    request
+                }
+                Step::Repair(review) => {
+                    let request = prompt::repair_request(&review);
+                    let path = review.source_rel_path;
+                    if let Err(error) = self.flow.reviews.repair_started(&path).await {
+                        warn!(%error, source = %path, "auto-flow could not record a repair");
+                        return;
+                    }
+                    under_review = Some(UnderReview::Repair(path));
+                    request
                 }
                 Step::Synthesis {
                     signature,
@@ -104,7 +133,14 @@ impl Cycle {
                     prompt::synthesis_request(&unsynthesized_topics, &broken_links, &orphans)
                 }
             };
-            let Some(task) = self.run_task(request).await else {
+            let task = self.run_task(request).await;
+            if let Some(step) = under_review
+                && let Err(error) = self.settle_review(step, task.as_ref()).await
+            {
+                warn!(%error, "auto-flow could not record the end of a review Task");
+                return;
+            }
+            let Some(task) = task else {
                 return;
             };
             if let Err(error) =
@@ -118,6 +154,30 @@ impl Cycle {
                 warn!(task_id = %task.id, code = ?task.error_code, "auto-flow Task failed on the provider");
                 self.hold_until = Some(Instant::now() + PROVIDER_RETRY_DELAY);
             }
+        }
+    }
+
+    /// Records how a review or repair Task ended. A Task that did not run, for the provider's
+    /// fault, leaves everything as it was.
+    async fn settle_review(
+        &self,
+        step: UnderReview,
+        task: Option<&Task>,
+    ) -> Result<(), sqlx::Error> {
+        let did_not_run = match task {
+            Some(task) => attempts::is_provider_fault(task.error_code.as_deref()),
+            // Stopped while waiting: the Task goes on after the restart.
+            None if self.cancel.is_cancelled() => return Ok(()),
+            None => true,
+        };
+        match step {
+            UnderReview::Review(path) if !did_not_run => {
+                self.flow.reviews.review_ended(&path).await
+            }
+            UnderReview::Repair(path) if did_not_run => {
+                self.flow.reviews.repair_undone(&path).await
+            }
+            _ => Ok(()),
         }
     }
 

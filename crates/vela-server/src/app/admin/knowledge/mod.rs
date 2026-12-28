@@ -10,6 +10,8 @@ mod page_info;
 mod pages;
 pub(super) mod processing;
 mod raw;
+#[cfg(test)]
+mod review_tests;
 mod sources;
 mod sync_http;
 mod sync_settings_http;
@@ -118,6 +120,7 @@ pub(super) async fn trigger_source_analysis(state: &AppState, rel_path: &str, bo
             crate::services::task_flow::submit_wiki_source_analysis(orch, ledger.as_ref(), rel_path)
                 .await
     {
+        expect_review(state, &task, rel_path).await;
         body["analysis"] = serde_json::json!({
             "job_id": task.id,
             "session_id": task.session_id,
@@ -127,6 +130,16 @@ pub(super) async fn trigger_source_analysis(state: &AppState, rel_path: &str, bo
     }
     if let Some(ref notify) = state.background.autoflow_notify {
         notify.notify_one();
+    }
+}
+
+/// The source an operator had ingested gets a review, unless `task` is another source's.
+async fn expect_review(state: &AppState, task: &orchestrator::Task, rel_path: &str) {
+    if let Some(autoflow) = &state.background.autoflow
+        && task.references.iter().any(|path| path == rel_path)
+        && let Err(error) = autoflow.expect_review(rel_path).await
+    {
+        tracing::warn!(event = "wiki_review_queue_failed", %error);
     }
 }
 
