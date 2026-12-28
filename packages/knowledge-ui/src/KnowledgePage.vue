@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Network, Link2, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, FolderUp, FilePlus2, Pencil, ChevronsUp, BookOpen, ArrowUpRight, ChevronDown, ChevronRight, Search, Settings, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Columns2, SquarePlus, X } from '@lucide/vue'
+import { Network, Link2, Copy, Download, FileText, Folder, FolderOpen, FolderPlus, FolderUp, FilePlus2, Pencil, ChevronsUp, BookOpen, ArrowUpRight, ChevronDown, ChevronRight, Search, Settings, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Columns2, CopyX, SquarePlus, X } from '@lucide/vue'
 import { renderMarkdown, markdownOutline } from './lib/markdown'
 import { applyTreePaths, requiresFullTreeRefresh, type TreeNode, type TreePathChange } from './lib/treePaths'
 import { renderMermaidBlocks } from './mermaidRenderer'
@@ -8,7 +8,7 @@ import { renderTradingChartBlocks } from './tradingChartRenderer'
 import { useTheme } from './integration'
 import './styles/knowledge-reader.css'
 import KnowledgeGraph from './KnowledgeGraph.vue'
-import { formatApiError, isApiError } from './lib/errors'
+import { formatKnowledgeError, isApiError } from './lib/errors'
 import { Button } from './ui/button'
 import { ActionMenu, MenuItem } from './ui/action-menu'
 import { KNOWLEDGE_CHAT_PANEL_KEY, KNOWLEDGE_CHAT_PROVIDER_KEY, KNOWLEDGE_SYNC_OPEN_CONFLICT_EVENT, isKnowledgeChatAvailable, useI18n, useKnowledgeNavigation } from './integration'
@@ -63,6 +63,7 @@ function rawFromVault(page: { path: string; title: string; content: string; revi
 }
 
 const { t } = useI18n()
+const formatApiError = (cause: unknown) => formatKnowledgeError(cause, t)
 const WikiChatPanelComponent = inject(KNOWLEDGE_CHAT_PANEL_KEY, null)
 const chatProvider = inject(KNOWLEDGE_CHAT_PROVIDER_KEY, null)
 const { dark } = useTheme()
@@ -307,6 +308,12 @@ function recordRecentItem(item: RecentItem) {
     normalized,
     ...recentItems.value.filter(entry => !sameRecentFile(entry, normalized)),
   ].slice(0, 20)
+  try {
+    window.localStorage.setItem(RECENT_ITEMS_KEY, JSON.stringify(recentItems.value))
+  } catch { /* Storage can be disabled; keep in-memory recent items. */ }
+}
+function forgetRecentItem(space: TreeSpace, path: string) {
+  recentItems.value = recentItems.value.filter(item => item.space !== space || (item.path !== path && item.id !== path))
   try {
     window.localStorage.setItem(RECENT_ITEMS_KEY, JSON.stringify(recentItems.value))
   } catch { /* Storage can be disabled; keep in-memory recent items. */ }
@@ -1164,6 +1171,8 @@ const body = ref('')
 const sourceRef = ref('')
 const busy = ref(false)
 const treeLoading = ref(false)
+/** The space whose tree was read; empty after a failure, so a failure does not look like an empty vault. */
+const loadedSpace = ref<TreeSpace | ''>('')
 const noteLoading = ref(false)
 const linkedLoading = ref(false)
 const error = ref('')
@@ -1302,6 +1311,12 @@ async function closeTab(pane: WorkspacePane, tab: WorkspaceTab) {
   workspace.closeTab(pane, tab.id)
   // Closing only rebinds when it changed what the focused pane shows.
   if (!tab.doc || pane.id === focusedPaneId.value || !panes.value.includes(pane)) afterLayoutChange()
+}
+const openTabCount = computed(() => panes.value.reduce((count, pane) => count + draggableTabs(pane).length, 0))
+function closeAllTabs() {
+  if (!leaveComposeForNavigation()) return
+  workspace.closeAllTabs()
+  afterLayoutChange()
 }
 function closePane(pane: WorkspacePane) {
   if (pane.id === focusedPaneId.value && !leaveComposeForNavigation()) return
@@ -1659,7 +1674,10 @@ async function openRawNote(path: string, displayTitle: string) {
       path: selectedPath.value,
       title: title.value,
     })
-  } catch (cause) { if (version === noteRequestVersion) error.value = formatApiError(cause) }
+  } catch (cause) {
+    if (isMissingKnowledgePath(cause)) forgetRecentItem('raw', path)
+    if (version === noteRequestVersion) error.value = formatApiError(cause)
+  }
   finally {
     openingTab.pending = false
     if (version === noteRequestVersion) noteLoading.value = false
@@ -1724,7 +1742,10 @@ async function openPage(id: string, nodePath?: string) {
       title: page.title,
       id: page.id,
     })
-  } catch (cause) { if (version === noteRequestVersion) error.value = formatApiError(cause) }
+  } catch (cause) {
+    if (isMissingKnowledgePath(cause)) forgetRecentItem('wiki', nodePath || id)
+    if (version === noteRequestVersion) error.value = formatApiError(cause)
+  }
   finally {
     openingTab.pending = false
     if (version === noteRequestVersion) noteLoading.value = false
@@ -1837,6 +1858,7 @@ async function refreshTree() {
   const requestVersion = ++treeRequestVersion
   forgetLinkedGraph()
   treeLoading.value = true
+  loadedSpace.value = ''
   try {
     let items: TreeNode[]
     if (space === 'drafts') {
@@ -1856,6 +1878,7 @@ async function refreshTree() {
     }
     if (requestVersion === treeRequestVersion && activeSpace.value === space) {
       tree.value = items
+      loadedSpace.value = space
       const existingFolders = new Set(items.filter(node => node.type === 'folder')
         .map(node => node.path))
       openFolders.value = new Set([space, ...[...openFolders.value].filter(path => existingFolders.has(path))])
@@ -2546,6 +2569,9 @@ onBeforeUnmount(() => {
             <div class="h-3.5 rounded bg-muted/50" :class="slot % 2 === 0 ? 'w-28' : 'w-36'" />
           </div>
         </div>
+        <p v-if="loadedSpace === activeSpace && !virtualTreeWindow.rows.length" class="a-search-empty" data-knowledge-tree-empty>
+          {{ t(activeSpace === 'raw' ? 'knowledgeV3.emptySources' : 'knowledgeV3.emptyWiki') }}
+        </p>
         <div v-if="virtualTreeWindow.before" aria-hidden="true" :style="{ height: virtualTreeWindow.before + 'px' }"></div>
         <template v-for="row in virtualTreeWindow.rows" :key="row.key">
           <template v-if="row.kind === 'node'">
@@ -2630,10 +2656,10 @@ onBeforeUnmount(() => {
         </div>
       </section>
       <div class="a-vault-footer">
-        <span class="dot"></span>
-        <span class="min-w-0 truncate">Local Markdown vault</span>
-        <span class="ml-auto shrink-0">{{ health?.document_count ?? tree.filter(node => node.type === 'file').length }} notes</span>
-        <button v-if="openSettings" type="button" class="a-vault-settings" :title="t('knowledgeV3.openSettings')"
+        <span class="dot" :class="{ 'is-off': !health }"></span>
+        <span class="min-w-0 truncate">{{ t('knowledgeV3.vaultName') }}</span>
+        <span v-if="health || tree.length" class="ml-auto shrink-0">{{ t('knowledgeV3.vaultCount', { count: health?.document_count ?? tree.filter(node => node.type === 'file').length }) }}</span>
+        <button v-if="openSettings" type="button" class="a-vault-settings" :class="{ 'ml-auto': !health && !tree.length }" :title="t('knowledgeV3.openSettings')"
           :aria-label="t('knowledgeV3.openSettings')" @click="openSettings()">
           <Settings :size="14" />
         </button>
@@ -2692,6 +2718,8 @@ onBeforeUnmount(() => {
                   :aria-label="t('knowledgeV3.closePane')" @click="closePane(pane)"><X :size="16" /></button>
               </div>
               <div v-if="paneIndex === panes.length - 1" class="a-tab-actions">
+                <button v-if="openTabCount > 1" class="icon-button" type="button" :title="t('knowledgeV3.closeAllTabs')"
+                  :aria-label="t('knowledgeV3.closeAllTabs')" :disabled="busy" @click="closeAllTabs"><CopyX :size="16" /></button>
                 <button class="icon-button" :class="{ active: !(rightPanelCollapsed) }" type="button"
                   :title="rightPanel === 'chat' ? (rightPanelCollapsed ? t('knowledgeV3.chatExpand') : t('knowledgeV3.chatCollapse')) : (rightPanelCollapsed ? 'Expand outline & links' : 'Collapse outline & links')"
                   :aria-label="rightPanel === 'chat' ? (rightPanelCollapsed ? t('knowledgeV3.chatExpand') : t('knowledgeV3.chatCollapse')) : (rightPanelCollapsed ? 'Expand outline & links' : 'Collapse outline & links')"
@@ -2761,7 +2789,7 @@ onBeforeUnmount(() => {
                 <div class="graph-stage">
                   <KnowledgeGraph :ref="setGraphControls" :center-id="selected?.id ?? null" :reload-token="graphReloadToken"
                     :answer-graph="activeAnswerGraph" :inactive="!paneShowsGraph(pane)"
-                    :hide-sources="activeSpace === 'wiki'"
+                    :hide-sources="activeSpace === 'wiki'" :page-error="error"
                     @open="openGraphWiki" @open-side="openGraphWikiSide" @rebuild="rebuild" @node-hover="onKnowledgeGraphNodeHover" />
                 </div>
               </div>

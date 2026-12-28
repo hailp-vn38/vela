@@ -12,7 +12,7 @@ import {
   SlidersHorizontal,
   Scan,
 } from '@lucide/vue'
-import { formatApiError, isApiError } from './lib/errors'
+import { formatKnowledgeError, isApiError } from './lib/errors'
 import { useI18n } from './integration'
 import { useTheme } from './integration'
 import './styles/knowledge-reader.css'
@@ -51,6 +51,8 @@ const props = defineProps<{
   inactive?: boolean
   /** Leave Source nodes out, so the graph shows only the wiki pages. */
   hideSources?: boolean
+  /** What the page already reports, so the graph does not say it twice. */
+  pageError?: string
 }>()
 const emit = defineEmits<{
   open: [id: string]
@@ -1133,7 +1135,7 @@ async function loadGraph() {
     if (version === requestVersion) draw()
   } catch (cause) {
     if (version !== requestVersion) return
-    error.value = formatApiError(cause)
+    error.value = formatKnowledgeError(cause, t)
     isStale.value = isApiError(cause) && cause.code === 'index_stale'
     graph.value = null
     cy?.destroy()
@@ -1226,8 +1228,8 @@ defineExpose({ focusNode, highlightNode })
 
 <template>
   <div class="kg-root">
-    <div v-if="error || isStale || (scope === 'local' && !centerId)" class="kg-alert-strip">
-      <p v-if="error" role="alert" class="kg-alert-error">{{ error }}</p>
+    <div v-if="(error && error !== pageError) || isStale || (scope === 'local' && !centerId)" class="kg-alert-strip">
+      <p v-if="error && error !== pageError" role="alert" class="kg-alert-error">{{ error }}</p>
       <button v-if="isStale" type="button" class="knowledge-rebuild-button" @click="emit('rebuild')">
         {{ t('knowledgeV3.graphRebuild') }}
       </button>
