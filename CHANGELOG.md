@@ -4,6 +4,8 @@
 
 ## [Chưa phát hành]
 
+## [0.5.1] - 2026-12-29
+
 ### Sửa
 - Cài bằng `install.sh`: lưu API key hay mật khẩu trên Admin Web không còn báo thiếu khóa mã hóa. **Bản đã cài phải tự thêm** `[deployment].credential_keys_file` vào `docker/config.prod.toml`; xem [Triển khai](docs/operations/deployment.md#1-cài-bằng-một-lệnh).
 - `install.sh`: chạy lại với `--port` khác thì đổi luôn cổng trong `public_ws_url`, và nhắc đổi mật khẩu mặc định sau khi cài.
