@@ -3,7 +3,7 @@
 Status: resolved
 Blocked by: 01
 Spec: ../spec.md (user stories 9–16)
-Thiết kế: docs/gateway-provider-implementation.md, bước 4, 12, 10 (phần Inference API)
+Thiết kế: docs/adr/0185-llm-gateway-limits-and-usage.md, bước 4, 12, 10 (phần Inference API)
 
 Gộp ba bước vì cùng đụng `services/inference_api` (`invoke.rs`, `stream.rs`) và cùng bộ test router `/v1`. Chặn bởi 01 vì 01 sửa `respond.rs` và `RequestLimits` của `LlmRuntime`.
 
@@ -32,7 +32,7 @@ Gộp ba bước vì cùng đụng `services/inference_api` (`invoke.rs`, `strea
 
 **Tài liệu.**
 - `docs/api/inference-api.md`: bảng mã lỗi mới, `Retry-After`, giới hạn đồng thời theo `llm_concurrency`, việc `/v1` nhận 429 khi có Voice LLM call đang chạy (với mặc định 2), và cách tăng.
-- `docs/gateway-provider-implementation.md`: cập nhật mục 2.1 và mục 3.
+- `docs/adr/0185-llm-gateway-limits-and-usage.md`: cập nhật mục 2.1 và mục 3.
 
 ## Test
 

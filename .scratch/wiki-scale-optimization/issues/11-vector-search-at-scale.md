@@ -2,7 +2,7 @@
 
 Status: needs-triage
 Spec: ../spec.md
-Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-4-tìm-kiếm-vector-chỉ-khi-cần
+Thiết kế: .scratch/wiki-scale-optimization/design.md#giai-đoạn-4-tìm-kiếm-vector-chỉ-khi-cần
 
 Chỉ làm khi một vault thật vượt khoảng 100 nghìn chunk, hoặc khi số đo cho thấy `search/vector.rs` chậm rõ. Trước ngưỡng đó, giữ brute-force.
 

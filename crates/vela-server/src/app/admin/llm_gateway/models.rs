@@ -31,7 +31,7 @@ async fn bound_templates(state: &AppState, model_ref: &str) -> Result<Vec<String
 }
 
 /// Whether this model, with or without a pinned account, is the server default for `llm`
-/// (ADR 0171); such a model cannot be deleted.
+/// (ADR 0183); such a model cannot be deleted.
 async fn is_server_default(state: &AppState, model_ref: &str) -> Result<bool, GatewayError> {
     let Some(database) = state.database.as_deref() else {
         return Err(GatewayError::DatabaseUnavailable);

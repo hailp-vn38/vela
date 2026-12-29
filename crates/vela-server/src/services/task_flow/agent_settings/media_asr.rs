@@ -331,7 +331,7 @@ impl ServerMediaRuntimeBridge {
             return Self::transcribe_segments_with_runtime(runtime, spans).await;
         }
 
-        // 2. Managed runtime lease via `ProviderRuntimeManager` (ADR-0071)
+        // 2. Managed runtime lease via `ProviderRuntimeManager` (ADR-0184)
         let (desired, lease) = self
             .acquire_managed_lease("asr", "ASR", provider_ref)
             .await?;

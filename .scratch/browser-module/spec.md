@@ -2,7 +2,7 @@
 
 Status: ready-for-human (01, 07, 08, 09, 10, 13 còn gate live/homelab; 04, 12, 14 là wontfix sau quyết định chỉ dùng obscura).
 
-Thiết kế: [docs/chromium-browser-module-implementation-guide.md](../../docs/chromium-browser-module-implementation-guide.md), gồm mục 14 bổ sung 2026-11-25 (**mục 14 thắng** khi khác các mục trước). Caller mới: [docs/web-crawl-design.md](../../docs/web-crawl-design.md), tracker [`.scratch/web-crawl/`](../web-crawl/spec.md). Baseline: `ac6859fb`.
+Thiết kế: [docs/guides/browser-module.md](../../docs/guides/browser-module.md), gồm mục 14 bổ sung 2026-11-25 (**mục 14 thắng** khi khác các mục trước). Caller mới: [docs/guides/web-crawl.md](../../docs/guides/web-crawl.md), tracker [`.scratch/web-crawl/`](../web-crawl/spec.md). Baseline: `ac6859fb`.
 
 ## Mục tiêu
 

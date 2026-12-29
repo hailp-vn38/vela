@@ -7,7 +7,7 @@ Blocked by: 05
 
 ## Bối cảnh
 
-Mục 8.1 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Lỗi 5: hai field không có tác dụng nhưng UI cho chỉnh. `LlmGatewayConfig` có `deny_unknown_fields` nên phải giữ field để đọc được `config_json` cũ.
+Mục 8.1 của [tài liệu thiết kế](../../../docs/guides/browser-module.md). Lỗi 5: hai field không có tác dụng nhưng UI cho chỉnh. `LlmGatewayConfig` có `deny_unknown_fields` nên phải giữ field để đọc được `config_json` cũ.
 
 ## Việc cần làm
 

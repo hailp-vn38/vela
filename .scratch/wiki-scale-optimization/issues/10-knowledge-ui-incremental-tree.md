@@ -2,7 +2,7 @@
 
 Status: resolved
 Spec: ../spec.md (user story 7)
-Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-3-đọc-và-hiển-thị-chỉ-admin
+Thiết kế: .scratch/wiki-scale-optimization/design.md#giai-đoạn-3-đọc-và-hiển-thị-chỉ-admin
 
 Không phụ thuộc ticket 09: event `knowledge_changed` hiện đã có `paths` và `truncated`.
 

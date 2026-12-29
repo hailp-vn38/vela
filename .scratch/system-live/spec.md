@@ -2,7 +2,7 @@
 
 Status: ready-for-human
 
-Quyết định kiến trúc: [ADR 0146](../../docs/adr/0146-system-live-snapshot-stream.md). Từ vựng: [GLOSSARY](../../GLOSSARY.md#system-observability--structured-logs).
+Quyết định kiến trúc: [ADR 0146](../../docs/adr/0193-admin-api-auth-and-system-settings.md). Từ vựng: [GLOSSARY](../../GLOSSARY.md#system-observability--structured-logs).
 
 ## Problem Statement
 
@@ -21,7 +21,7 @@ Hệ quả:
 - Overview vẫn hỏi server khi tab ẩn.
 - Lịch sử CPU bị tính lại ở từng trang (Overview, Monitor) và mất khi chuyển trang.
 - Mỗi trang hiểu "dữ liệu cũ" theo cách riêng. Store hiện tại xoá status ngay khi một request lỗi, nên mất mạng ngắn cũng làm giao diện trống.
-- Các stream Admin đang có (jobs, notifications, system logs, knowledge) chỉ kiểm tra Admin Web Token lúc mở. Token hết hạn hoặc "đăng xuất mọi nơi" không dừng một stream đang chạy (mâu thuẫn với tinh thần thu hồi bằng revision của [ADR 0141](../../docs/adr/0141-admin-password-login-and-signed-web-tokens.md)).
+- Các stream Admin đang có (jobs, notifications, system logs, knowledge) chỉ kiểm tra Admin Web Token lúc mở. Token hết hạn hoặc "đăng xuất mọi nơi" không dừng một stream đang chạy (mâu thuẫn với tinh thần thu hồi bằng revision của [ADR 0141](../../docs/adr/0193-admin-api-auth-and-system-settings.md)).
 
 ## Solution
 

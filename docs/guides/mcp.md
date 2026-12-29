@@ -56,7 +56,7 @@ Server MCP phía server (Streamable HTTP), gắn vào Agent; snapshot **một l�
 | `limits.max_pages_per_server` | 32 |
 | `network.allowed_hosts` | `[]` (rỗng = mọi host; redirect không bao giờ được theo) |
 
-Vượt giới hạn catalog thì **từ chối**, không cắt bớt. Server lỗi chỉ loại các tool của nó khỏi phiên (fail-soft), không đóng phiên ([ADR 0053](../adr/0053-external-mcp-is-fail-soft-in-v1.md)). Metrics: [observability](../operations/observability.md#5-metrics-external-mcp).
+Vượt giới hạn catalog thì **từ chối**, không cắt bớt. Server lỗi chỉ loại các tool của nó khỏi phiên (fail-soft), không đóng phiên ([ADR 0187](../adr/0187-tools-and-mcp.md)). Metrics: [observability](../operations/observability.md#5-metrics-external-mcp).
 
 ## 3. System MCP
 

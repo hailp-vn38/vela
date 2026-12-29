@@ -7,7 +7,7 @@ Blocked by: —
 
 ## Bối cảnh
 
-Phase 0 theo mục 12 và 14 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Obscura là engine duy nhất, không có Chromium dự phòng. Chỉ dùng Dockerfile, compose và script; không sửa Rust. Cần người vì phải chạy trên host Debian, sửa iptables, reboot và dùng cookie Muse thật.
+Phase 0 theo mục 12 và 14 của [tài liệu thiết kế](../../../docs/guides/browser-module.md). Obscura là engine duy nhất, không có Chromium dự phòng. Chỉ dùng Dockerfile, compose và script; không sửa Rust. Cần người vì phải chạy trên host Debian, sửa iptables, reboot và dùng cookie Muse thật.
 
 Phần kiểm khả năng CDP cho crawl (A1–A5) nằm ở ticket web-crawl 01; có thể làm chung một buổi, ghi kết quả ở cả hai ticket.
 

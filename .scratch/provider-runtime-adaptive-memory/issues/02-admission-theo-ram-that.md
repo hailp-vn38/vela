@@ -4,7 +4,7 @@ Status: resolved
 
 **What to build:** Một runtime mới chỉ được admit khi RAM thật của OS còn đủ cho nó, cộng ngưỡng an toàn và phần đã giữ chỗ cho các build chưa xong. Nếu không đủ thì trả `MemoryPressure` như khi sổ sách hết chỗ.
 
-Xem spec: [Điều kiện RAM thật](../spec.md#điều-kiện-ram-thật), invariant M1, M2, M11. ADR: [0165](../../../docs/adr/0165-adaptive-provider-runtime-memory-admission.md), Decision 2.
+Xem spec: [Điều kiện RAM thật](../spec.md#điều-kiện-ram-thật), invariant M1, M2, M11. ADR: [0165](../../../docs/adr/0184-provider-runtime-memory-and-health.md), Decision 2.
 
 **Blocked by:** 01
 

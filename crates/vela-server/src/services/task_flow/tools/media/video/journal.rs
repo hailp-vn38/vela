@@ -4,7 +4,7 @@ use orchestrator::{ToolError, ToolOperation, ToolOperationStatus};
 
 use crate::services::task_flow::tools::host_tool_err;
 
-/// Lỗi đọc/ghi journal không chứng minh upstream đã từ chối (ADR 0134): giữ invocation để đối soát.
+/// Lỗi đọc/ghi journal không chứng minh upstream đã từ chối (ADR 0194): giữ invocation để đối soát.
 pub(super) fn journal_outcome_unknown(err: ToolError) -> ToolError {
     host_tool_err(
         "TOOL_OUTCOME_UNKNOWN",

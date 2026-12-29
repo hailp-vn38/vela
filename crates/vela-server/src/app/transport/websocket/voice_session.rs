@@ -297,7 +297,7 @@ impl VoiceSession {
         }
     }
 
-    /// Transport idle (ADR 0020). Bounded like any send: a full urgent lane means the writer is
+    /// Transport idle (ADR 0180). Bounded like any send: a full urgent lane means the writer is
     /// stuck on the peer, and the write timeout ends that anyway.
     pub(super) async fn end_idle(&self) {
         let _ = timeout(

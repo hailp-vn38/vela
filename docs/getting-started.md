@@ -70,7 +70,7 @@ Database trống không có Agent hay Device; khi enrollment tắt, Device chưa
 1. Trong Studio tạo **Agent** (enabled), tùy chọn gắn **Template** và provider bindings; slot chưa bind dùng provider mặc định của server (trang Providers).
 2. Thêm **Device** với Device ID đúng bằng giá trị client gửi trong header `Device-Id`, gán Agent, enabled.
 
-Muốn Device tự đăng ký bằng mã sáu chữ số, bật enrollment (xem [Device enrollment trong README](../README.md#device-enrollment) và [ADR 0074](adr/0074-websocket-enrollment-session.md)).
+Muốn Device tự đăng ký bằng mã sáu chữ số, bật enrollment (xem [Device enrollment trong README](../README.md#device-enrollment) và [ADR 0188](adr/0188-device-admission-and-enrollment.md)).
 
 ## 6. Thử một cuộc hội thoại
 

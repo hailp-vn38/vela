@@ -2,15 +2,15 @@
 
 Status: ready-for-agent
 
-Quyết định kiến trúc: [ADR 0141](../../docs/adr/0141-admin-password-login-and-signed-web-tokens.md) (Proposed). Ticket: [issues/](issues/), triển khai theo expand–contract.
+Quyết định kiến trúc: [ADR 0141](../../docs/adr/0193-admin-api-auth-and-system-settings.md) (Proposed). Ticket: [issues/](issues/), triển khai theo expand–contract.
 
-Thay thế phần xác thực của [ADR 0051](../../docs/adr/0051-separate-authenticated-admin-api.md):
+Thay thế phần xác thực của [ADR 0051](../../docs/adr/0193-admin-api-auth-and-system-settings.md):
 
 - ADR 0051 nói mọi request Admin API bắt buộc `admin_token`. Spec này **bỏ hẳn `admin_token`**: credential duy nhất của Admin API là Admin Web Token, và không cần credential khi Admin tắt đăng nhập bằng mật khẩu.
 - ADR 0051 nói V1 không có limiter chống dò trong tiến trình. Spec này thêm limiter cho riêng route đăng nhập.
 - ADR 0051 nói credential Admin không được lưu vào SQLite. Spec này lưu **hash** của Admin Password; mật khẩu và khoá ký không nằm trong SQLite.
 
-Giữ nguyên [ADR 0058](../../docs/adr/0058-minimal-admin-mutation-audit.md): đăng nhập sai chỉ ra telemetry, không thành Admin Audit Event.
+Giữ nguyên [ADR 0058](../../docs/adr/0193-admin-api-auth-and-system-settings.md): đăng nhập sai chỉ ra telemetry, không thành Admin Audit Event.
 
 ## Problem Statement
 

@@ -25,4 +25,4 @@ Ngoài phạm vi: lỗi nằm ở dịch vụ provider bên thứ ba, cấu hìn
 
 Không commit `config.toml`, `docker/secrets.env`, `docker/credential-keys.json`, deploy key hay token (đã nằm trong `.gitignore`).
 
-Chi tiết: [ADR 0051](docs/adr/0051-separate-authenticated-admin-api.md), [ADR 0083](docs/adr/0083-admin-managed-resource-credentials.md), [ADR 0056](docs/adr/0056-external-mcp-outbound-network-policy.md), [cấu hình](docs/reference/configuration.md).
+Chi tiết: [ADR 0193](docs/adr/0193-admin-api-auth-and-system-settings.md), [ADR 0192](docs/adr/0192-database-secrets-privacy-and-backup.md), [ADR 0187](docs/adr/0187-tools-and-mcp.md), [cấu hình](docs/reference/configuration.md).

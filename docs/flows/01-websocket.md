@@ -5,8 +5,7 @@
 Tài liệu này mô tả admission trước HTTP upgrade, handshake ứng dụng, routing
 frame, lifecycle của `SessionActor`, writer và đóng kết nối. OTA discovery và
 Enrollment Session riêng được mô tả trong
-[ADR 0073](../adr/0073-required-database-and-device-admission.md) và
-[ADR 0074](../adr/0074-websocket-enrollment-session.md).
+[ADR 0188](../adr/0188-device-admission-and-enrollment.md).
 
 Một Voice Session thuộc đúng một WebSocket connection và một `Device ID`.
 `session_id` được cấp trước upgrade, dùng cho cả Voice Session và persistent
@@ -230,7 +229,7 @@ Chi tiết capture/VAD, ASR, interrupt và MCP lần lượt ở [Flow 02](02-va
 [Flow 07](07-device-mcp.md).
 
 `direct_speech` cần chuỗi `request_id` và `text`; message thiếu field hoặc sai
-kiểu bị log và bỏ qua theo [Protocol Fault Boundary](../adr/0032-protocol-fault-boundary.md).
+kiểu bị log và bỏ qua theo [Protocol Fault Boundary](../adr/0180-voice-protocol-and-session.md).
 `session_id` thiếu hoặc rỗng vẫn tương thích như các command V1 khác; ID không
 khớp phiên bị bỏ qua. Lỗi nội dung hoặc phiên bận trả kết quả từ chối gắn
 `request_id`. `abort` và barge-in hủy lượt Direct Speech theo chính sách hiện có.
@@ -248,11 +247,11 @@ nên rủi ro thấp hơn bearer dùng chung.
 
 | Config `[websocket]` | Mặc định | Ý nghĩa |
 | --- | ---: | --- |
-| `ping_interval_ms` | 0 | Ping định kỳ từ writer, opt-in; mặc định không heartbeat ([ADR 0020](../adr/0020-transport-idle-activity.md)). |
+| `ping_interval_ms` | 0 | Ping định kỳ từ writer, opt-in; mặc định không heartbeat ([ADR 0180](../adr/0180-voice-protocol-and-session.md)). |
 | `idle_timeout_ms` | 300 000 | Không có frame WebSocket hợp lệ nào nhận **hoặc gửi** trong khoảng này ⇒ Idle Close `1001`; `0` tắt. |
 | `write_timeout_ms` | 10 000 | Giới hạn mỗi lần send; peer ngừng đọc ⇒ writer coi là lỗi và kết thúc. |
 
-Theo ADR 0020, transport idle đo hoạt động hai chiều: reader ghi nhận mọi frame
+Theo ADR 0180, transport idle đo hoạt động hai chiều: reader ghi nhận mọi frame
 nhận, WebSocket Writer ghi nhận mọi frame gửi thành công; conversation idle không
 đóng phiên. Server không tự thêm heartbeat để firmware có thể chủ động reconnect
 sau khoảng im lặng của nó. Nếu bật Ping, `ping_interval_ms` phải nhỏ hơn
@@ -386,7 +385,7 @@ kết thúc actor; không có retry socket hay resume session trong V1.
 Chạy regression của module bằng:
 
 ```bash
-./scripts/test-module.sh ws
+scripts/agent-test.sh targeted websocket vela-server
 ```
 
 ## Studio Assistant: manual ACK và terminal status

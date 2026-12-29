@@ -742,7 +742,7 @@ function capabilityValues(source: ProviderConfigField['enum_source']): unknown[]
     : []
 }
 
-/** A local adapter whose model is not downloaded cannot back a provider yet (ADR 0171). */
+/** A local adapter whose model is not downloaded cannot back a provider yet (ADR 0183). */
 function modelMissing(adapter?: ProviderAdapter): boolean {
   return adapter?.model_installed === false
 }

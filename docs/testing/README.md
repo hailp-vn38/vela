@@ -9,15 +9,4 @@
 - [End-to-end](06-e2e.md)
 - [Browser module](07-browser.md)
 
-Scripts:
-
-```bash
-./scripts/test-module.sh ws
-./scripts/test-module.sh vad
-./scripts/test-module.sh asr
-./scripts/test-module.sh llm
-./scripts/test-module.sh tts
-./scripts/test-module.sh mcp
-./scripts/test-module.sh e2e
-./scripts/agent-test.sh full
-```
+Lệnh chạy: [phát triển, mục Kiểm thử](../development/README.md#3-kiểm-thử).

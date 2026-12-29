@@ -6,7 +6,7 @@ Status: resolved
 
 Từ ticket này cờ phải đổi mật khẩu chặn mọi request, vì không còn đường `admin_token` đi vòng.
 
-Kết thúc ticket: chuyển [ADR 0141](../../../docs/adr/0141-admin-password-login-and-signed-web-tokens.md) sang `Accepted` và sửa dòng trạng thái của ADR 0051 thành "superseded in part by ADR 0141".
+Kết thúc ticket: chuyển [ADR 0141](../../../docs/adr/0193-admin-api-auth-and-system-settings.md) sang `Accepted` và sửa dòng trạng thái của ADR 0051 thành "superseded in part by ADR 0141".
 
 Xem spec: [Config](../spec.md#config), [Tài liệu](../spec.md#tài-liệu).
 

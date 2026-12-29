@@ -7,7 +7,7 @@ Blocked by: 06, 07
 
 ## Bối cảnh
 
-Mục 6 và 6.1 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Đây là đường cho agent lấy một trang cần JavaScript; crawl theo lịch dùng `RenderedFetcher` riêng (web-crawl 11), không dùng tool này.
+Mục 6 và 6.1 của [tài liệu thiết kế](../../../docs/guides/browser-module.md). Đây là đường cho agent lấy một trang cần JavaScript; crawl theo lịch dùng `RenderedFetcher` riêng (web-crawl 11), không dùng tool này.
 
 ## Việc cần làm
 

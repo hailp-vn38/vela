@@ -2,7 +2,7 @@
 
 Status: resolved
 
-Nguồn: rà soát flow benchmark ngày 2026-11-22. Quyết định: [ADR 0159](../../docs/adr/0159-single-provider-benchmark-module.md), thay thế phạm vi, CLI và schema của [ADR 0047](../../docs/adr/0047-tts-provider-benchmark-boundaries.md) nhưng giữ ranh giới đo TTS. Giữ [ADR 0076](../../docs/adr/0076-provider-owned-model-assets.md) (`prepare_models`). Từ vựng: [CONTEXT.md](../../CONTEXT.md) (Provider Benchmark, Provider Model Preparation, Typed Provider Configuration).
+Nguồn: rà soát flow benchmark ngày 2026-11-22. Quyết định: [ADR 0159](../../docs/adr/0183-provider-adapters-models-and-benchmark.md), thay thế phạm vi, CLI và schema của [ADR 0047](../../docs/adr/0183-provider-adapters-models-and-benchmark.md) nhưng giữ ranh giới đo TTS. Giữ [ADR 0076](../../docs/adr/0183-provider-adapters-models-and-benchmark.md) (`prepare_models`). Từ vựng: [CONTEXT.md](../../CONTEXT.md) (Provider Benchmark, Provider Model Preparation, Typed Provider Configuration).
 
 Đường dẫn tính từ `crates/vela-server/src/`. Số dòng đúng tại ngày lập (2026-11-22).
 

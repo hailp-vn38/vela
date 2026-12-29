@@ -7,7 +7,7 @@ Blocked by: 06, 08
 
 ## Bối cảnh
 
-Mục 11 và 14.2 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Lỗi 9: chưa có test nào chạy browser thật. Endpoint là obscura.
+Mục 11 và 14.2 của [tài liệu thiết kế](../../../docs/guides/browser-module.md). Lỗi 9: chưa có test nào chạy browser thật. Endpoint là obscura.
 
 ## Việc cần làm
 

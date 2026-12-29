@@ -1,4 +1,4 @@
-//! The Request Limits of one LLM call (ADR 0132): `first_byte` bounds the wait for the first event
+//! The Request Limits of one LLM call (ADR 0185): `first_byte` bounds the wait for the first event
 //! that counts, `idle` the quiet time after each one, and `max_total` the whole call, opening
 //! included. The caller decides which events count: the Inference API counts every event, the
 //! Voice Session only text and tool calls.

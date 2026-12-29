@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md)
+Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0190-device-push-presence-and-firmware.md)
 
 - [x] Mục cấu hình Device Push: bật/tắt (mặc định tắt), endpoint công khai, địa chỉ broker nội bộ, secret (đặt được qua biến môi trường), keepalive. Bật mà thiếu trường bắt buộc thì validation từ chối khởi động; cập nhật file cấu hình mẫu.
 - [x] Module `device_push` tính Device Key, topic `signal`, client ID và mật khẩu HMAC theo quy ước trong spec; được dựng trong `AppState` chỉ khi tính năng bật.

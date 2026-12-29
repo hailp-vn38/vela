@@ -52,7 +52,7 @@ Endpoint Admin, cần Admin Web Token ([admin-api.md](../reference/admin-api.md)
 | `POST /api/admin/system/backup/inspect` | Xem nội dung bundle/snapshot, chỉ đọc, không thay đổi gì |
 | `POST /api/admin/system/backup/import` | Nhập online trong một transaction `BEGIN IMMEDIATE`, ghi một audit event, nạp lại cache khi commit |
 
-Hành vi quan trọng ([ADR 0131](../adr/0131-database-backup-export-and-transactional-import.md)):
+Hành vi quan trọng ([ADR 0192](../adr/0192-database-secrets-privacy-and-backup.md)):
 
 - Import không thay file đang mở. Snapshot `.db` được mở chỉ đọc ở file tạm rồi chiếu thành bundle theo business key, nên không cần restart và không làm hỏng WAL.
 - Credential giữ nguyên dạng đã mã hóa, gắn với khóa tự nhiên (`provider:<key>`, `mcp:<key>`, `gateway_account:<account_key>`, `notification_channel:<kind>`), nên vẫn đọc được sau khi row ID bị ánh xạ lại **nếu dùng cùng khóa**. Khi nhập sang deployment khác khóa, đặt `clear_unreadable_credentials` để xóa riêng các credential không đọc được (gateway account chuyển sang `reauth_required`); phần cấu hình vẫn nhập được.
@@ -85,7 +85,7 @@ Gợi ý lịch: đồng bộ `data/backups/` hằng ngày, vault Wiki bằng gi
 
 ## 6. Nâng cấp
 
-Migration database chỉ đi tiến ([ADR 0063](../adr/0063-forward-only-schema-migrations.md)) và chạy khi khởi động nếu `database.migrate_on_start = true`. **Không có rollback schema**: quay về bản cũ cần backup trước khi nâng cấp.
+Migration database chỉ đi tiến ([ADR 0192](../adr/0192-database-secrets-privacy-and-backup.md)) và chạy khi khởi động nếu `database.migrate_on_start = true`. **Không có rollback schema**: quay về bản cũ cần backup trước khi nâng cấp.
 
 Trước mỗi lần nâng cấp: export snapshot, sao chép `store_dir` và vault, ghi lại phiên bản hiện tại.
 
@@ -101,9 +101,20 @@ Thêm `--version <tag>` để ghim phiên bản. Script thay file Compose và ta
 
 - **Đổi vị trí database.** Dừng server, chuyển database server vào `data/server/` và `news.sqlite` vào `data/news/`, kèm các file SQLite `-wal` và `-shm` nếu có. Đặt `[database].url` theo tên file server đã chuyển.
 - **Từ `voice-agent`.** `VOICE_AGENT_*` vẫn được đọc dưới tên `VELA_*`. Dừng stack `voice-agent-prod` trước khi `up` `vela-prod`.
-- **Admin password login:** xem [admin-password-login-upgrade.md](../admin-password-login-upgrade.md).
-- **Job DB cũ:** script chuyển dữ liệu nền cũ đã bị gỡ; nâng cấp từ schema 105–108 không còn được hỗ trợ (xem ADR 0127).
+- **Từ bản còn `admin_token`:** làm theo mục [Chuyển sang Admin Password](#chuyển-sang-admin-password) trước khi khởi động bản mới.
+- **Job DB cũ:** script chuyển dữ liệu nền cũ đã bị gỡ; nâng cấp từ schema 105–108 không còn được hỗ trợ (xem ADR 0194).
 - **Xoay khóa credential:** thêm khóa mới vào file khóa với `current_version` mới, giữ khóa cũ cho đến khi mọi bản ghi được ghi lại.
+
+### Chuyển sang Admin Password
+
+Admin API không còn nhận `admin_token` ([ADR 0193](../adr/0193-admin-api-auth-and-system-settings.md)). Làm theo thứ tự trước khi khởi động bản mới:
+
+1. **Thêm `jwt_secret`** vào `[api]`: chuỗi ngẫu nhiên tối thiểu 32 ký tự (ví dụ `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`), khác `[auth].token` và khoá `VOICE_SYSTEM_MCP_JWT_KEY`. Có thể đặt qua `VOICE_ADMIN_JWT_SECRET` thay cho `VOICE_ADMIN_TOKEN` cũ. Khi `api.enabled = true` mà thiếu hoặc ngắn hơn 32 ký tự, server không khởi động.
+2. **Xoá `admin_token`** khỏi `[api]` và bỏ biến môi trường `VOICE_ADMIN_TOKEN`. Config còn khoá này làm server từ chối khởi động; giá trị cũ không được tự chuyển sang `jwt_secret`. Giá trị cũ gửi làm Bearer bị `401`.
+3. **Script và CLI phải đăng nhập**: `POST /api/admin/auth/login` với `{"password": "..."}`, lấy `token` trong response, rồi gửi `Authorization: Bearer <token>`. Token có hạn (`api.token_ttl_secs`); đăng nhập lại khi hết hạn.
+4. **Admin sẽ gặp mật khẩu mặc định**: database chưa có Admin Password dùng mật khẩu `admin` và cờ buộc đổi mật khẩu. Token đăng nhập bằng mật khẩu mặc định chỉ gọi được `POST /api/admin/auth/password` (các route khác trả `403 password_change_required`). Đổi mật khẩu ngay sau khi nâng cấp, nhất là trên máy mở ra mạng.
+
+Đổi `jwt_secret` làm mọi Admin Web Token đang dùng mất hiệu lực. Postman collection mới có thư mục `00 - Admin login` tự lưu token vào biến `admin_web_token`. `scripts/install.sh` sinh `jwt_secret` ngẫu nhiên cho `docker/config.prod.toml` mới.
 
 ## 7. Checklist
 

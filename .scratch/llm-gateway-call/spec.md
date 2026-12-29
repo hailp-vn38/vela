@@ -2,7 +2,7 @@
 
 Status: resolved.
 
-Thiết kế: [docs/llm-gateway-call-redesign.md](../../docs/llm-gateway-call-redesign.md). ADR: [ADR-0156](../../docs/adr/0156-gateway-call-owns-refresh-and-failover.md) (Proposed, sửa một phần ADR-0130). Thuật ngữ: `GLOSSARY.md` (Gateway Lease, Gateway Call, Gateway Attempt, Committed Attempt, Account Health).
+Thiết kế: [docs/adr/0185-llm-gateway-limits-and-usage.md](../../docs/adr/0185-llm-gateway-limits-and-usage.md). ADR: [ADR-0156](../../docs/adr/0185-llm-gateway-limits-and-usage.md) (Proposed, sửa một phần ADR-0130). Thuật ngữ: `GLOSSARY.md` (Gateway Lease, Gateway Call, Gateway Attempt, Committed Attempt, Account Health).
 
 ## Mục tiêu
 

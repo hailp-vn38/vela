@@ -28,14 +28,14 @@ Nguồn: [`config.example.toml`](../../config.example.toml) và `crates/vela-ser
 
 ## Cài đặt trên Admin web
 
-Các cài đặt sau nằm ở **Hệ thống → Cài đặt hệ thống** và lưu trong DB ([ADR 0173](../adr/0173-system-settings-on-the-admin-web.md)). File còn khóa cũ của chúng thì server báo lỗi, nêu tên từng khóa và dừng.
+Các cài đặt sau nằm ở **Hệ thống → Cài đặt hệ thống** và lưu trong DB ([ADR 0193](../adr/0193-admin-api-auth-and-system-settings.md)). File còn khóa cũ của chúng thì server báo lỗi, nêu tên từng khóa và dừng.
 
 | Nhóm | Trường (mặc định) | Có hiệu lực |
 | --- | --- | --- |
 | Hội thoại (`conversation`) | `max_history_messages` (40, 1–500), `max_tool_result_chars` (12000, 256–100000), `max_calls_per_round` (8, 1–32), `max_rounds_per_turn` (4, 1–8), `tool_execution_budget_ms` (30000, 1–120000), `result_delivery` (`llm_then_tts`), `tool_policy` (rỗng) | Phiên mới |
 | Nhận diện người nói (`speaker`) | `similarity_threshold` (0.5), `min_clip_ms` (2000), `max_clip_ms` (10000), `min_speech_ms` (1800) | Ngay |
 | Đăng ký thiết bị (`device_enrollment`) | `enabled` (tắt), `transport` (`websocket`; hoặc `ota`), `code_ttl_seconds` (600, 60–3600) | Ngay |
-| Device Push (`device_push`) | `enabled` (tắt), `endpoint`, `broker_url`, `broker_username`, `client_username`, `web_endpoint` (`/mqtt-ws`), `keepalive_seconds` (60), `presence_interval_seconds` (60; 0 là tắt), hai mật khẩu. Xem [device-push-mqtt-setup.md](../device-push-mqtt-setup.md) | Sau restart |
+| Device Push (`device_push`) | `enabled` (tắt), `endpoint`, `broker_url`, `broker_username`, `client_username`, `web_endpoint` (`/mqtt-ws`), `keepalive_seconds` (60), `presence_interval_seconds` (60; 0 là tắt), hai mật khẩu. Xem [device-push-mqtt-setup.md](../operations/device-push-mqtt.md) | Sau restart |
 | Endpoint trình duyệt (`browser`) | `crawl`, `site_auth`, `news` (rỗng là tắt) | Sau restart |
 | Lưu hội thoại (`history`) | `enabled` (tắt), `retention_days` (30, 1–365; vẫn áp dụng khi tắt lưu) | Sau restart |
 | Tính năng (`features`) | `inference_api`, `vision`, `system_mcp`, `memory`, `wiki`, `orchestrator` (đều tắt) | Sau restart |
@@ -105,7 +105,7 @@ Database mới có Admin Password mặc định `admin`, bắt buộc đổi ở
 
 ## `[orchestrator]`
 
-Runtime tác vụ nền (Jobs). Agent nền dùng LLM chọn trên web (Jobs → Settings); chưa chọn thì dùng LLM mặc định của server ([ADR 0172](../adr/0172-background-agents-use-server-default-llm.md)). Còn khóa cũ `endpoint`, `api_key` hoặc `model` thì server báo lỗi và không khởi động.
+Runtime tác vụ nền (Jobs). Agent nền dùng LLM chọn trên web (Jobs → Settings); chưa chọn thì dùng LLM mặc định của server ([ADR 0185](../adr/0185-llm-gateway-limits-and-usage.md)). Còn khóa cũ `endpoint`, `api_key` hoặc `model` thì server báo lỗi và không khởi động.
 
 | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- |
@@ -133,7 +133,7 @@ Section `[browser.trusted]` đã bị gỡ: `config.toml` còn section này ph�
 
 | Mục | Khóa | Mẫu | Ý nghĩa |
 | --- | --- | --- | --- |
-| `[audio]` | `max_utterance_ms` | `30000` | Độ dài một câu nói tối đa, chia hết cho 60. Phần còn lại của audio cố định theo V1 ([ADR 0021](../adr/0021-fixed-audio-profile.md)) |
+| `[audio]` | `max_utterance_ms` | `30000` | Độ dài một câu nói tối đa, chia hết cho 60. Phần còn lại của audio cố định theo V1 ([ADR 0180](../adr/0180-voice-protocol-and-session.md)) |
 | `[websocket]` | `max_frame_bytes` | `65536` | Vượt thì đóng `1009` |
 | | `ping_interval_ms` | `0` | Ping từ server; `0` không heartbeat. Nếu đặt phải nhỏ hơn `idle_timeout_ms` |
 | | `idle_timeout_ms` | `300000` | Idle Close `1001`; `0` tắt |
@@ -141,11 +141,11 @@ Section `[browser.trusted]` đã bị gỡ: `config.toml` còn section này ph�
 | `[limits]` | `session_event_queue` | `64` | Hàng đợi sự kiện phiên |
 | | `outbound_control_queue`, `urgent_control_queue`, `outbound_audio_queue` | `32`, `8`, `32` | Ba hàng đợi writer (urgent > control > audio) |
 | | `llm_concurrency`, `tts_concurrency` | `2`, `2` | Đồng thời cho voice |
-| | `voice_admission_wait_ms` | `1000` | Chờ capacity provider; `0` là fail-fast ([ADR 0155](../adr/0155-bounded-admission-wait-for-voice.md)) |
+| | `voice_admission_wait_ms` | `1000` | Chờ capacity provider; `0` là fail-fast ([ADR 0182](../adr/0182-workers-capacity-and-admission.md)) |
 
 ## Provider và provider mặc định
 
-File config không khai báo provider. Provider, provider mặc định của từng loại (`vad`, `asr`, `llm`, `tts`) và gói model được quản lý trên Admin web và lưu trong DB ([ADR 0171](../adr/0171-web-managed-models-and-providers.md)). File còn mục `[providers]` hoặc `[provider_defaults]` thì server báo lỗi và dừng: xóa hai mục đó, tạo lại provider trên web và chọn mặc định.
+File config không khai báo provider. Provider, provider mặc định của từng loại (`vad`, `asr`, `llm`, `tts`) và gói model được quản lý trên Admin web và lưu trong DB ([ADR 0183](../adr/0183-provider-adapters-models-and-benchmark.md)). File còn mục `[providers]` hoặc `[provider_defaults]` thì server báo lỗi và dừng: xóa hai mục đó, tạo lại provider trên web và chọn mặc định.
 
 Vision dùng runtime LLM đã nạp đầu tiên có tag `vision`.
 
@@ -173,7 +173,7 @@ Mỗi provider có `adapter` và tham số riêng (trên web là cấu hình c�
 
 Tốc độ TTS dùng chung `speed_percent` (100 = tốc độ tự nhiên). `pitch_hz` chỉ có ở `edge_tts`. `zerotts_onnx`, `chillaudio_ws`, `chillaudio_task_tts` và VieNeu Turbo không chỉnh được tốc độ.
 
-Server không tải model lúc start: gói model của adapter local được tải trên trang Models của Admin web, và chỉ tạo được provider local khi gói đã có. Danh sách adapter đầy đủ theo [ADR 0043](../adr/0043-compile-time-provider-registry.md).
+Server không tải model lúc start: gói model của adapter local được tải trên trang Models của Admin web, và chỉ tạo được provider local khi gói đã có. Danh sách adapter đầy đủ theo [ADR 0183](../adr/0183-provider-adapters-models-and-benchmark.md).
 
 ## `[vision]`
 
@@ -233,7 +233,7 @@ CAM++ là runtime tích hợp, không phải provider/Template binding. Kết qu
 
 ## `[provider_runtime]` (tùy chọn)
 
-Provider Runtime Manager luôn bật; mục này chỉ để ghi đè giới hạn. Ngân sách bộ nhớ resident lấy từ OS: 60% giới hạn RAM của host hoặc cgroup, không vượt `max_resident_bytes` nếu có đặt. OS không đọc được thì dùng `max_resident_bytes`, không có thì 8 GiB. Khi RAM khả dụng thật không đủ, admission evict runtime local idle nếu việc đó đủ bù phần thiếu, nếu không thì từ chối; và một task nền evict runtime idle khi RAM thấp ([ADR 0165](../adr/0165-adaptive-provider-runtime-memory-admission.md)).
+Provider Runtime Manager luôn bật; mục này chỉ để ghi đè giới hạn. Ngân sách bộ nhớ resident lấy từ OS: 60% giới hạn RAM của host hoặc cgroup, không vượt `max_resident_bytes` nếu có đặt. OS không đọc được thì dùng `max_resident_bytes`, không có thì 8 GiB. Khi RAM khả dụng thật không đủ, admission evict runtime local idle nếu việc đó đủ bù phần thiếu, nếu không thì từ chối; và một task nền evict runtime idle khi RAM thấp ([ADR 0184](../adr/0184-provider-runtime-memory-and-health.md)).
 
 `max_parallel_loads` 1, `max_pending_loads` 8, `max_waiters` 64, `max_resident_bytes` không đặt (theo OS), `max_resources` 16, `max_version_entries` 128, `admission_timeout_ms` 15000, `failure_cooldown_ms` 1000, `idle_ttl_ms` 7200000.
 

@@ -636,7 +636,7 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
     .await;
     let runtime = match runtime {
         Ok(runtime) => runtime,
-        // Turned on from the web, so the web must stay reachable to turn it off (ADR 0173). The
+        // Turned on from the web, so the web must stay reachable to turn it off (ADR 0193). The
         // other features of the section keep running.
         Err(error)
             if state.config.orchestrator.enabled
@@ -693,7 +693,7 @@ async fn prepare_background(state: &mut AppState) -> Result<(), BootstrapError> 
 }
 
 /// Runs before the state exists, so a stored section whose prompt assets are gone can still be
-/// taken out of the config: the web must stay reachable to correct it (ADR 0173).
+/// taken out of the config: the web must stay reachable to correct it (ADR 0193).
 async fn prepare_enrollment(
     config: &mut AppConfig,
     settings: &SystemSettingsControl,
@@ -730,7 +730,7 @@ pub(super) async fn prepare_device_push(state: &AppState) -> Result<(), Bootstra
 /// its failure must not take down the ordinary voice pipeline.
 async fn prepare_builtin_speaker(state: &mut AppState) {
     let threads = state.config.runtime.onnx.threads_for("campplus_sherpa");
-    // Models are downloaded on the Admin web only (ADR 0171); without them the engine stays off
+    // Models are downloaded on the Admin web only (ADR 0183); without them the engine stays off
     // until the next start.
     if crate::providers::assets::models_installed(crate::providers::speaker::ADAPTER_ID)
         != Some(true)

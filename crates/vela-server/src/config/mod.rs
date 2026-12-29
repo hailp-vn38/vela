@@ -104,7 +104,7 @@ pub struct AgentConfig {
 }
 
 /// Provider instances a benchmark config file declares. The server keeps providers and their
-/// defaults in the database only (ADR 0171); only the benchmark CLI reads these sections.
+/// defaults in the database only (ADR 0183); only the benchmark CLI reads these sections.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct DeclaredProviders {
     #[serde(default)]
@@ -1232,7 +1232,7 @@ pub struct AuthConfig {
     pub token: String,
 }
 
-/// Frame length of the fixed V1 audio profile (ADR 0021), which is not configurable.
+/// Frame length of the fixed V1 audio profile (ADR 0180), which is not configurable.
 pub const AUDIO_FRAME_MS: u64 = 60;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -1254,11 +1254,11 @@ impl Default for AudioConfig {
 pub struct WebsocketConfig {
     #[serde(default = "default_max_frame_bytes")]
     pub max_frame_bytes: usize,
-    /// Interval between server Pings on an upgraded connection; `0` (the default, ADR 0020)
+    /// Interval between server Pings on an upgraded connection; `0` (the default, ADR 0180)
     /// sends none.
     #[serde(default = "default_ws_ping_interval_ms")]
     pub ping_interval_ms: u64,
-    /// Transport idle (ADR 0020): a connection with no valid WebSocket frame received or sent for
+    /// Transport idle (ADR 0180): a connection with no valid WebSocket frame received or sent for
     /// this long is closed with 1001; `0` disables the idle close.
     #[serde(default = "default_ws_idle_timeout_ms")]
     pub idle_timeout_ms: u64,

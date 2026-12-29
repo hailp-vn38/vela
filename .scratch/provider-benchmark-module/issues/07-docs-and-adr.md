@@ -6,13 +6,13 @@
 
 Status: resolved
 
-Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0159-single-provider-benchmark-module.md)
+Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0183-provider-adapters-models-and-benchmark.md)
 
-- [x] `docs/adr/0159-single-provider-benchmark-module.md`: `Status: Accepted, <ngày>`. Sửa mục Decision nếu triển khai lệch spec, và ghi lý do.
-- [x] `docs/adr/0047-tts-provider-benchmark-boundaries.md`: Status thành `Superseded by [ADR 0159](0159-single-provider-benchmark-module.md)`. Giữ nguyên nội dung.
+- [x] `docs/adr/0183-provider-adapters-models-and-benchmark.md`: `Status: Accepted, <ngày>`. Sửa mục Decision nếu triển khai lệch spec, và ghi lý do.
+- [x] `docs/adr/0183-provider-adapters-models-and-benchmark.md`: Status thành `Superseded by [ADR 0159](0183-provider-adapters-models-and-benchmark.md)`. Giữ nguyên nội dung.
 - [x] `CONTEXT.md` mục **Provider Benchmark** (`:377-379`): viết lại cho năm target, một CLI, `cold` và `metrics`, quy tắc p95/p99, quy tắc bảo mật cho mọi target. Giữ ranh giới đo TTS và dòng `_Avoid_`. Giữ câu về model đã kiểm tra và model đã tải là một khái niệm.
 - [x] `CONTEXT.md:274` (Provider Model Preparation): ghi rằng provider-bench gọi `prepare_models` cho mọi target.
-- [x] `docs/provider-tts-llm-improvements.md:209` và `:229` nhắc ADR 0047: thêm dẫn chiếu ADR 0159.
+- [x] `docs/adr/0183-provider-adapters-models-and-benchmark.md:209` và `:229` nhắc ADR 0047: thêm dẫn chiếu ADR 0159.
 - [x] Đánh dấu `Status: resolved` cho spec khi mọi ticket đã resolved.
 
 ## Comments

@@ -7,7 +7,7 @@ Blocked by: 05
 
 ## Bối cảnh
 
-Lỗi 4 ở mục 2.2 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md): `navigate` không chờ load, JS có thể chạy trên trang challenge.
+Lỗi 4 ở mục 2.2 của [tài liệu thiết kế](../../../docs/guides/browser-module.md): `navigate` không chờ load, JS có thể chạy trên trang challenge.
 
 ## Việc cần làm
 

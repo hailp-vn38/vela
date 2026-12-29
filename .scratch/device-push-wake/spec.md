@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Quyết định kiến trúc: [ADR 0145](../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md). Từ vựng: [GLOSSARY](../../GLOSSARY.md#reminders-and-direct-speech).
+Quyết định kiến trúc: [ADR 0145](../../docs/adr/0190-device-push-presence-and-firmware.md). Từ vựng: [GLOSSARY](../../GLOSSARY.md#reminders-and-direct-speech).
 
 ## Problem Statement
 

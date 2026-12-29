@@ -119,7 +119,7 @@ Tiến độ của một Task recipe mà recipe tính lại từ tham số và t
 _Avoid_: tiến độ do LLM báo, state riêng của recipe
 
 **Collection Ledger**:
-Sổ theo dõi bền trong `tasks.db` ghi trạng thái từng video của một playlist, để session mới hoặc lần chạy lại biết còn việc nào mà không dựa vào context của LLM.
+Sổ theo dõi bền trong database ghi trạng thái từng video của một playlist, để session mới hoặc lần chạy lại biết còn việc nào mà không dựa vào context của LLM.
 _Avoid_: danh sách video trong context, tiến độ trong transcript
 
 **Wiki Review**:
@@ -396,7 +396,7 @@ Bản tóm tắt an toàn về tình trạng tiến trình server do `GET /api/a
 _Avoid_: Runtime Status (trạng thái của một Loaded Runtime), health check, readiness probe
 
 **System Live Snapshot**:
-Giá trị duy nhất trong bộ nhớ của server, ghép mẫu System Resources mới nhất với System Status gần nhất. Mỗi phần mang thời điểm lấy mẫu hoặc kiểm tra của nó và có thể vắng mặt. Giá trị mới thay hoàn toàn giá trị cũ; không có lịch sử. Xem [ADR 0146](docs/adr/0146-system-live-snapshot-stream.md).
+Giá trị duy nhất trong bộ nhớ của server, ghép mẫu System Resources mới nhất với System Status gần nhất. Mỗi phần mang thời điểm lấy mẫu hoặc kiểm tra của nó và có thể vắng mặt. Giá trị mới thay hoàn toàn giá trị cũ; không có lịch sử. Xem [ADR 0193](docs/adr/0193-admin-api-auth-and-system-settings.md).
 _Avoid_: metrics history, Structured Log Entry, health check
 
 **System Live Stream**:

@@ -9,7 +9,7 @@ Vela Studio (`apps/admin-web`) là giao diện quản trị Vue 3. Tài liệu n
 | Dev (`npm run dev`) | `http://127.0.0.1:5173` (proxy tới backend `:8000`) |
 | Gói native / Docker | `http://<host>:8080` |
 
-Điều kiện: `[api].enabled = true` và `api.jwt_secret` hợp lệ ([getting-started](../getting-started.md)). Microphone (Studio Assistant) cần HTTPS khi truy cập ngoài localhost ([deployment](../operations/deployment.md#5-mạng-https-và-microphone)).
+Điều kiện: `[api].enabled = true` và `api.jwt_secret` hợp lệ ([getting-started](../getting-started.md)). Microphone (Studio Assistant) cần HTTPS khi truy cập ngoài localhost ([deployment](../operations/deployment.md#6-mạng-https-và-microphone)).
 
 **Đăng nhập** (`/login`): nhập Admin Password. Database mới có mật khẩu `admin`; Studio buộc đổi ngay ở `/change-password` (≥ 8 ký tự). Token hết hạn sau 7 ngày mặc định; đổi mật khẩu hoặc "đăng xuất khắp nơi" vô hiệu mọi token.
 
@@ -19,6 +19,7 @@ Vela Studio (`apps/admin-web`) là giao diện quản trị Vue 3. Tài liệu n
 | --- | --- | --- | --- |
 | Tổng quan | `/overview` | Trạng thái chung | [observability](../operations/observability.md) |
 | Devices | `/devices`, `/devices/:id` | Thêm/sửa Device, claim mã enrollment, phát thử, xem presence | [device-enrollment](device-enrollment-and-admission.md) |
+| Firmware | `/firmware` | Tải bản build lên, chọn bản cho thiết bị, nạp USB | [firmware-update](firmware-update.md) |
 | Agents | `/agents`, `/agents/:id` | Persona, Template mặc định, MCP, tool allow-list, speaker policy, reminder policy | [mcp](mcp.md), [speaker-recognition](speaker-recognition.md) |
 | Templates | `/templates`, `/templates/:id` | Gói provider binding VAD/ASR/LLM/TTS/speaker | [providers](providers.md) |
 | Providers | `/providers`, `/providers/create`, `/providers/:key` | Tạo, test, health, usage provider | [providers](providers.md) |
@@ -29,6 +30,7 @@ Vela Studio (`apps/admin-web`) là giao diện quản trị Vue 3. Tài liệu n
 | Jobs | `/jobs`, `/jobs/:id`, `/artifacts` | Tạo job/recipe, timeline, follow-up, artifacts | [jobs-and-skills](jobs-and-skills.md) |
 | Cài đặt Jobs | `/jobs/settings` (`providers`, `agents`, `skills`) | Trạng thái agent nền (bật/tắt ở Cài đặt hệ thống), provider, Sub-Agent, Skills | [jobs-and-skills](jobs-and-skills.md) |
 | Knowledge | `/knowledge` | Cây Wiki, soạn trang, đồ thị, Wiki Chat, sync git | [knowledge-wiki](knowledge-wiki.md) |
+| Tin tức | `/news`, `/news/settings` | Đọc tin, làm mới, quản lý nguồn và lịch | [Flow 18](../flows/18-news.md) |
 | Memory | `/memory` | Fact theo Device | [memory](memory.md) |
 | System | `/system` (`settings`, `monitor`, `runtime`, `assistant`, `backup`, `transport`, `mcp`, `notifications`, `security`, `logs`) | Cài đặt hệ thống, giám sát, runtime provider, Studio Assistant, backup, thông báo, bảo mật, log | [operations/](../operations/) |
 
@@ -66,7 +68,7 @@ Thanh bên gom các mục trên; trang không tồn tại chuyển về `/overvi
 
 - **Revision/CAS:** sửa tài nguyên dùng `If-Match`; nếu có người khác vừa sửa, Studio báo xung đột (409) và cần tải lại.
 - **Provider từ `config.toml`** hiển thị chỉ đọc (sửa/xóa bị từ chối); chỉ bind/gỡ khỏi Template được.
-- **Xóa có điều kiện:** tài nguyên còn được tham chiếu cần gỡ liên kết trước ([ADR 0070](../adr/0070-conditional-admin-hard-delete.md)).
+- **Xóa có điều kiện:** tài nguyên còn được tham chiếu cần gỡ liên kết trước ([ADR 0192](../adr/0192-database-secrets-privacy-and-backup.md)).
 - **Credential** chỉ nhập, không bao giờ hiển thị lại.
 - **SSE:** Jobs, Notifications, Logs, System live cập nhật theo thời gian thực và tự đóng khi token bị thu hồi.
 - **Thông báo:** cấu hình kênh Telegram/Zalo ở System → Notifications ([notifications-reminders-push](notifications-reminders-push.md)).

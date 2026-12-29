@@ -1,6 +1,6 @@
 # WS Voice redesign
 
-Nguồn: [docs/ws-voice-flow-design-review.md](../../docs/ws-voice-flow-design-review.md).
+Nguồn: [docs/flows/01-websocket.md](../../docs/flows/01-websocket.md).
 Branch: `feat/ws-voice-redesign`.
 
 ## Mục tiêu

@@ -2,7 +2,7 @@
 
 Status: completed; research follow-up tickets 10 and 11 are ready-for-human.
 
-Thiết kế: [docs/worker-runtime-redesign.md](../../docs/worker-runtime-redesign.md). ADR: [ADR-0154](../../docs/adr/0154-shared-slot-core-for-pinned-workers.md) (Proposed). Baseline: `19d985b3`.
+Thiết kế: [docs/adr/0182-workers-capacity-and-admission.md](../../docs/adr/0182-workers-capacity-and-admission.md). ADR: [ADR-0154](../../docs/adr/0182-workers-capacity-and-admission.md) (Proposed). Baseline: `19d985b3`.
 
 ## Mục tiêu
 

@@ -21,4 +21,4 @@
 
 ## Answer
 
-Tài liệu P6 đã commit tại `450adf65`. Giữ `ready-for-human` vì vault/provider thật, độ trễ live, ảnh minh chứng giao diện và gate package/clippy chưa đạt; các mục `NOT_RUN` không được tính là pass. `web build` đã qua. Xem [nhật ký triển khai](../../../docs/knowledge/wiki-chat-graph-implementation.md) để biết từng gate và nguyên nhân.
+Tài liệu P6 đã commit tại `450adf65`. Giữ `ready-for-human` vì vault/provider thật, độ trễ live, ảnh minh chứng giao diện và gate package/clippy chưa đạt; các mục `NOT_RUN` không được tính là pass. `web build` đã qua. Xem [nhật ký triển khai](../../../docs/flows/14-wiki-graph-and-chat.md) để biết từng gate và nguyên nhân.

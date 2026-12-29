@@ -3,7 +3,7 @@
 Status: resolved
 Blocked by: 04
 Spec: ../spec.md (user story 3)
-Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-1-link-và-frontmatter-vào-sqlite
+Thiết kế: .scratch/wiki-scale-optimization/design.md#giai-đoạn-1-link-và-frontmatter-vào-sqlite
 
 ## Mục tiêu
 

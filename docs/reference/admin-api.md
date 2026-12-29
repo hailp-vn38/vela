@@ -144,7 +144,7 @@ Xem [system-mcp](../api/system-mcp.md), [tool-allowlist](../api/tool-allowlist.m
 | POST, DELETE | `/background/agents`, `/background/agents/{id}` | Sub-agent |
 | GET, PUT, DELETE | `/background/skills/{id}` | Skills |
 
-Các route `/jobs*` và `/background/settings` được giữ để tương thích Studio, phản chiếu Task của crate `orchestrator` ([ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md)).
+Các route `/jobs*` và `/background/settings` được giữ để tương thích Studio, phản chiếu Task của crate `orchestrator` ([ADR 0194](../adr/0194-background-tasks-orchestrator.md)).
 
 ## 10. Knowledge (Wiki) và Memory
 
@@ -162,7 +162,8 @@ Các route `/jobs*` và `/background/settings` được giữ để tương thí
 | POST | `/knowledge/ask` | Hỏi Wiki |
 | GET | `/knowledge/conversations`; GET, PATCH, DELETE `/knowledge/conversations/{id}` | Hội thoại Wiki Chat |
 | GET | `/knowledge/charts/{*path}` | Biểu đồ nhúng |
-| GET, POST | `/knowledge/sync` | Trạng thái, kích hoạt git sync |
+| GET, POST, PUT, DELETE | `/knowledge/sync` | Trạng thái, chạy một lần, lưu cấu hình, tắt git sync |
+| POST | `/knowledge/sync/deploy-key`, `/knowledge/sync/test` | Tạo deploy key, thử kết nối |
 | GET | `/knowledge/events` | SSE |
 | GET, POST | `/memory/facts`; GET, PUT `/memory/facts/{id}` | Fact |
 | POST | `/memory/facts/{id}/{forget,discard,pin}` | Quên, bỏ, ghim |
@@ -198,7 +199,7 @@ Xem [knowledge-wiki-chat](../api/knowledge-wiki-chat.md), [knowledge-git-sync](.
 | POST | `/crawl/flows/{flow_id}/run` | Chạy ngay |
 | GET | `/crawl/flows/{flow_id}/runs` | Lịch sử chạy |
 
-Thiết kế: [web-crawl-design](../web-crawl-design.md).
+Hướng dẫn: [web-crawl](../guides/web-crawl.md).
 
 ## 13. Inference API (quản trị)
 
@@ -245,9 +246,13 @@ Xem [system](../api/system.md), [studio-assistant](../api/studio-assistant.md), 
 | GET, PUT | `/news/settings` | Lịch, múi giờ, ngôn ngữ đích, bật/tắt LLM, `llm_provider` (rỗng = LLM mặc định; key không có trong `/news/llm-providers` trả 400) |
 | GET | `/news/llm-providers` | Các LLM chat (config và database) News có thể dùng để dịch: `key` (provider ref), `name`, `model`, `is_default` |
 
-Tất cả route News yêu cầu Admin Web Token. `POST /news/refresh` trả `503 news_scheduler_unavailable` nếu scheduler chưa chạy hoặc server đang dừng. CRUD nguồn, chủ đề và settings không dùng `If-Match` và không ghi vào central `admin_audit_events`; đây là ngoại lệ có chủ đích vì dữ liệu nằm trong `news.sqlite` riêng và không chứa credential/quyền truy cập. Cập nhật đồng thời dùng lần ghi sau cùng. Xem [ADR 0168](../adr/0168-news-crate-and-on-demand-article-detail.md) và [thiết kế News](../news-design.md). Các request có trong Postman collection.
+Tất cả route News yêu cầu Admin Web Token. `POST /news/refresh` trả `503 news_scheduler_unavailable` nếu scheduler chưa chạy hoặc server đang dừng. CRUD nguồn, chủ đề và settings không dùng `If-Match` và không ghi vào central `admin_audit_events`; đây là ngoại lệ có chủ đích vì dữ liệu nằm trong `news.sqlite` riêng và không chứa credential/quyền truy cập. Cập nhật đồng thời dùng lần ghi sau cùng. Xem [ADR 0199](../adr/0199-news-and-web-collection.md) và [Flow 18](../flows/18-news.md). Các request có trong Postman collection.
 
-## 16. Gọi thử
+## 16. Firmware
+
+Tải bản lên, chọn bản cho thiết bị và theo dõi: [cập nhật firmware](../guides/firmware-update.md#5-api).
+
+## 17. Gọi thử
 
 ```bash
 BASE=http://127.0.0.1:8000/api/admin

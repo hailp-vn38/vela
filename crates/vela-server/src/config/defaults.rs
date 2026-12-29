@@ -79,12 +79,12 @@ pub(super) fn default_speaker_max_open_enrollments() -> usize {
 pub(super) fn default_speaker_max_audio_body_bytes() -> usize {
     524_288
 }
-/// ADR 0020: the server adds no heartbeat by default.
+/// ADR 0180: the server adds no heartbeat by default.
 pub(super) fn default_ws_ping_interval_ms() -> u64 {
     0
 }
 
-/// ADR 0020: transport idle of 300 s, measured on WebSocket RX and TX.
+/// ADR 0180: transport idle of 300 s, measured on WebSocket RX and TX.
 pub(super) fn default_ws_idle_timeout_ms() -> u64 {
     300_000
 }

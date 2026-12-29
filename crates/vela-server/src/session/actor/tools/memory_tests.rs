@@ -595,7 +595,7 @@ impl std::io::Write for CapturedLog {
     }
 }
 
-/// ADR 0024. This runs on a current-thread runtime, so the actor and its spawned call both log
+/// ADR 0192. This runs on a current-thread runtime, so the actor and its spawned call both log
 /// through the subscriber installed here.
 #[tokio::test]
 async fn memory_calls_log_no_arguments_and_no_fact_content() {

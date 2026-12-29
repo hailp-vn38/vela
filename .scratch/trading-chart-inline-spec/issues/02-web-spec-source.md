@@ -6,7 +6,7 @@ Blocked by: 01
 
 ## Scope
 
-Mục "Web" trong [thiết kế](../../../docs/knowledge/trading-chart-inline-spec-design.md). Quyết định nền: [ADR 0149](../../../docs/adr/0149-trading-chart-inline-spec-stateless-synthesis.md), điểm 1 và 6.
+Mục "Web" trong [thiết kế](../design.md). Quyết định nền: [ADR 0149](../../../docs/adr/0196-wiki-storage-search-and-chat.md), điểm 1 và 6.
 
 - `packages/knowledge-ui/src/tradingChartRenderer.ts`: `parseFenceChartSource` trả nguồn `src` hoặc `spec`; `TradingChartRendererDeps` thêm `specRenderer`; trạng thái widget lưu nguồn thay vì chỉ `src`. Chữ ký `renderTradingChartBlocks` không đổi.
 - `apps/admin-web/src/pages/knowledge/knowledgeBackend.ts`: thêm `renderChart(spec)` gọi `POST /api/admin/knowledge/charts/render`.

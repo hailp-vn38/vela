@@ -1,5 +1,5 @@
 //! Internal LLM Gateway hub managing OAuth 2.0 accounts (Anthropic, OpenAI Codex, Gemini, GitHub Copilot),
-//! out-of-band proactive token renewal, and zero-SQL in-RAM lease acquisition (ADR-0130).
+//! out-of-band proactive token renewal, and zero-SQL in-RAM lease acquisition (ADR-0185).
 
 pub mod gateway;
 pub mod hub;

@@ -25,7 +25,7 @@ pub struct PreparedTemplateProfile {
 }
 impl ConfiguredTemplateProfile {
     /// Every type comes from a database or Gateway binding; admission has already filled the
-    /// types a Template leaves unbound with the stored server defaults (ADR 0171).
+    /// types a Template leaves unbound with the stored server defaults (ADR 0183).
     pub fn from_assignment(assignment: &AdmittedAssignment) -> Result<Self, ProfileUnavailable> {
         if !assignment.assignment_enabled
             || !assignment.template_enabled

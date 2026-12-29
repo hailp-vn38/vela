@@ -7,7 +7,7 @@ use super::speech::append_speech_provider_group;
 use super::{ResolvedLlmProvider, unconfigured_provider};
 
 /// Every provider agents can use. The first entry is the LLM an agent gets when the Admin web chose
-/// none for it: the server default (ADR 0171), or [`unconfigured_provider`] without a usable one.
+/// none for it: the server default (ADR 0183), or [`unconfigured_provider`] without a usable one.
 pub async fn resolve_llm_provider_catalog(context: &TaskFlowContext) -> Vec<ResolvedLlmProvider> {
     let orch_cfg = &context.config.orchestrator;
     let mut out = Vec::new();

@@ -15,7 +15,7 @@ pub(crate) struct ConfiguredOpenAiLlm {
     pub(super) api_key: String,
     base_url: Url,
     pub(super) model: String,
-    /// Lưới an toàn cho `llm` crate và deadline poll: `max_total + 30s` (ADR 0132).
+    /// Lưới an toàn cho `llm` crate và deadline poll: `max_total + 30s` (ADR 0185).
     pub(super) timeout_seconds: u64,
     max_total: Duration,
     pub(super) max_tokens: Option<u32>,

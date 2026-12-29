@@ -1,7 +1,7 @@
 # Trading chart từ spec inline
 
-Thiết kế: [docs/knowledge/trading-chart-inline-spec-design.md](../../docs/knowledge/trading-chart-inline-spec-design.md).
-Quyết định nền: [ADR 0149](../../docs/adr/0149-trading-chart-inline-spec-stateless-synthesis.md).
+Thiết kế: [.scratch/trading-chart-inline-spec/design.md](design.md).
+Quyết định nền: [ADR 0149](../../docs/adr/0196-wiki-storage-search-and-chat.md).
 
 ## Kết quả mong muốn
 

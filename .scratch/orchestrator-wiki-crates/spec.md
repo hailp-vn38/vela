@@ -2,9 +2,9 @@
 
 Status: ready-for-agent
 
-Tài liệu thiết kế: [docs/orchestrator-wiki-crates-redesign.md](../../docs/orchestrator-wiki-crates-redesign.md) (gọi tắt là **TK**, ví dụ "TK §3.3"). Spec này không lặp lại TK. Spec chốt những gì TK để mở, ghi những chỗ khảo sát code thấy TK chưa phủ, và chia việc thành ticket ở `issues/`.
+Tài liệu thiết kế: [docs/adr/0194-background-tasks-orchestrator.md](../../docs/adr/0194-background-tasks-orchestrator.md) (gọi tắt là **TK**, ví dụ "TK §3.3"). Spec này không lặp lại TK. Spec chốt những gì TK để mở, ghi những chỗ khảo sát code thấy TK chưa phủ, và chia việc thành ticket ở `issues/`.
 
-Quyết định kiến trúc ghi ở [ADR 0166](../../docs/adr/0166-orchestrator-wiki-workspace-crates.md) (thay ADR 0127) và [ADR 0167](../../docs/adr/0167-autoflow-one-task-per-source.md) (thay một phần ADR 0136), đang ở trạng thái Đề xuất. Người dùng chuyển hai ADR sang Chấp nhận trước khi bắt đầu ticket 01; ticket 28 cập nhật các ADR cũ khi code đã đổi.
+Quyết định kiến trúc ghi ở [ADR 0166](../../docs/adr/0179-process-startup-shutdown-and-crates.md) (thay ADR 0127) và [ADR 0167](../../docs/adr/0197-wiki-autoflow-ingest-and-review.md) (thay một phần ADR 0136), đang ở trạng thái Đề xuất. Người dùng chuyển hai ADR sang Chấp nhận trước khi bắt đầu ticket 01; ticket 28 cập nhật các ADR cũ khi code đã đổi.
 
 ## Problem Statement
 

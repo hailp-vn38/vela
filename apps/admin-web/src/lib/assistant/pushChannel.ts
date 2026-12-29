@@ -5,7 +5,7 @@ import { isApiError } from '@/api/errors'
 
 /**
  * Device Push Channel for the Floating Chat: the browser twin of the firmware's push channel
- * (ADR 0145). It keeps one MQTT connection to the broker, subscribes to the Device's `signal`
+ * (ADR 0190). It keeps one MQTT connection to the broker, subscribes to the Device's `signal`
  * topic and hands every new Wake Signal to `onWake`. Like the firmware it is paused while a
  * Voice Session is open and it skips signals it has already handled or that have expired.
  * Only one browser tab (the leader, elected with a Web Lock) holds the connection.

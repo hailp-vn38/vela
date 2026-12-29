@@ -33,5 +33,5 @@ Cases:
 ## Command
 
 ```bash
-./scripts/test-module.sh asr
+scripts/agent-test.sh targeted asr vela-server
 ```

@@ -1,6 +1,6 @@
 # Providers, Template bindings and server defaults
 
-Providers live only in the database ([ADR 0171](../adr/0171-web-managed-models-and-providers.md)). The server config file declares none: a `[providers]` or `[provider_defaults]` section stops the server at startup.
+Providers live only in the database ([ADR 0183](../adr/0183-provider-adapters-models-and-benchmark.md)). The server config file declares none: a `[providers]` or `[provider_defaults]` section stops the server at startup.
 
 `GET /api/admin/providers` lists database Providers together with enabled Gateway Models. Every item has `source: "database" | "gateway"`. Gateway items are keyed `gateway:<model>`, use `id=0`, and are read-only here; they are edited on the LLM Gateway pages. Filtering (`q`, `type`, `enabled`), sorting (`key`, `-key`, `name`, `-name`), counts and pagination operate on that union. Facets honor search/enabled filters and ignore the selected type. `speaker` is also a supported filter and Template slot. The maximum page size is 200.
 
@@ -14,7 +14,7 @@ Template relationship reads return the bound keys; a binding to a disabled Provi
 
 Vision has no default of its own: it uses the first loaded LLM runtime, by key, that carries the `vision` tag.
 
-The schema has no `config` source: a binding or a default names a database provider (`provider_id`) or a Gateway Model (`gateway_model_ref`). A database from before ADR 0171 is not migrated; start from a new one.
+The schema has no `config` source: a binding or a default names a database provider (`provider_id`) or a Gateway Model (`gateway_model_ref`). A database from before ADR 0183 is not migrated; start from a new one.
 
 A Gateway Model that is the `llm` default cannot be deleted (409 `provider_is_default`). A backup import clears a default that it leaves pointing at a disabled provider or a missing Gateway Model.
 

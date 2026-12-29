@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Thiết kế chi tiết (luồng hiện tại, bảng lỗi, từng bước, số dòng code): `docs/gateway-provider-implementation.md`. Spec này dùng số bước của tài liệu đó ("bước 9", …) để tham chiếu.
+Thiết kế chi tiết (luồng hiện tại, bảng lỗi, từng bước, số dòng code): `docs/adr/0185-llm-gateway-limits-and-usage.md`. Spec này dùng số bước của tài liệu đó ("bước 9", …) để tham chiếu.
 Liên quan: ADR 0169, ADR 0156, ADR 0160, ADR 0132, ADR 0170, ADR 0171, ADR-0023, ADR-0031.
 
 ## Problem Statement

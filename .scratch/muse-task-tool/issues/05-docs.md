@@ -18,7 +18,7 @@ Chọn số ADR chưa dùng; glossary/README và validation Muse thật PASS/FAI
 
 ## Answer
 
-- Ghi [ADR 0137](../../../docs/adr/0137-subagent-owned-muse-task-sessions.md): con sở hữu session/account, journal chống gửi trùng, archive trước ACK-only cleanup, workaround public API lib 0.6 và drift guard; video giữ phạm vi cũ.
+- Ghi [ADR 0137](../../../docs/adr/0195-agents-and-job-skills.md): con sở hữu session/account, journal chống gửi trùng, archive trước ACK-only cleanup, workaround public API lib 0.6 và drift guard; video giữ phạm vi cũ.
 - Cập nhật Job Session/Continuation Key và Cloud Worker trong glossary; README dẫn settings upgrade, hợp đồng use-once và giới hạn Task Voice.
 - Bàn giao [validation 2026-11-02](../../../docs/providers/muse-task-validation-2026-11-02.md) với stage0 hai send/file/checksum/history 200 và DELETE 2xx ACK đã xác nhận; browser event, full Background Task, archive lifecycle, cleanup filesystem/quota còn NOT_RUN. Snapshot test giả tách khỏi live.
 - Bàn giao [runbook](../../../docs/providers/muse-task-runbook.md) cho nghiên cứu/file, reconnect, kill/restart, archive/cleanup và quota, kèm cách thu thập evidence đã lọc.

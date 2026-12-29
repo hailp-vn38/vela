@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Nguồn: mục 4 của [provider-tts-llm-improvements](../../docs/provider-tts-llm-improvements.md). Phụ thuộc mục 3 (thu gọn `TtsProvider`, đã xong ở commit `9e176fb8`). Quyết định kiến trúc: ADR 0147 (viết ở ticket 01, tham chiếu [ADR 0043](../../docs/adr/0043-compile-time-provider-registry.md) và [ADR 0076](../../docs/adr/0076-provider-owned-model-assets.md)). Từ vựng: [CONTEXT.md](../../CONTEXT.md) (Provider Adapter, Provider Factory, Provider Registry, Provider Asset Manager).
+Nguồn: mục 4 của [provider-tts-llm-improvements](../../docs/adr/0183-provider-adapters-models-and-benchmark.md). Phụ thuộc mục 3 (thu gọn `TtsProvider`, đã xong ở commit `9e176fb8`). Quyết định kiến trúc: ADR 0147 (viết ở ticket 01, tham chiếu [ADR 0043](../../docs/adr/0183-provider-adapters-models-and-benchmark.md) và [ADR 0076](../../docs/adr/0183-provider-adapters-models-and-benchmark.md)). Từ vựng: [CONTEXT.md](../../CONTEXT.md) (Provider Adapter, Provider Factory, Provider Registry, Provider Asset Manager).
 
 Đường dẫn tính từ `crates/vela-server/src/`. Số dòng đúng tại ngày lập (2026-11-15).
 

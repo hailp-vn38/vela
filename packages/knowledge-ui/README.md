@@ -53,5 +53,3 @@ Chạy bằng cấu hình Vitest của `admin-web`:
 ```bash
 scripts/agent-test.sh run -- npm --workspace @vela/knowledge-ui test
 ```
-
-Xem thêm [docs/archive/wiki-desktop/ui-reuse.md](../../docs/archive/wiki-desktop/ui-reuse.md) (lưu trữ).

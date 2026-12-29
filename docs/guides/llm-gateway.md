@@ -1,6 +1,6 @@
 # LLM Gateway
 
-LLM Gateway là runtime **nội bộ** cho phép Provider LLM dùng tài khoản OAuth/phiên của nhà cung cấp, gom thành pool và tự làm mới token. Nó **không** mở proxy `/v1` công khai (bề mặt `/v1` là [Inference API](../api/inference-api.md), khác hoàn toàn). Thiết kế: [ADR 0130](../adr/0130-internal-llm-gateway-oauth-account-pools.md); luồng gọi đang được thiết kế lại theo [ADR 0156](../adr/0156-gateway-call-owns-refresh-and-failover.md) (Proposed) và [llm-gateway-call-redesign](../llm-gateway-call-redesign.md).
+LLM Gateway là runtime **nội bộ** cho phép Provider LLM dùng tài khoản OAuth/phiên của nhà cung cấp, gom thành pool và tự làm mới token. Nó **không** mở proxy `/v1` công khai (bề mặt `/v1` là [Inference API](../api/inference-api.md), khác hoàn toàn). Thiết kế: [ADR 0185](../adr/0185-llm-gateway-limits-and-usage.md).
 
 ## 1. Khi nào dùng
 
@@ -55,8 +55,8 @@ Cấu hình `openai` (adapter của provider thường) không còn nhận gatew
 - Chọn tài khoản trong RAM (`0 ms`) từ snapshot đã giải mã sẵn; không truy cập database ở đường gọi.
 - Làm mới token **ngoài luồng** (single-flight), lỗi gia hạn tạm thời vào cooldown 60 giây.
 - Khi gọi lỗi **trước khi phát token**: `401` → làm mới đúng một lần rồi thử lại tài khoản đó; với model ref không ghim tài khoản thì xoay sang tối đa `MAX_POOL_FAILOVER_ATTEMPTS` tài khoản khỏe khi gặp `401`, `429` hoặc lỗi transport tạm thời.
-- Sau khi đã phát token thì **không retry** (giữ tính xác định của stream, [ADR 0023](../adr/0023-zero-provider-retries.md)).
-- Trạng thái cooldown/unauthorized chỉ nằm trong RAM; ADR 0156 đề xuất tách riêng khỏi bản ghi DB.
+- Sau khi đã phát token thì **không retry** (giữ tính xác định của stream, [ADR 0182](../adr/0182-workers-capacity-and-admission.md)).
+- Trạng thái cooldown/unauthorized chỉ nằm trong RAM, tách riêng khỏi bản ghi DB.
 
 ## 7. Giám sát và xử lý
 

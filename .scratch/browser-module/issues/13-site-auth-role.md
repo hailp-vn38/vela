@@ -7,7 +7,7 @@ Blocked by: 06, 07
 
 ## Bối cảnh
 
-Mục 14.1, 14.3 và 14.5 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Caller: `site_auth` và `RenderedFetcher` của crawl (web-crawl 11, 12). Invariant B1–B5, R6.
+Mục 14.1, 14.3 và 14.5 của [tài liệu thiết kế](../../../docs/guides/browser-module.md). Caller: `site_auth` và `RenderedFetcher` của crawl (web-crawl 11, 12). Invariant B1–B5, R6.
 
 ## Việc cần làm
 

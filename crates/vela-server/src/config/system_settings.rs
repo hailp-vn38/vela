@@ -1,5 +1,5 @@
 //! System settings: the deployment settings an Admin changes on the web instead of in the config
-//! file (ADR 0173). Each section maps onto the [`AppConfig`] fields the runtime already reads.
+//! file (ADR 0193). Each section maps onto the [`AppConfig`] fields the runtime already reads.
 
 use super::{AppConfig, ConfigError, EnrollmentTransport, McpResultDelivery, McpToolPolicy};
 use browser::BrowserEndpointConfig;

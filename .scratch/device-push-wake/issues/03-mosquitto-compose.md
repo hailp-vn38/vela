@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md)
+Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0190-device-push-presence-and-firmware.md)
 
 - [x] Thêm dịch vụ broker vào các bộ compose dưới một profile; không bật profile thì bộ compose chạy như hiện tại.
 - [x] Broker không cho kết nối ẩn danh, không có danh sách người dùng cục bộ, mọi quyết định xác thực và quyền topic đi qua endpoint của ticket 02.

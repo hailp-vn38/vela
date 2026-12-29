@@ -53,8 +53,6 @@ Chạy phạm vi hẹp trước, rồi mới `full`. Giữ nguyên kết quả l
 
 Các gate cần provider/model/phần cứng/Docker thật là opt-in (feature `qualification-providers`, test `#[ignore]`) ; kết quả deterministic không chứng minh chúng chạy được. Chiến lược: [testing/00-test-strategy.md](../testing/00-test-strategy.md).
 
-> Lưu ý: [testing/README.md](../testing/README.md) nhắc `scripts/test-module.sh` nhưng file này hiện không có trong `scripts/`; dùng `scripts/agent-test.sh targeted` thay thế.
-
 **CI** (`.github/workflows/ci.yml`): `cargo fmt --check`, `cargo clippy ... -D warnings`, các nhóm test hẹp (Knowledge Graph, enrollment, admission/protocol, speaker), rồi `cargo test --workspace`. Workflow riêng cho `admin-web`, release và các nhóm khác.
 
 ## 4. Quy ước mã

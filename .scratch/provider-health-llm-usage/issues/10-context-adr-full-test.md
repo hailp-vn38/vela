@@ -8,7 +8,7 @@ Status: resolved
 
 Spec: [provider-health-llm-usage](../spec.md)
 
-- [x] `docs/adr/0151-in-memory-provider-health-and-usage-based-probe-schedule.md`:
+- [x] `docs/adr/0184-provider-runtime-memory-and-health.md`:
   - health chỉ trong RAM;
   - health là quan sát, không phải admission;
   - probe không tốn token;
@@ -16,7 +16,7 @@ Spec: [provider-health-llm-usage](../spec.md)
   - phân loại lỗi;
   - gộp vào System Live.
   Kiểm số ADR còn trống lúc làm.
-- [x] `docs/adr/0152-llm-usage-ledger-hourly-aggregates.md`:
+- [x] `docs/adr/0185-llm-gateway-limits-and-usage.md`:
   - `LlmEvent::Usage`;
   - decorator tại seam materialize;
   - bucket theo giờ trong RAM, flush 30s;
@@ -25,7 +25,7 @@ Spec: [provider-health-llm-usage](../spec.md)
   - retention 180 ngày.
   Tham chiếu ADR 0102, 0064.
 - [x] `CONTEXT.md` thêm **Provider Health**, **Health Probe**, **LLM Usage Ledger**, kèm `_Avoid_`, theo §9 của tài liệu thiết kế.
-- [x] Cập nhật [docs/provider-health-and-llm-usage-design.md](../../../docs/provider-health-and-llm-usage-design.md): Status → Implemented, link ADR, ghi các điểm lệch so với thiết kế.
+- [x] Cập nhật [docs/adr/0184-provider-runtime-memory-and-health.md](../../../docs/adr/0184-provider-runtime-memory-and-health.md): Status → Implemented, link ADR, ghi các điểm lệch so với thiết kế.
 - [x] `scripts/agent-test.sh full` qua. Chạy thêm với `--features qualification-providers`.
 
 ## Comments

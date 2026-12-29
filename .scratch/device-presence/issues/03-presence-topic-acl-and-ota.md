@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [device-presence](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md)
+Spec: [device-presence](../spec.md) · [ADR 0145](../../../docs/adr/0190-device-push-presence-and-firmware.md)
 
 - [x] `device_push` sở hữu tên topic `vela/v1/devices/{device_key}/presence` và việc nhận diện một topic presence hợp lệ, cạnh quy ước topic `signal` hiện có.
 - [x] Cấu hình `[device_push]` thêm `presence_interval_seconds`, mặc định 60. Giá trị 0 tắt Presence Beat; giá trị từ 1 đến 14 làm validation thất bại lúc khởi động. Cập nhật `config.example.toml`.
@@ -17,7 +17,7 @@ Spec: [device-presence](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-
 - [x] Khi chu kỳ bằng 0, mọi quyền mới ở trên bị từ chối.
 - [x] Test OTA: có khối con khi bật; không có khi chu kỳ bằng 0, khi Device Push tắt, khi Device chưa đăng ký hoặc bị chặn.
 - [x] Test phân quyền theo mẫu test `mqtt_auth` hiện có, gồm cả trường hợp Device bị chặn mất quyền ghi ở lần kiểm kế tiếp. Thông tin lấy từ OTA phải qua được endpoint phân quyền trong cùng một test.
-- [x] Cập nhật `docs/device-push-mqtt-setup.md` với topic mới và mục cấu hình mới.
+- [x] Cập nhật `docs/operations/device-push-mqtt.md` với topic mới và mục cấu hình mới.
 - [x] Chạy qua `scripts/agent-test.sh`, test mục tiêu trước.
 
 ## Comments

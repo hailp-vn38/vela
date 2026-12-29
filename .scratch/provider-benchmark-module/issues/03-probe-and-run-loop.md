@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0159-single-provider-benchmark-module.md), quyết định 2, 3, 4
+Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0183-provider-adapters-models-and-benchmark.md), quyết định 2, 3, 4
 
 - [x] `benchmark/probe/mod.rs`: trait `Probe` như mục "`Probe` (seam nội bộ)" của spec. `pub(super)`, không re-export.
 - [x] Chuyển `run_once` của TTS (`benchmark/provider/tts.rs:70`) thành adapter `TtsProbe { worker, selection, mode }`. `reset` gọi `TtsWorker::reset`, lỗi là `WorkerReset`. Giữ nguyên mọi điểm bắt đầu và kết thúc của số đo, và `invalid()`.

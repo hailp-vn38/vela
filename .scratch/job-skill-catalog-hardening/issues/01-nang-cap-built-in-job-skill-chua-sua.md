@@ -4,7 +4,7 @@
 
 Khi Admin lưu một Built-in Job Skill, Skill Base Version của nó thành bản mặc định hiện tại.
 
-Chỉ đụng server. Xem spec: [Nâng cấp Built-in Job Skill](../spec.md#nâng-cấp-built-in-job-skill-adr-0142) và bảng quy tắc ở đó; [ADR 0142](../../../docs/adr/0142-single-skill-discovery-and-builtin-skill-upgrades.md).
+Chỉ đụng server. Xem spec: [Nâng cấp Built-in Job Skill](../spec.md#nâng-cấp-built-in-job-skill-adr-0142) và bảng quy tắc ở đó; [ADR 0142](../../../docs/adr/0195-agents-and-job-skills.md).
 
 **Blocked by:** không
 

@@ -8,7 +8,7 @@ Status: resolved
 
 Spec: [provider-health-llm-usage](../spec.md)
 
-- [x] Migration `crates/vela-server/migrations/0145_llm_usage_hourly.sql` (forward-only, ADR 0063). Bảng `llm_usage_hourly` theo [tài liệu thiết kế §4.3](../../../docs/provider-health-and-llm-usage-design.md): PK `(provider_key, model, source, hour_start)`, `WITHOUT ROWID`, index `hour_start`, không FK. Kiểm số migration còn trống lúc làm.
+- [x] Migration `crates/vela-server/migrations/0145_llm_usage_hourly.sql` (forward-only, ADR 0063). Bảng `llm_usage_hourly` theo [tài liệu thiết kế §4.3](../../../docs/adr/0184-provider-runtime-memory-and-health.md): PK `(provider_key, model, source, hour_start)`, `WITHOUT ROWID`, index `hour_start`, không FK. Kiểm số migration còn trống lúc làm.
 - [x] `database/llm_usage/mod.rs` chứa toàn bộ SQL:
   - `upsert_usage_buckets(&Database, &[UsageBucketRow])`: một transaction, `ON CONFLICT DO UPDATE SET col = col + excluded.col`;
   - `usage_series(&Database, UsageFilter)` group theo hour/day;

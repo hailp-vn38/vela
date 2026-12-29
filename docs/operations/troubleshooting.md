@@ -54,7 +54,7 @@ Sau handshake:
 | Không đăng nhập được | `api.enabled` bật chưa; `jwt_secret` hợp lệ chưa; mật khẩu mặc định `admin` cho DB mới; sai 5 lần bị khóa 60 giây |
 | Bị đăng xuất liên tục | Token hết hạn (`api.token_ttl_secs`, mặc định 7 ngày) hoặc mật khẩu vừa đổi / `logout-all` |
 | 401 sau khi đổi `jwt_secret` | Đăng nhập lại; token cũ không còn hợp lệ |
-| Microphone không hoạt động | Cần HTTPS khi truy cập ngoài localhost ([deployment](deployment.md#5-mạng-https-và-microphone)) |
+| Microphone không hoạt động | Cần HTTPS khi truy cập ngoài localhost ([deployment](deployment.md#6-mạng-https-và-microphone)) |
 | Studio gọi API báo 502 (native) | Server chưa mở hoặc đã thoát; đợi log có `server_listening` |
 | Mã lỗi `database_unavailable` | SQLite không mở được; kiểm tra quyền thư mục `data/` |
 | Lỗi cần tra | Lấy `error.request_id` rồi tìm trong log |
@@ -79,7 +79,7 @@ Sau handshake:
 | Job không chạy | *Agent nền* chưa bật ở **Hệ thống → Cài đặt hệ thống**; LLM mặc định của server hoặc LLM chọn ở Jobs → Settings (thiếu cả hai: `MODEL_NOT_CONFIGURED`); `owner.lock` trong `[orchestrator].store_dir` còn do process cũ giữ |
 | Hai process cùng `[orchestrator].store_dir` | Chỉ một owner; dừng bản còn lại |
 | Wiki trống/tìm kiếm cũ | *Knowledge Wiki* chưa bật ở **Hệ thống → Cài đặt hệ thống**; `POST /knowledge/index/rebuild` |
-| Git sync lỗi | Deploy key (`ssh_key_path`), `known_hosts_path`, quyền `600`, `remote_url`/`branch` ([wiki-git-sync-deploy-key](../knowledge/wiki-git-sync-deploy-key.md)) |
+| Git sync lỗi | Deploy key (`ssh_key_path`), `known_hosts_path`, quyền `600`, `remote_url`/`branch` ([wiki-git-sync-deploy-key](wiki-git-sync-deploy-key.md)) |
 | Memory không ghi | Phải bật cả *Memory* ở **Hệ thống → Cài đặt hệ thống** và `memory_mode` của Device |
 | Crawl báo `Unavailable` | Role browser chưa cấu hình hoặc không tới được endpoint CDP ([deployment](deployment.md#4-browser-crawl-site-auth)) |
 | Crawl không mở trang nội bộ | Container browser chặn mạng private (có chủ đích) |

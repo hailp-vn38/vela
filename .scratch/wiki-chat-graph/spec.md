@@ -2,7 +2,7 @@
 
 Status: ready-for-human
 
-Tài liệu nguồn: [thiết kế](../../docs/knowledge/wiki-chat-graph-design.md), [triển khai](../../docs/knowledge/wiki-chat-graph-implementation.md). Nếu khác nhau về cách test, spec này được ưu tiên.
+Tài liệu nguồn: [thiết kế](../../docs/flows/14-wiki-graph-and-chat.md), [triển khai](../../docs/flows/14-wiki-graph-and-chat.md). Nếu khác nhau về cách test, spec này được ưu tiên.
 
 ## Problem Statement
 

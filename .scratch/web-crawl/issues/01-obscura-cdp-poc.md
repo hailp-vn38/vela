@@ -7,7 +7,7 @@ Blocked by: —
 
 ## Bối cảnh
 
-Obscura là engine duy nhất của module `browser` (mục 14 tài liệu module browser), không có Chromium dự phòng. Mọi khả năng của obscura hiện chỉ lấy từ README. Mục 11 của [tài liệu thiết kế](../../../docs/web-crawl-design.md#11-giả-định-cần-kiểm-chứng) liệt kê giả định A1–A5 và phương án dự phòng nếu chúng sai.
+Obscura là engine duy nhất của module `browser` (mục 14 tài liệu module browser), không có Chromium dự phòng. Mọi khả năng của obscura hiện chỉ lấy từ README. Mục 11 của [tài liệu thiết kế](../../../docs/guides/web-crawl.md) liệt kê giả định A1–A5 và phương án dự phòng nếu chúng sai.
 
 Cần người chạy vì phải tải binary obscura và thử trên các site thật mà bạn định crawl. Có thể làm chung buổi với browser-module 01.
 

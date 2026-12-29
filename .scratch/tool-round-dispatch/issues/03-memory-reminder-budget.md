@@ -6,7 +6,7 @@ Blocked by: 02
 
 ## Scope
 
-Giai đoạn 3 của [spec](../spec.md), mục 3.2 trong [thiết kế](../../../docs/tool-round-dispatch-redesign.md).
+Giai đoạn 3 của [spec](../spec.md), mục 3.2 trong [thiết kế](../../../docs/adr/0187-tools-and-mcp.md).
 
 Bước đầu, trước khi sửa code: đọc `services/memory` và reminder handle (`services/task_flow`) để xác định chúng đã có timeout riêng chưa. Ghi kết quả dưới `## Answer`. Nếu đã có thì deadline ở tầng round là `min` của hai giá trị.
 
@@ -21,7 +21,7 @@ Bước đầu, trước khi sửa code: đọc `services/memory` và reminder h
 - Memory hết budget trả `memory_outcome_unknown`. Lệnh ghi chạy trong task riêng của `apply` nên không bị huỷ; kết quả này không được tính là Memory Receipt.
 - Reminder hết budget trả `reminder_outcome_unknown` (user xác nhận 2026-11-15). Cùng luật với Memory: không rõ kết quả, không phải thất bại.
 
-Quyết định nền: [ADR 0148](../../../docs/adr/0148-uniform-tool-result-and-bounded-async-tool-calls.md), điểm 3 và 4.
+Quyết định nền: [ADR 0148](../../../docs/adr/0187-tools-and-mcp.md), điểm 3 và 4.
 
 ## Behaviour changes
 

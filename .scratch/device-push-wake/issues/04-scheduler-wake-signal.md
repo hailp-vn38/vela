@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md)
+Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0190-device-push-presence-and-firmware.md)
 
 - [x] Seam publish nội bộ của `device_push` với hai adapter: client MQTT thật (tự nối lại, đăng nhập bằng tài khoản dịch vụ) và bản ghi nhận cho test.
 - [x] Payload Wake Signal đúng quy ước trong spec (`v`, `type`, `id`, `at`, `expires_at`), QoS 1, retained.

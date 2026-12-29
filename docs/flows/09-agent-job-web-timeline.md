@@ -1,10 +1,10 @@
 # Flow 09 — Task nền trên Jobs Web Timeline
 
-Cập nhật: 2026-11-01. Runtime theo [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md); luồng server và artifact xem [Flow 16](16-task-flow-multi-kind-artifacts.md).
+Cập nhật: 2026-11-01. Runtime theo [ADR 0194](../adr/0194-background-tasks-orchestrator.md); luồng server và artifact xem [Flow 16](16-task-flow-multi-kind-artifacts.md).
 
 ## Quyền sở hữu và nguồn dữ liệu
 
-`TaskManager` sở hữu Background Task; Orchestrator sở hữu Session, Run và Tool Invocation. `/api/admin/jobs*` giữ tên API để tương thích Admin Web. Các trường `steps` và `agent_runs` là projection, không chứng minh còn bảng `job_steps` hay `job_agent_runs` của JobEngine cũ.
+Orchestrator sở hữu Background Task, Session, Run và Tool Invocation. `/api/admin/jobs*` giữ tên API để tương thích Admin Web. Các trường `steps` và `agent_runs` là projection, không phải bảng trong database.
 
 Nguồn triển khai:
 
@@ -17,14 +17,14 @@ Nguồn triển khai:
 sequenceDiagram
     participant UI as JobDetailPage
     participant API as Admin REST/SSE
-    participant TM as TaskManager
+    participant TM as Orchestrator
     participant P as Task projection
     UI->>API: GET /jobs/{id} và /jobs/{id}/events
-    API->>TM: Đọc TaskDetailView
+    API->>TM: Đọc TaskDetail
     TM-->>API: Task, Agent Sessions, invocations, artifacts
     API->>P: project_task_to_admin_job / project_task_events
     P-->>UI: AdminJob và JobEvent tương thích
-    TM-->>API: TaskFeedItem
+    TM-->>API: FeedItem
     API-->>UI: job_changed / resync_required
     UI->>API: Đọc lại REST
 ```
@@ -38,10 +38,10 @@ SSE phát `ready`, `job_changed` và `resync_required`. Đây là tín hiệu y�
 | Agent Session | `agent_run_id = session_id`, quan hệ cha từ `parent_session_id` |
 | Latest Run | Trạng thái, `run_id`, `turn_id`, attempt, token và lý do chờ |
 | Tool Invocation | `steps`, `step_started`, `step_finished` |
-| Task kết thúc | `job_finished`, trạng thái từ TaskManager |
+| Task kết thúc | `job_finished`, trạng thái từ Orchestrator |
 | Task artifacts | Metadata và URL tải xuống thuộc Task |
 
-`agent_run_id` của projection hiện đại diện Session; không đồng nhất nó với `run_id` của một attempt. `project_task_events` dựng thứ tự sự kiện từ `TaskDetailView`, lồng hoạt động Child vào lời gọi `subagent` của Root. `sequence` là cursor của projection này, không phải sequence từ một bảng append-only `job_events`. Timestamp của events hiện được dựng từ thời điểm tạo Task; không dùng nó làm bằng chứng thời gian thực của từng invocation.
+`agent_run_id` của projection hiện đại diện Session; không đồng nhất nó với `run_id` của một attempt. `project_task_events` dựng thứ tự sự kiện từ `TaskDetail`, lồng hoạt động Child vào lời gọi `subagent` của Root. `sequence` là cursor của projection này, không phải sequence từ một bảng append-only `job_events`. Timestamp của events hiện được dựng từ thời điểm tạo Task; không dùng nó làm bằng chứng thời gian thực của từng invocation.
 
 ## Trạng thái chờ và kết quả từng phần
 
@@ -54,4 +54,4 @@ Timeline chỉ đọc. Tool arguments, kết quả và hội thoại do REST tr�
 
 ## Kiểm chứng khi sửa luồng
 
-Dùng `scripts/agent-test.sh` cho các kiểm tra phù hợp với thay đổi: projection Task, timeline nhóm Root/Child, waiting/stopped, partial output và reconcile sau reconnect. Bằng chứng độ bền hiện có nằm ở [biên bản kiểm chứng](../providers/agent-job-durability-validation-2026-10-31.md); các gate provider thật được ghi riêng trong biên bản.
+Dùng `scripts/agent-test.sh` cho các kiểm tra phù hợp với thay đổi: projection Task, timeline nhóm Root/Child, waiting/stopped, partial output và reconcile sau reconnect.

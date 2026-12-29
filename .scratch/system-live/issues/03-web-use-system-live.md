@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [system-live](../spec.md) · [ADR 0146](../../../docs/adr/0146-system-live-snapshot-stream.md)
+Spec: [system-live](../spec.md) · [ADR 0146](../../../docs/adr/0193-admin-api-auth-and-system-settings.md)
 
 - [x] Kiểu `SystemLiveSnapshot` trong `api/types/system.ts`, dùng lại `SystemResources` và `SystemStatus`.
 - [x] Transport thật trong `api/system-live.ts`: fetch với Bearer, dùng `consumeSse`/`createSseParserState`, `handleSessionResponse` cho 401/403, trả `'ended' | 'unauthorized'`, ném lỗi khi mạng hỏng hoặc content-type sai.

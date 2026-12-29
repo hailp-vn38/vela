@@ -1,4 +1,4 @@
-//! Memory Core: the only read and write path for Memory (ADR 0135). A per-Device Markdown vault,
+//! Memory Core: the only read and write path for Memory (ADR 0198). A per-Device Markdown vault,
 //! separate from the Wiki. This file is the interface; the logic lives in the private modules.
 
 mod apply;

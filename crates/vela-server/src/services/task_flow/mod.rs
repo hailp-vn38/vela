@@ -357,7 +357,7 @@ async fn init_orchestrator(
 
 /// Finished Jobs, their history and their files are kept this long.
 const JOB_RETENTION: Duration = Duration::from_secs(90 * 24 * 60 * 60);
-/// Above the attempts that quarantine a source (ADR 0167 §7), which are counted from these Tasks.
+/// Above the attempts that quarantine a source (ADR 0197), which are counted from these Tasks.
 const JOBS_KEPT_PER_SOURCE: u32 = 10;
 
 fn spawn_job_retention(orchestrator: &Arc<Orchestrator>) {

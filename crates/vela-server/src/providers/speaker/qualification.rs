@@ -1,4 +1,4 @@
-//! Deterministic Qualification Speaker provider (ADR 0068).
+//! Deterministic Qualification Speaker provider (ADR 0183).
 //!
 //! Compiled only into the qualification build. It implements the same extractor
 //! contract as CAM++ without native models, so the Integration Harness can drive

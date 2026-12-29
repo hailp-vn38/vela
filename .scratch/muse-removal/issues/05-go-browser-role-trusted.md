@@ -39,7 +39,7 @@ Test (qua `scripts/agent-test.sh`):
 
 Chưa xác minh / để lại:
 - Chưa chạy test toàn workspace (ticket không yêu cầu).
-- Tài liệu vẫn nhắc `[browser.trusted]`: `docs/guides/browser-module.md:38`, `docs/reference/configuration.md:137`, `docs/operations/deployment.md:103`, `docs/chromium-browser-module-implementation-guide.md`. Thuộc ticket 08.
+- Tài liệu vẫn nhắc `[browser.trusted]`: `docs/guides/browser-module.md:38`, `docs/reference/configuration.md:137`, `docs/operations/deployment.md:103`, `docs/guides/browser-module.md`. Thuộc ticket 08.
 - Deployment có `[browser.trusted]` trong config thật sẽ lỗi parse khi khởi động. Cần ghi chú khi triển khai.
 - `rustfmt --check` báo lệch ở `app/startup.rs` (khoảng dòng 367 và 440), đã có sẵn trên HEAD và không thuộc ticket này. Không sửa.
 

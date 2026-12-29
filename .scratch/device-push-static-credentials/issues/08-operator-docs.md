@@ -8,7 +8,7 @@ Status: resolved
 
 Spec: [device-push-static-credentials](../spec.md)
 
-- [ ] Viết lại `docs/device-push-mqtt-setup.md`: sơ đồ kết nối mới (broker không gọi về server), bảng khoá cấu hình, hai biến môi trường, ghi chú nâng cấp từ `VOICE_DEVICE_PUSH_SECRET`.
+- [ ] Viết lại `docs/operations/device-push-mqtt.md`: sơ đồ kết nối mới (broker không gọi về server), bảng khoá cấu hình, hai biến môi trường, ghi chú nâng cấp từ `VOICE_DEVICE_PUSH_SECRET`.
 - [ ] Thêm mục HiveMQ Cloud: tạo cluster, tạo hai credential, phân quyền topic theo wildcard, giá trị `broker_url`/`endpoint`/`web_endpoint` mẫu (8883 và `wss://…:8884/mqtt`).
 - [ ] Thêm mục Mosquitto (Docker profile `push`) theo ticket 07.
 - [ ] Mục rủi ro: nêu ngắn gọn rủi ro credential dùng chung và cách giảm, dẫn tới ADR 0153.

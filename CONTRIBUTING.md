@@ -6,7 +6,7 @@ Cảm ơn bạn đã đóng góp. Bắt đầu bằng [Getting started](docs/get
 
 - Thay đổi nhỏ, đúng phạm vi: mỗi dòng đổi phải gắn với mục tiêu của PR. Không refactor hay chỉnh format phần không liên quan ([AGENTS.md](AGENTS.md)).
 - Đặt tên theo vai trò, không theo vendor hay thiết bị cụ thể (module, URL, UI).
-- Quyết định kiến trúc mới thì thêm ADR vào `docs/adr/` (số kế tiếp); đổi hành vi runtime thì cập nhật flow/API doc tương ứng trong cùng PR.
+- Đổi quyết định kiến trúc thì sửa ADR của chủ đề đó, chủ đề mới thì thêm ADR (xem `docs/adr/README.md`); đổi hành vi runtime thì cập nhật flow/API doc tương ứng trong cùng PR.
 
 ## Môi trường
 

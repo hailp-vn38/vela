@@ -135,7 +135,7 @@ pub(super) async fn close_direct(
     .await;
 }
 
-/// The transport idle clock of one connection (ADR 0020): any valid WebSocket frame received or
+/// The transport idle clock of one connection (ADR 0180): any valid WebSocket frame received or
 /// sent counts as activity. Shared by the reader, which receives and enforces the idle window, and
 /// the WebSocket Writer, which sends.
 pub(super) struct TransportActivity {

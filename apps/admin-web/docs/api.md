@@ -82,7 +82,7 @@ Provider/MCP `api_key` là write-only, tách khỏi typed `config_json`. Read ch
 
 Provider credential submission kiểm tra cả origin trang và API URL: cần HTTPS, ngoại lệ development trên `localhost`, `127.0.0.1`, `[::1]`. Draft tests có credential nested trong provider được check riêng trước khi gọi wrapper.
 
-MCP create/edit cố ý dùng `allowHttpCredentials: true`; draft probes cũng cho phép HTTP, kể cả non-loopback, theo ADR 0083 hiện tại. Admin token request nói chung không được guard HTTPS bởi wrapper. Chọn transport/deployment phù hợp với contract thay vì giả định mọi bearer credential đều bị chặn trên HTTP.
+MCP create/edit cố ý dùng `allowHttpCredentials: true`; draft probes cũng cho phép HTTP, kể cả non-loopback, theo ADR 0192 hiện tại. Admin token request nói chung không được guard HTTPS bởi wrapper. Chọn transport/deployment phù hợp với contract thay vì giả định mọi bearer credential đều bị chặn trên HTTP.
 
 Draft diagnostics có thể tham chiếu `saved_credential: { key, expected_revision }` nếu giữ adapter/auth tương thích; frontend không tải plaintext key về để test. Thay Provider credential không cập nhật runtime đã active; thay MCP credential có thể invalidation tool approvals. Theo dõi revision/runtime và review lại tool contract khi server yêu cầu.
 

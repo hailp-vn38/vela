@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Liên quan: [docs/vela-server-build-split-assessment.md](../../docs/vela-server-build-split-assessment.md) mục 7. Spec này thay cho bước 4 ("Tách crate `llm-gateway`") của lộ trình ở mục 6 và mở rộng phạm vi của nó. Cần một ADR mới (đánh số kế tiếp sau 0168) ghi lại quyết định; xem [Tài liệu cần sửa](#tài-liệu-cần-sửa).
+Liên quan: [.scratch/llm-gateway-crate/build-split-assessment.md](build-split-assessment.md) mục 7. Spec này thay cho bước 4 ("Tách crate `llm-gateway`") của lộ trình ở mục 6 và mở rộng phạm vi của nó. Cần một ADR mới (đánh số kế tiếp sau 0168) ghi lại quyết định; xem [Tài liệu cần sửa](#tài-liệu-cần-sửa).
 
 ## Problem Statement
 
@@ -209,7 +209,7 @@ Làm theo mục 7.5 bước 1 của tài liệu đánh giá. `adapter_supports_c
 ## Tài liệu cần sửa
 
 - ADR mới: "LLM Gateway là một crate và một provider; model ref `<vendor>/<model>`". Ghi lý do chọn provider duy nhất, bảng mã vendor, provider ref `gateway:`, và lý do Muse làm sau.
-- `docs/vela-server-build-split-assessment.md`: mục 6 bước 4 trỏ tới spec này. Mục 7 cập nhật phân tầng. Sửa lệnh `touch crates/vela-server/src/browser/mod.rs` trong "Cách đo lại", vì `browser` đã là crate.
+- `.scratch/llm-gateway-crate/build-split-assessment.md`: mục 6 bước 4 trỏ tới spec này. Mục 7 cập nhật phân tầng. Sửa lệnh `touch crates/vela-server/src/browser/mod.rs` trong "Cách đo lại", vì `browser` đã là crate.
 - `GLOSSARY.md`: thêm **Model Ref**, sửa **Pool Model** (nếu có) thành "dòng `llm_gateway_models`".
 - `AGENTS.md`: thêm `crates/llm-gateway` vào mục "Library crates".
 

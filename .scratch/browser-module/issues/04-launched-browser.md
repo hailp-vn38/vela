@@ -7,7 +7,7 @@ Blocked by: —
 
 ## Bối cảnh
 
-Mục 7.3 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md) dự định tự spawn Chromium ở máy dev.
+Mục 7.3 của [tài liệu thiết kế](../../../docs/guides/browser-module.md) dự định tự spawn Chromium ở máy dev.
 
 ## Lý do không làm
 

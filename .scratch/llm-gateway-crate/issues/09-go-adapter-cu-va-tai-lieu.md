@@ -15,7 +15,7 @@ Xem spec: [Mục tiêu](../spec.md#mục-tiêu), [Tài liệu cần sửa](../sp
 - Bỏ `pub use` chuyển tiếp ở `services::llm_gateway`. Sửa đường dẫn `use` sang `llm_gateway::…`.
 - Một migration, theo đúng thứ tự: dựng lại `inference_api_aliases` (bỏ `provider_id` và FK `ON DELETE CASCADE`, đặt `model_ref NOT NULL`), rồi mới xoá các dòng provider đã tắt ở issue 08.
 - Parse file config gặp adapter `llm_gateway` hoặc trường `gateway_binding` thì dừng khởi động, với lỗi nêu tên instance và bảo dùng model trong `llm_gateway_models`.
-- Tài liệu: ADR mới; `docs/vela-server-build-split-assessment.md` (mục 6, mục 7, "Cách đo lại"); `GLOSSARY.md`; `AGENTS.md` mục "Library crates".
+- Tài liệu: ADR mới; `.scratch/llm-gateway-crate/build-split-assessment.md` (mục 6, mục 7, "Cách đo lại"); `GLOSSARY.md`; `AGENTS.md` mục "Library crates".
 - Đo lại thời gian build, ghi vào tài liệu đánh giá.
 
 ## Acceptance
@@ -77,7 +77,7 @@ Bản sao được tạo từ snapshot mỗi lần chạy, không mở `data/`. 
 - Số đo build trên cây cuối, profile `dev`, theo mục "Cách đo lại" (file đo: `crates/vela-server/src/config/validation.rs`):
   - `touch config/validation.rs` + `cargo check -p vela-server`: 10,31 s; `cargo build -p vela-server`: 17,62 s.
   - `touch crates/llm-gateway/src/wire/openai.rs` + `cargo check -p vela-server`: 10,37 s; `cargo build -p vela-server`: 14,65 s.
-  - Số đã ghi vào `docs/vela-server-build-split-assessment.md`, mục 1 "Đo lại sau khi gỡ adapter".
+  - Số đã ghi vào `.scratch/llm-gateway-crate/build-split-assessment.md`, mục 1 "Đo lại sau khi gỡ adapter".
 
 ### Phạm vi và ghi chú
 

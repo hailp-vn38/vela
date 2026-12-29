@@ -8,7 +8,7 @@ Blocked by:
 
 Mốc 1 của [spec](../spec.md), bước GĐ 0 trong [hướng dẫn](../../../docs/memory-core-implementation-guide.md) mục 3. Chỉ có tài liệu, không có code.
 
-- Viết `docs/adr/0135-memory-core-runtime.md`, gồm D1 đến D11 và mục "Đối chiếu ADR" của spec (lệch 0119, lệch tinh thần 0008, phạm vi ngoại lệ 0024, Memory Vault nằm ngoài backup theo 0131). Ghi cả hai bổ sung của spec so với hướng dẫn: `Correct` khớp tombstone thì gỡ tombstone; `don't forget` bị loại khỏi nhóm `forget`.
+- Viết `docs/adr/0198-memory-core.md`, gồm D1 đến D11 và mục "Đối chiếu ADR" của spec (lệch 0119, lệch tinh thần 0008, phạm vi ngoại lệ 0024, Memory Vault nằm ngoài backup theo 0131). Ghi cả hai bổ sung của spec so với hướng dẫn: `Correct` khớp tombstone thì gỡ tombstone; `don't forget` bị loại khỏi nhóm `forget`.
 - Cập nhật `GLOSSARY.md` và rà `CONTEXT.md` qua skill `domain-modeling` theo mục "Glossary" của spec.
 - Đánh dấu lỗi thời `docs/knowledge/README.md` và `docs/flows/13-knowledge-v3.md`.
 - Sửa [thiết kế](../../../docs/memory-core-integration-design.md) theo mục 1 của hướng dẫn.

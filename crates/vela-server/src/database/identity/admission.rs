@@ -22,7 +22,7 @@ const LOGGED_ASSIGNMENTS: usize = 8;
 ///
 /// Every field here is something the resolver branches on, so the line answers "which row made
 /// this fail" without a second query. It deliberately carries **no** prompt text, no provider
-/// `config_json`, no `secret_ref` and no raw Device/Client ID: ADR 0024 keeps telemetry to
+/// `config_json`, no `secret_ref` and no raw Device/Client ID: ADR 0192 keeps telemetry to
 /// operational metadata, so a prompt is reported by length and an identity by its database id.
 fn summarize_assignments(assignments: &[AdmittedAssignment]) -> String {
     let mut rendered = String::new();
@@ -80,7 +80,7 @@ pub struct DeviceAdmissionGraph {
     /// Enabled assignment rows only. Soft-unlinked rows remain in SQLite for audit/history but
     /// are outside the Voice admission graph.
     pub assignments: Vec<AdmittedAssignment>,
-    /// Server provider defaults stored in the database (ADR 0171), one per type at most. They
+    /// Server provider defaults stored in the database (ADR 0183), one per type at most. They
     /// already fill each assignment's unbound types; an Agent without Templates uses them directly.
     pub server_defaults: Vec<AdmittedProviderBinding>,
 }
@@ -520,7 +520,7 @@ mod tests {
         }
     }
 
-    /// The admission line exists to make the graph legible, and ADR 0024 keeps telemetry free of
+    /// The admission line exists to make the graph legible, and ADR 0192 keeps telemetry free of
     /// prompt text, provider config and credentials. Both halves are asserted here because a
     /// formatter is exactly where that constraint decays without any test noticing.
     #[test]

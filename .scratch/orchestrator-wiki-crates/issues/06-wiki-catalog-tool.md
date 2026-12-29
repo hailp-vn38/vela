@@ -39,7 +39,7 @@ Xem spec: [D4](../spec.md#d4-catalog-tool-nhận-ngân-sách-đọc), [Interface
 - Hợp nhất 12 tool trùng tên: với mỗi tool, so schema và hành vi hai bản.
   - Giống nhau → giữ một bản.
   - Khác nhau → **chọn bản MCP** (TK §5.3). Viết một test tên `<tool>_matches_mcp_contract` ghi lại schema/hành vi đã chọn.
-  - Mỗi lần bỏ bản agent: tìm tên tool trong `crates/vela-server/builtin-skills/`, prompt của lib (`orchestrator_task_rs/src/prompts.rs`, `llm-wiki-rs/src/prompts/subagents.rs`) và `docs/knowledge/client-agent-wiki-kit/`. Ghi vào Comments danh sách chỗ cần sửa theo schema mới. Ticket 25 sửa prompt theo danh sách này (spec D14).
+  - Mỗi lần bỏ bản agent: tìm tên tool trong `crates/vela-server/builtin-skills/`, prompt của lib (`orchestrator_task_rs/src/prompts.rs`, `llm-wiki-rs/src/prompts/subagents.rs`) và `docs/client-agent-wiki-kit/`. Ghi vào Comments danh sách chỗ cần sửa theo schema mới. Ticket 25 sửa prompt theo danh sách này (spec D14).
 - Ghi bảng so sánh 12 tool (tool, khác ở đâu, chọn bản nào) vào Comments.
 - Bề mặt public: thêm `crates/wiki/tests/public_api.rs` dùng `Wiki`, `WikiConfig`, `files()`, `search()`, `graph()`, `maintain()`, `tools()`, `sync()`, `subscribe()`, `slugify`, `fold_vietnamese`, `parse_frontmatter`, `TemplateId`, `EmbeddingProvider`, `VaultRemote`, `ReadBudget`, `Policy`, `Access`, `CallCtx`. Test chỉ cần biên dịch và gọi mỗi handle một lần.
 
@@ -60,7 +60,7 @@ Xem spec: [D4](../spec.md#d4-catalog-tool-nhận-ngân-sách-đọc), [Interface
 - Review fix: `Origin` stays `Ui`/`Mcp`/`Server`. Spec D3 says "như hiện nay" and the removed `wiki_core::Origin` had exactly these three variants; catalog writes are `Mcp`, `Wiki::files()` is `Server`. No `Agent`/`Sync` variants added (sync commit messages already report `ui/mcp/server`).
 - Verified by `scripts/agent-test.sh package wiki` (pass) and `cargo tree -p wiki -e normal` (no rmcp/orchestrator/sqlx).
 
-Prompts/skills nhắc tool wiki cần rà ở ticket 25: `wiki_get` (không còn `#docid`, `:from:count`, stem; thêm đường dẫn không `.md`), `wiki_query` (bỏ `filter` AST, `rerank`, `explain`, `min_score`, `intent`; `filter` là map `{key: value}`), `wiki_tree` (bỏ `include_metadata`), `wiki_metadata` (bỏ `match`/`filter`; trả `keys[]`), `wiki_write_file`/`wiki_patch_file` (bỏ `update_index_md`; kết quả không còn `(docid: …)`). Tìm trong `crates/vela-server/builtin-skills/`, `orchestrator_task_rs/src/prompts.rs`, `llm-wiki-rs/src/prompts/subagents.rs`, `docs/knowledge/client-agent-wiki-kit/`.
+Prompts/skills nhắc tool wiki cần rà ở ticket 25: `wiki_get` (không còn `#docid`, `:from:count`, stem; thêm đường dẫn không `.md`), `wiki_query` (bỏ `filter` AST, `rerank`, `explain`, `min_score`, `intent`; `filter` là map `{key: value}`), `wiki_tree` (bỏ `include_metadata`), `wiki_metadata` (bỏ `match`/`filter`; trả `keys[]`), `wiki_write_file`/`wiki_patch_file` (bỏ `update_index_md`; kết quả không còn `(docid: …)`). Tìm trong `crates/vela-server/builtin-skills/`, `orchestrator_task_rs/src/prompts.rs`, `llm-wiki-rs/src/prompts/subagents.rs`, `docs/client-agent-wiki-kit/`.
 
 Bảng so sánh: hai bản cũ dùng chung `build_llm_tool_definitions()` nên schema giống hệt (15 tên, không phải 12); hành vi khác nhau chỉ ở ghi (MCP dùng `Vault::apply_from`, agent dùng engine) và ở 3 tool agent-only `wiki_lint`/`wiki_log`/`wiki_schema` (MCP liệt kê nhưng trả `Unavailable`). Chọn bản MCP cho ghi/patch/delete/ingest/synthesis (mỗi tool có `<tool>_matches_mcp_contract` ghim `required` + thuộc tính). Timeout/concurrency của wiki-mcp chuyển sang ticket 07/08.
 

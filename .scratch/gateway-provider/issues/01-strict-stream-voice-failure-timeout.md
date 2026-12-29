@@ -2,7 +2,7 @@
 
 Status: resolved
 Spec: ../spec.md (user stories 1–3, 5–8, 34; story 4 ngoài phạm vi)
-Thiết kế: docs/gateway-provider-implementation.md, bước 9, 10 (phần Voice), 11
+Thiết kế: docs/adr/0185-llm-gateway-limits-and-usage.md, bước 9, 10 (phần Voice), 11
 
 Gộp ba bước vì cùng đụng `run_operation`, `LlmFailureReason` và `workers/llm/tests.rs`: một vòng build `llm-gateway` + `vela-server`.
 

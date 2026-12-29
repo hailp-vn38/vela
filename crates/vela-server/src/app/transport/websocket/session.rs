@@ -94,7 +94,7 @@ pub(super) async fn handle_socket(
                 session.end(reason).await;
                 break;
             }
-            // Transport idle (ADR 0020): no valid WebSocket frame in either direction for the
+            // Transport idle (ADR 0180): no valid WebSocket frame in either direction for the
             // idle window. The writer may have sent while this branch slept, so the clock is read
             // again before closing.
             _ = tokio::time::sleep_until(idle_deadline), if !idle_timeout.is_zero() => {

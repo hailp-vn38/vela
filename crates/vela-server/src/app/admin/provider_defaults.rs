@@ -1,4 +1,4 @@
-//! Admin routes for server provider defaults (ADR 0171): the provider each type uses when a
+//! Admin routes for server provider defaults (ADR 0183): the provider each type uses when a
 //! Template leaves it unbound or an Agent has no Template. A change applies to new sessions.
 
 use super::{AppState, common};

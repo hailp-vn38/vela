@@ -19,7 +19,7 @@ struct AdapterListItem {
     #[serde(flatten)]
     summary: AdapterSummary,
     /// `None` for adapters without local model files; `Some(false)` until the Model Package is
-    /// downloaded, and no provider can be created on it before then (ADR 0171).
+    /// downloaded, and no provider can be created on it before then (ADR 0183).
     model_installed: Option<bool>,
 }
 

@@ -453,7 +453,7 @@ async fn ping_before_client_hello_is_not_a_protocol_error() {
     task.abort();
 }
 
-/// ADR 0020: with no WebSocket frame in either direction for the transport idle window, the
+/// ADR 0180: with no WebSocket frame in either direction for the transport idle window, the
 /// Voice Session closes itself (Idle Close) instead of waiting for the operating system to notice
 /// a peer that is gone. The server adds no heartbeat by default.
 #[tokio::test]
@@ -503,7 +503,7 @@ async fn opt_in_pings_keep_a_responsive_peer_connected() {
     task.abort();
 }
 
-/// ADR 0020: transport idle counts frames sent as well as received, so server traffic alone keeps
+/// ADR 0180: transport idle counts frames sent as well as received, so server traffic alone keeps
 /// a Voice Session open even while the peer sends nothing.
 #[tokio::test]
 async fn server_traffic_counts_as_transport_activity() {

@@ -2,7 +2,7 @@
 
 Status: ready-for-human
 
-Thiết kế: [docs/news-design.md](../../docs/news-design.md). Quyết định: [ADR 0168](../../docs/adr/0168-news-crate-and-on-demand-article-detail.md).
+Thiết kế: [docs/flows/18-news.md](../../docs/flows/18-news.md). Quyết định: [ADR 0168](../../docs/adr/0199-news-and-web-collection.md).
 
 ## Mục tiêu
 

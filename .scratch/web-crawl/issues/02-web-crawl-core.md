@@ -7,7 +7,7 @@ Blocked by: —
 
 ## Bối cảnh
 
-Mục 3.1 và 4 của [tài liệu thiết kế](../../../docs/web-crawl-design.md). Đây là crate thuần, không phụ thuộc `vela-server`, wiki hay SQLite.
+Mục 3.1 và 4 của [tài liệu thiết kế](../../../docs/guides/web-crawl.md). Đây là crate thuần, không phụ thuộc `vela-server`, wiki hay SQLite.
 
 ## Việc cần làm
 

@@ -16,7 +16,7 @@ Cần trả lời:
 
 ## Acceptance
 
-Một câu trả lời dưới `## Answer`: chuyển (kèm ticket task mới) hoặc giữ nguyên (kèm lý do, và cập nhật giai đoạn 5 trong [thiết kế](../../../docs/tool-round-dispatch-redesign.md)). Không sửa code trong ticket này.
+Một câu trả lời dưới `## Answer`: chuyển (kèm ticket task mới) hoặc giữ nguyên (kèm lý do, và cập nhật giai đoạn 5 trong [thiết kế](../../../docs/adr/0187-tools-and-mcp.md)). Không sửa code trong ticket này.
 
 ## Answer
 

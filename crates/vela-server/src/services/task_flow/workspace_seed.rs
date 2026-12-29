@@ -174,7 +174,7 @@ pub(crate) fn builtin_skill_default_has_update(skills_root: &Path, id: &str) -> 
 
 /// Seeds and upgrades Built-in Job Skills. A built-in whose directory is unusable (a regular file,
 /// a `SKILL.md` that is a directory, an unreadable file) is logged and skipped: whatever the skills
-/// folder contains must never block server startup or Admin saves (ADR 0142).
+/// folder contains must never block server startup or Admin saves (ADR 0195).
 pub(crate) fn ensure_builtin_skills(skills_root: &Path) -> Result<(), std::io::Error> {
     std::fs::create_dir_all(skills_root)?;
     let mut versions = read_builtin_skill_versions(skills_root);

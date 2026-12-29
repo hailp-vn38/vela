@@ -7,7 +7,7 @@ Blocked by: 02
 
 ## Bối cảnh
 
-Mục 7.4 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Hiện `muse/cdp/session.rs` bỏ sự kiện CDP (lỗi 4) và chưa có test (lỗi 9). Invariant R4, R7.
+Mục 7.4 của [tài liệu thiết kế](../../../docs/guides/browser-module.md). Hiện `muse/cdp/session.rs` bỏ sự kiện CDP (lỗi 4) và chưa có test (lỗi 9). Invariant R4, R7.
 
 ## Việc cần làm
 

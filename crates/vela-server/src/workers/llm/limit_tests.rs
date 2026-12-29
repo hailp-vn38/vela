@@ -1,4 +1,4 @@
-//! Request Limits of a Voice operation (ADR 0132). `first_byte`, `idle` and `max_total` are
+//! Request Limits of a Voice operation (ADR 0185). `first_byte`, `idle` and `max_total` are
 //! enforced inside `run_operation`; only text and tool calls count as progress; every `LlmError`
 //! maps to a failure reason, both when the stream opens and while it runs.
 

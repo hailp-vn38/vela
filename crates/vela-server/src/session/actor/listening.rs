@@ -534,7 +534,7 @@ impl SessionActor {
         }
     }
 
-    /// Endpoint of an Auto or Realtime utterance: a VAD SpeechEnd, or the utterance cap (ADR-0019).
+    /// Endpoint of an Auto or Realtime utterance: a VAD SpeechEnd, or the utterance cap (ADR-0180).
     pub(super) fn end_auto_utterance(&mut self) {
         self.auto_speech_active = false;
         self.phase = SessionPhase::Processing;

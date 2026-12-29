@@ -1,4 +1,4 @@
-//! System settings at run time (ADR 0173): the stored sections laid over the config at startup,
+//! System settings at run time (ADR 0193): the stored sections laid over the config at startup,
 //! and saves from the Admin web. A live section reaches new sessions and requests at once; the
 //! rest take effect at the next start.
 

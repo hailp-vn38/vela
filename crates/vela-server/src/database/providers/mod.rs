@@ -222,7 +222,7 @@ impl Database {
             return Err(WriteError::Conflict("revision_conflict"));
         }
         // Checked after the write, while this transaction holds the write lock: a server default
-        // cannot be disabled (ADR 0171).
+        // cannot be disabled (ADR 0183).
         if changes.enabled == 0 {
             let is_default: bool = sqlx::query_scalar(
                 "SELECT EXISTS(SELECT 1 FROM server_provider_defaults \
@@ -396,7 +396,7 @@ impl Database {
 }
 impl Database {
     /// Keys of every provider row, enabled or not, built on `adapter`. A Model Package these
-    /// rows use must not be removed (ADR 0171).
+    /// rows use must not be removed (ADR 0183).
     pub(crate) async fn provider_keys_using_adapter(
         &self,
         adapter: &str,

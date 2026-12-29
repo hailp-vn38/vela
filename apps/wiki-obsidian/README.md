@@ -1,6 +1,6 @@
 # Wiki Agent (plugin Obsidian)
 
-Plugin Obsidian mang mô hình [LLM Wiki](../../docs/llm-wiki.md) vào vault: chat hỏi đáp có trích dẫn, và agent đọc, viết, ingest, lint file Markdown. ID plugin: `wiki-agent`. Thiết kế đầy đủ: [docs/obsidian-plugin/README.md](../../docs/obsidian-plugin/README.md).
+Plugin Obsidian mang mô hình LLM Wiki vào vault: chat hỏi đáp có trích dẫn, và agent đọc, viết, ingest, lint file Markdown. ID plugin: `wiki-agent`. Thiết kế đầy đủ: [docs/guides/obsidian-plugin.md](../../docs/guides/obsidian-plugin.md).
 
 Thuần TypeScript + Vue, **không có Rust hay sidecar**. Agent loop chạy trong plugin và gọi LLM qua API tương thích OpenAI (`POST {baseUrl}/chat/completions`, dùng `requestUrl` của Obsidian nên chạy được cả mobile). UI chat dùng chung `WikiChatPanel.vue` của [`@vela/knowledge-ui`](../../packages/knowledge-ui/README.md).
 

@@ -11,4 +11,4 @@ Xong khi: test với `FakePages`/`FakeLlm`, gồm hai lời gọi đồng thời
 ## Comments
 
 - Hoàn tất trên `feat/news-ticket-04` (`0a19baae`), đã nhập vào `feat/news`. `scripts/agent-test.sh targeted article_detail news`: 15/15 PASS; rustfmt và `git diff --check` PASS.
-- `LoadedPage` dùng `Send + Sync` để future của `markdown(&self, ...)` vẫn `Send` cho tác vụ đồng thời và handler Axum; interface và lý do đã cập nhật trong `docs/news-design.md`.
+- `LoadedPage` dùng `Send + Sync` để future của `markdown(&self, ...)` vẫn `Send` cho tác vụ đồng thời và handler Axum; interface và lý do đã cập nhật trong `docs/flows/18-news.md`.

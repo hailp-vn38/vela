@@ -101,7 +101,7 @@ async fn hand_over(
     }
 }
 
-/// Runs one operation under its Request Limits (ADR 0132). `first_byte` and `max_total` count from
+/// Runs one operation under its Request Limits (ADR 0185). `first_byte` and `max_total` count from
 /// before the stream opens, so the lease, refresh and failover of the open are inside them. Only
 /// text and tool calls count as progress: `Activity` and `Usage` do not reset `idle`.
 pub(super) async fn run_operation(

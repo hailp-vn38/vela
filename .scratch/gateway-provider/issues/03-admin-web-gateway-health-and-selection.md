@@ -2,7 +2,7 @@
 
 Status: resolved
 Spec: ../spec.md (user stories 17–27)
-Thiết kế: docs/gateway-provider-implementation.md, bước 1, 2, 3
+Thiết kế: docs/adr/0185-llm-gateway-limits-and-usage.md, bước 1, 2, 3
 
 Gộp ba bước vì cùng phục vụ việc chọn provider trên Admin Web. Phần Rust (`provider::health`, `admin::background`) là một vòng build `vela-server`; phần web là một vòng Vitest. Không đổi interface của gateway, làm song song với 01/02 được.
 

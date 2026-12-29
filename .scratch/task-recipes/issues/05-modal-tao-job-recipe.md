@@ -1,6 +1,6 @@
 # 05: Modal "Tạo job" chọn recipe và nhập tham số
 
-**What to build:** Trên Admin Web, bấm "Tạo job" thì thấy ô tìm kiếm và lưới thẻ, với "Tự do" đứng đầu rồi tới các recipe. Chọn một recipe thì hiện form tham số dựng từ schema và danh sách bước chỉ đọc. Bấm "Chạy job" thì tạo Job và mở trang chi tiết. Thiết kế theo `docs/task-recipe-ui.md`.
+**What to build:** Trên Admin Web, bấm "Tạo job" thì thấy ô tìm kiếm và lưới thẻ, với "Tự do" đứng đầu rồi tới các recipe. Chọn một recipe thì hiện form tham số dựng từ schema và danh sách bước chỉ đọc. Bấm "Chạy job" thì tạo Job và mở trang chi tiết. Thiết kế theo `docs/guides/jobs-and-skills.md`.
 
 **Blocked by:** 02
 

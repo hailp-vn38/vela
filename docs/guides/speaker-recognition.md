@@ -1,6 +1,6 @@
 # Nhận dạng người nói (Speaker recognition)
 
-Trạng thái: **`off` và `observe` đã triển khai**. Policy `required` và Independent Confirmation **chưa triển khai** ([ADR 0077](../adr/0077-speaker-v1-authority-and-calibration.md)).
+Trạng thái: **`off` và `observe` đã triển khai**. Policy `required` và Independent Confirmation **chưa triển khai** ([ADR 0191](../adr/0191-speaker-recognition.md)).
 
 ## 1. Nhận dạng người nói dùng để làm gì
 
@@ -80,4 +80,4 @@ Server không lưu waveform của enrollment sau khi chuẩn hóa; voiceprint l�
 
 ## Tham khảo
 
-[ADR 0012](../adr/0012-quick-speaker-enrollment.md) · [ADR 0077](../adr/0077-speaker-v1-authority-and-calibration.md) · [ADR 0082](../adr/0082-unified-speaker-enrollment-default.md)
+[ADR 0191](../adr/0191-speaker-recognition.md)

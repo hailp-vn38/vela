@@ -25,7 +25,7 @@ pub(super) struct HelloTelemetry {
 
 pub(super) struct WebSocketWriter {
     pub(super) sender: futures_util::stream::SplitSink<WebSocket, Message>,
-    /// Every frame this writer sends counts as transport activity (ADR 0020).
+    /// Every frame this writer sends counts as transport activity (ADR 0180).
     pub(super) activity: Arc<TransportActivity>,
     pub(super) write_timeout: Duration,
     /// Interval between Pings; zero sends none.
@@ -52,7 +52,7 @@ type Step = std::ops::ControlFlow<WriterStop>;
 
 impl WebSocketWriter {
     pub(super) async fn run(mut self, mut lanes: WriterLanes) {
-        // Server Pings are opt-in (ADR 0020: no heartbeat by default). When configured they keep
+        // Server Pings are opt-in (ADR 0180: no heartbeat by default). When configured they keep
         // NAT/proxy state alive and, like every frame sent, count as transport activity.
         let pings_enabled = !self.ping_period.is_zero();
         let period = self.ping_period.max(Duration::from_millis(1));

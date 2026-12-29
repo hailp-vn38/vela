@@ -2,7 +2,7 @@
 
 Status: implemented; tickets 01–10 and 12 are resolved. Follow-up 11 (vector search past ~100k chunks) remains in triage.
 
-Thiết kế chi tiết: `docs/knowledge/wiki-scale-optimization.md`.
+Thiết kế chi tiết: `.scratch/wiki-scale-optimization/design.md`.
 
 ## Problem Statement
 

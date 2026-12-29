@@ -133,7 +133,7 @@ impl ProviderRuntimeManager {
                     // Assets are checked here for every acquisition, not just speculative ones. A
                     // build only resolves paths, so skipping this would report a missing model as
                     // a runtime failure instead of ArtifactsNotReady. Nothing is downloaded here
-                    // (ADR 0171).
+                    // (ADR 0183).
                     let prepared = builder.prepare_artifacts(&snapshot)?;
                     builder.build(&snapshot, prepared, quota, draft_secrets.as_deref())
                 }))

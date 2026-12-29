@@ -6,7 +6,7 @@ Blocked by: —
 
 ## Việc cần làm
 
-Lightpanda 1.0.7 chạy ở `ws://192.168.1.181:9222/`. Mã nguồn nhánh main có domain CDP `LP` (xem mục 6 của [thiết kế](../../../docs/news-design.md#6-lightpanda)). Viết script thử ngoài workspace (trong `.scratch/news/poc/`):
+Lightpanda 1.0.7 chạy ở `ws://192.168.1.181:9222/`. Mã nguồn nhánh main có domain CDP `LP` (xem mục 6 của [thiết kế](../../../docs/flows/18-news.md)). Viết script thử ngoài workspace (trong `.scratch/news/poc/`):
 
 1. `Target.createTarget` → `Page.navigate` tới 3–5 bài thật (một báo Việt, một báo quốc tế, một trang nặng JS) → chờ `Page.loadEventFired`.
 2. Xác nhận bản 1.0.7 có `LP.getMarkdown`, `LP.dump { format: "markdown", selector }`, `LP.getPageStatus`, `LP.configureLoading`.

@@ -2,7 +2,7 @@
 
 Status: resolved. All six tickets implemented and accepted.
 
-Thiết kế: [docs/voice-admission-wait.md](../../docs/voice-admission-wait.md). ADR: [ADR-0155](../../docs/adr/0155-bounded-admission-wait-for-voice.md) (Accepted, sửa một phần ADR-0009). Thuật ngữ: `CONTEXT.md` (Provider Capacity, Workload Class, Reserved Voice Capacity, Admission Wait, Capacity Refusal).
+Thiết kế: [docs/adr/0182-workers-capacity-and-admission.md](../../docs/adr/0182-workers-capacity-and-admission.md). ADR: [ADR-0155](../../docs/adr/0182-workers-capacity-and-admission.md) (Accepted, sửa một phần ADR-0009). Thuật ngữ: `CONTEXT.md` (Provider Capacity, Workload Class, Reserved Voice Capacity, Admission Wait, Capacity Refusal).
 
 ## Mục tiêu
 

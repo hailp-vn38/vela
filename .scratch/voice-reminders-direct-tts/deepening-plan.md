@@ -388,7 +388,7 @@ sequenceDiagram
 
 ---
 
-### Pha 5: Hợp nhất Voice Builtin Tools, Turn Context & Studio Assistant Target ([ADR-0091](file:///Users/lamphuchai/Desktop/project_rust/AI_Agent_Voice_rust/docs/adr/0091-reminder-authorization-and-turn-context.md), Ticket 09 & 10)
+### Pha 5: Hợp nhất Voice Builtin Tools, Turn Context & Studio Assistant Target ([ADR-0091](file:///Users/lamphuchai/Desktop/project_rust/AI_Agent_Voice_rust/docs/adr/0189-reminders.md), Ticket 09 & 10)
 
 **File liên quan:**
 - [`crates/voice-agent-server/src/tools/builtin.rs`](file:///Users/lamphuchai/Desktop/project_rust/AI_Agent_Voice_rust/crates/voice-agent-server/src/tools/builtin.rs)

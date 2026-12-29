@@ -3,7 +3,7 @@
 Status: resolved
 Blocked by: 08
 Spec: ../spec.md (user story 7)
-Thiết kế: docs/knowledge/wiki-scale-optimization.md#admin-graph-chế-độ-scopequery
+Thiết kế: .scratch/wiki-scale-optimization/design.md#admin-graph-chế-độ-scopequery
 
 ## Bằng chứng
 
@@ -27,6 +27,6 @@ Có tối ưu. Đo từng chặng trong handler: search chỉ ~0.5 ms, gần nh�
 1. Benchmark đo sai: bước dựng index trước dùng một `Wiki` thứ hai trên cùng root. `Wiki` đó là reader nên ghi vào index tạm, và request đầu của server phải tự đánh index 5.000 file mới (~2.3 s). Benchmark nay dựng index qua `GET /knowledge/index` của chính server rồi mới đo, và in riêng thời gian đó.
 2. `Resolver` quét toàn bộ tài liệu cho mỗi liên kết (O(liên kết × trang)). Nay tra ứng viên qua bảng băm theo tên file, stem và alias rồi áp đúng bộ lọc và thứ tự ưu tiên cũ. Thêm `crates/wiki/src/graph/resolve_tests.rs` khoá thứ tự ưu tiên; các test này PASS cả trước lẫn sau khi đổi.
 
-Kết quả (5.000 trang, M1 Pro, build debug): request cold `scope=query` 1.161 s → 0.105 s; `graph().data` cold 1.166 s → 0.086 s; `backlinks` cold 1.291 s → 0.084 s; `lint` 1.216 s → 0.220 s. Chi tiết: docs/knowledge/wiki-scale-optimization.md#admin-graph-chế-độ-scopequery.
+Kết quả (5.000 trang, M1 Pro, build debug): request cold `scope=query` 1.161 s → 0.105 s; `graph().data` cold 1.166 s → 0.086 s; `backlinks` cold 1.291 s → 0.084 s; `lint` 1.216 s → 0.220 s. Chi tiết: .scratch/wiki-scale-optimization/design.md#admin-graph-chế-độ-scopequery.
 
 Kiểm tra: `package wiki` PASS, `targeted admin::knowledge vela-server` PASS (57), clippy `wiki` sạch.

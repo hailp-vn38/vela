@@ -4,7 +4,7 @@ Status: resolved
 
 **What to build:** Manager có một nguồn đọc bộ nhớ của OS, thay được trong test, và tính ngân sách từ nguồn đó thay cho hằng số `max_resident_bytes`. Admission vẫn chỉ so với sổ sách. Ticket này chỉ đổi giá trị ngân sách.
 
-Xem spec: [MemoryProbe](../spec.md#memoryprobe-servicesproviderruntimememoryrs-mới), [Ngân sách](../spec.md#ngân-sách), [Config và validation](../spec.md#config-và-validation). Invariant M1, M10. ADR: [0165](../../../docs/adr/0165-adaptive-provider-runtime-memory-admission.md), Decision 1, 2 (đoạn về estimate lớn hơn ngân sách), 8.
+Xem spec: [MemoryProbe](../spec.md#memoryprobe-servicesproviderruntimememoryrs-mới), [Ngân sách](../spec.md#ngân-sách), [Config và validation](../spec.md#config-và-validation). Invariant M1, M10. ADR: [0165](../../../docs/adr/0184-provider-runtime-memory-and-health.md), Decision 1, 2 (đoạn về estimate lớn hơn ngân sách), 8.
 
 **Blocked by:** —
 

@@ -38,7 +38,7 @@ Mọi request Admin có `request_id` trong lỗi (`{"error":{"code","request_id"
 | --- | --- |
 | `GET /api/admin/system` | Tóm tắt trạng thái server (cần database) |
 | `GET /api/admin/system/resources` | CPU/RAM/disk mới nhất (`no-store`; 503 khi chưa có số liệu) |
-| `GET /api/admin/system/live` | Luồng SSE snapshot trạng thái trực tiếp ([ADR 0146](../adr/0146-system-live-snapshot-stream.md)) |
+| `GET /api/admin/system/live` | Luồng SSE snapshot trạng thái trực tiếp ([ADR 0193](../adr/0193-admin-api-auth-and-system-settings.md)) |
 
 Số liệu thời gian theo giai đoạn của kết nối WebSocket nằm dưới `provider_runtime.metrics.duration_ms.phases` trong trạng thái hệ thống:
 
@@ -66,7 +66,20 @@ Probe sức khỏe chỉ chạy cho provider đang bind hoặc có traffic LLM g
 | `GET /api/admin/inference-api/usage` | Lượng dùng của Inference API |
 | `GET /api/admin/llm-gateway/quotas` | Quota tài khoản gateway |
 
-Thiết kế: [provider-health-and-llm-usage-design.md](../provider-health-and-llm-usage-design.md), [ADR 0152](../adr/0152-llm-usage-ledger-hourly-aggregates.md).
+Cách đọc trạng thái:
+
+| Trạng thái | Khi nào |
+| --- | --- |
+| `up` | Lần kiểm hoặc lượt gọi thật gần nhất thành công |
+| `degraded` | Bị giới hạn tốc độ, hoặc lỗi kết nối, timeout, 5xx lần đầu |
+| `down` | Sai credential, hoặc lỗi hai lần liên tiếp |
+| `unknown` | Mới khởi động, chưa kiểm, hoặc runtime local chưa nạp |
+
+- Probe không sinh token: gọi endpoint liệt kê model hoặc `/health`, hoặc đọc trạng thái runtime local và pool tài khoản. Provider đang `down` được thử lại sau 1, 2, 4 rồi 5 phút.
+- Sức khỏe chỉ nằm trong RAM và chỉ để quan sát: Voice Session và Job không bị từ chối vì `down`.
+- Usage thiếu số liệu token nghĩa là **không biết**, không phải 0. Server gom trong RAM và ghi mỗi 30 giây, nên crash có thể mất phần chưa ghi. Số liệu giữ 180 ngày; không dùng để tính tiền.
+
+Quyết định: [ADR 0184](../adr/0184-provider-runtime-memory-and-health.md), [ADR 0185](../adr/0185-llm-gateway-limits-and-usage.md).
 
 ## 5. Metrics External MCP
 
@@ -88,4 +101,4 @@ Ngưỡng là gợi ý khởi đầu; hiệu chỉnh theo tải thực tế.
 
 ## 7. Benchmark
 
-`provider-bench` và `provider-runtime-bench` (`crates/vela-server/src/bin/`) đo provider thật; xem mục "Provider benchmarks" trong [README](../../README.md) và [ADR 0159](../adr/0159-single-provider-benchmark-module.md).
+`provider-bench` và `provider-runtime-bench` (`crates/vela-server/src/bin/`) đo provider thật; xem mục "Provider benchmarks" trong [README](../../README.md) và [ADR 0183](../adr/0183-provider-adapters-models-and-benchmark.md).

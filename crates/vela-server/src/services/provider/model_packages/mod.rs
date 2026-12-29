@@ -1,5 +1,5 @@
 //! Model Packages: the model files of each local adapter, downloaded only from the Admin web
-//! (ADR 0171).
+//! (ADR 0183).
 //!
 //! The disk is the source of truth: a package is installed when its adapter's asset manager finds
 //! every file. A download job lives in memory only, one per package at a time.

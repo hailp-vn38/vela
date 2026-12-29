@@ -1,4 +1,4 @@
-//! Admin routes for System settings (ADR 0173).
+//! Admin routes for System settings (ADR 0193).
 
 use super::{AppState, common, id};
 use crate::{

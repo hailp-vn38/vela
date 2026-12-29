@@ -4,7 +4,7 @@ Status: resolved
 
 **What to build:** Một task nền theo dõi RAM trống của OS. Khi RAM xuống dưới ngưỡng, nó unload lần lượt các runtime idle cho tới khi RAM hồi lại hoặc không còn gì để unload. Đây là lưới an toàn cho các estimate quá thấp.
 
-Xem spec: [Task evict](../spec.md#task-evict-lifecyclers), invariant M1, M6. ADR: [0165](../../../docs/adr/0165-adaptive-provider-runtime-memory-admission.md), Decision 6.
+Xem spec: [Task evict](../spec.md#task-evict-lifecyclers), invariant M1, M6. ADR: [0165](../../../docs/adr/0184-provider-runtime-memory-and-health.md), Decision 6.
 
 **Blocked by:** 02
 

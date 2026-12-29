@@ -2,7 +2,7 @@
 
 Status: resolved
 
-Thiết kế đầy đủ nằm ở [docs/tool-round-dispatch-redesign.md](../../docs/tool-round-dispatch-redesign.md). File này chỉ ghi phạm vi, bất biến và tiêu chí hoàn thành; khi hai bên lệch nhau thì tài liệu thiết kế là nguồn đúng.
+Thiết kế đầy đủ nằm ở [docs/adr/0187-tools-and-mcp.md](../../docs/adr/0187-tools-and-mcp.md). File này chỉ ghi phạm vi, bất biến và tiêu chí hoàn thành; khi hai bên lệch nhau thì tài liệu thiết kế là nguồn đúng.
 
 ## Problem Statement
 
@@ -43,7 +43,7 @@ Phải giữ nguyên qua mọi ticket (mục 1 của thiết kế):
 
 - Lỗi External dùng chung hình dạng `{"ok":false,"code":…,"content":"","truncated":false}` (user quyết định 2026-11-15).
 - Memory và Reminder hết budget trả `memory_outcome_unknown` và `reminder_outcome_unknown` (user xác nhận 2026-11-15).
-- Các quyết định trên được ghi thành [ADR 0148](../../docs/adr/0148-uniform-tool-result-and-bounded-async-tool-calls.md), mở rộng ADR 0060 (user giao agent quyết định 2026-11-15).
+- Các quyết định trên được ghi thành [ADR 0148](../../docs/adr/0187-tools-and-mcp.md), mở rộng ADR 0060 (user giao agent quyết định 2026-11-15).
 - Không đặt định danh theo tên firmware hay nhà cung cấp thiết bị; dùng `device_*`, `direct_response`, `action_response` (user quyết định 2026-11-15, đã áp dụng cho `mcp.rs`).
 
 ## Resolved Questions

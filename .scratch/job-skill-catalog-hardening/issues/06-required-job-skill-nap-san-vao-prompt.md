@@ -6,7 +6,7 @@ Khối được ghi lại lúc khởi động, khi lưu skill và khi lưu cấu
 
 Chỉ đụng server. Tiền lệ: khối danh sách Sub-Agent trong prompt của Root Orchestrator, và `wiki-chat` trong Wiki Ask.
 
-Xem spec: [Required Job Skill](../spec.md#required-job-skill-adr-0143); [ADR 0143](../../../docs/adr/0143-required-job-skills-preloaded-into-agent-prompts.md).
+Xem spec: [Required Job Skill](../spec.md#required-job-skill-adr-0143); [ADR 0143](../../../docs/adr/0195-agents-and-job-skills.md).
 
 **Blocked by:** không
 

@@ -11,7 +11,7 @@ Spec: [provider-adapter-registration](../spec.md)
 - [x] Test trong `tests/provider_registry.rs`: lấy tên adapter TTS từ `REGISTRATIONS`, quét `crates/vela-server/src/**/*.rs` tìm chuỗi `"<adapter>"`; chỉ cho phép module sở hữu đúng adapter, `providers/registry.rs`, `config/providers.rs`, file `tests*.rs`/thư mục `tests/` và khối `#[cfg(test)]`. Lỗi liệt kê `file:dòng`.
 - [x] Sửa mọi vị trí còn lại test tìm ra.
 - [x] Thử thêm tạm `if adapter == "edge_tts"` ở `providers/database_loader.rs`, xác nhận test thất bại tại `providers/database_loader.rs:561`, rồi hoàn tác.
-- [x] Đánh dấu mục 4 đã triển khai trong `docs/provider-tts-llm-improvements.md` kèm giới hạn Speaker và ủy quyền credential qua LLM Gateway.
+- [x] Đánh dấu mục 4 đã triển khai trong `docs/adr/0183-provider-adapters-models-and-benchmark.md` kèm giới hạn Speaker và ủy quyền credential qua LLM Gateway.
 - [x] Cập nhật workflow thêm adapter thành ba bước; ADR 0147 cũng ghi cùng workflow.
 - [x] `scripts/agent-test.sh full` qua.
 

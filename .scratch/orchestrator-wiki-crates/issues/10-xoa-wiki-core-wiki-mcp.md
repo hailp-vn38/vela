@@ -12,7 +12,7 @@ Xem spec: [Mục tiêu](../spec.md#mục-tiêu). TK §2 (quyết định 4), §5
 
 - Trước khi xóa: đối chiếu test. Với mỗi test trong `crates/wiki-core/src/{tests.rs,sync/tests.rs}`, `crates/wiki-mcp/src/tests/*.rs`, `crates/wiki-mcp/tests/stdio.rs`, tìm test tương ứng trong `crates/wiki` hoặc `crates/vela-server` (theo tên hàm hoặc nội dung). Ghi bảng `test cũ → test mới / lý do bỏ` vào Comments. Test nào chưa có chỗ mới và không có lý do bỏ thì chuyển trước, rồi mới xóa.
 - Xóa `crates/wiki-core`, `crates/wiki-mcp`; bỏ khỏi `members` trong `Cargo.toml` gốc; bỏ `wiki-core`, `wiki-mcp` khỏi `crates/vela-server/Cargo.toml`.
-- `grep -rn "wiki-mcp\|wiki_mcp\|wiki-core\|wiki_core"` toàn repo (trừ `.scratch/`, `CHANGELOG.md`, `docs/adr/` cũ): sửa `docker/`, `compose*.yaml`, `scripts/`, `README.md`, `docs/knowledge/client-agent-wiki-kit/` (lệnh build/cài binary đổi thành `cargo install --path crates/wiki --features mcp`, hoặc `cargo build -p wiki --features mcp --bin wiki-mcp`). Tên binary `wiki-mcp` giữ nguyên.
+- `grep -rn "wiki-mcp\|wiki_mcp\|wiki-core\|wiki_core"` toàn repo (trừ `.scratch/`, `CHANGELOG.md`, `docs/adr/` cũ): sửa `docker/`, `compose*.yaml`, `scripts/`, `README.md`, `docs/client-agent-wiki-kit/` (lệnh build/cài binary đổi thành `cargo install --path crates/wiki --features mcp`, hoặc `cargo build -p wiki --features mcp --bin wiki-mcp`). Tên binary `wiki-mcp` giữ nguyên.
 - Dockerfile nào build binary `wiki-mcp`: đổi lệnh build cho đúng package và feature.
 - `Cargo.lock` cập nhật qua build.
 
@@ -27,7 +27,7 @@ Xem spec: [Mục tiêu](../spec.md#mục-tiêu). TK §2 (quyết định 4), §5
 ## Comments
 
 - Review: `scripts/agent-test.sh full` xanh (2026-12-06, 768s).
-- Review fix (2026-12-06): sửa ba chỗ docs còn trỏ `wiki-core`/`wiki-mcp` (`docs/documentation-plan.md`, `docs/mcp-flow-design-review.md`, `docs/archive/README.md`). Bảng đối chiếu đã đủ; không có Docker build `wiki-mcp`.
+- Review fix (2026-12-06): sửa ba chỗ docs còn trỏ `wiki-core`/`wiki-mcp` (`docs/README.md`, `docs/adr/0187-tools-and-mcp.md`, `docs/adr/0194-background-tasks-orchestrator.md`). Bảng đối chiếu đã đủ; không có Docker build `wiki-mcp`.
 
 Bảng đối chiếu test (cũ → mới). 27 trong 49 test cũ trùng tên trong `crates/wiki` / `vela-server`. Phần còn lại:
 

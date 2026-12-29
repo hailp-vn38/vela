@@ -4,13 +4,13 @@ Status: ready-for-human
 
 Quyết định kiến trúc (đều Accepted ngày 2026-11-12):
 
-- [ADR 0142](../../docs/adr/0142-single-skill-discovery-and-builtin-skill-upgrades.md): một cách quét Skill Catalog duy nhất và nâng cấp Built-in Job Skill.
-- [ADR 0143](../../docs/adr/0143-required-job-skills-preloaded-into-agent-prompts.md): Required Job Skill nạp sẵn vào system prompt.
-- [ADR 0144](../../docs/adr/0144-job-skill-tool-requirements.md): Job Skill khai báo tool nó cần.
+- [ADR 0142](../../docs/adr/0195-agents-and-job-skills.md): một cách quét Skill Catalog duy nhất và nâng cấp Built-in Job Skill.
+- [ADR 0143](../../docs/adr/0195-agents-and-job-skills.md): Required Job Skill nạp sẵn vào system prompt.
+- [ADR 0144](../../docs/adr/0195-agents-and-job-skills.md): Job Skill khai báo tool nó cần.
 
 Ticket: [issues/](issues/). Ba nhóm ticket (01–05, 06–08, 09–12) độc lập với nhau; ticket 13 làm sau cùng.
 
-Sửa đổi [ADR 0128](../../docs/adr/0128-admin-managed-job-skill-catalog.md):
+Sửa đổi [ADR 0128](../../docs/adr/0195-agents-and-job-skills.md):
 
 - ADR 0128 nói Built-in Job Skill được seed lúc khởi động. Spec này thêm: bản trên đĩa chưa bị Admin sửa được **thay bằng bản mặc định mới** khi server nâng cấp.
 - ADR 0128 nói một `SKILL.md` hỏng không được chặn `reconfigure`. Hiện điều này không đúng trong mọi trường hợp; spec này làm cho nó đúng, và mở rộng sang cả lúc khởi động.

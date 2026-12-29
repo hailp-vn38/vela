@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Quyết định kiến trúc: [ADR 0160](../../docs/adr/0160-inference-api.md) (Accepted; kiểm tra end-to-end với SDK còn mở, xem [open-issues.md](open-issues.md)). Thuật ngữ: `GLOSSARY.md`, mục Internal LLM Gateway (Inference API, Inference API Key, API Model Id, API Model Alias, cùng Pool Model, Gateway Call, Committed Attempt đã có). Ticket: [issues/](issues/).
+Quyết định kiến trúc: [ADR 0160](../../docs/adr/0186-inference-api.md) (Accepted; kiểm tra end-to-end với SDK còn mở, xem [open-issues.md](open-issues.md)). Thuật ngữ: `GLOSSARY.md`, mục Internal LLM Gateway (Inference API, Inference API Key, API Model Id, API Model Alias, cùng Pool Model, Gateway Call, Committed Attempt đã có). Ticket: [issues/](issues/).
 
 ## Problem Statement
 

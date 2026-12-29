@@ -2,7 +2,7 @@
 
 Inference API cho phép client bên ngoài (OpenAI SDK, Cursor, LangChain, `curl`) dùng chính các Gateway Model của LLM Gateway (dòng trong `llm_gateway_models`). Server nói wire format OpenAI dưới `/v1`: Chat Completions, Responses (stateless) và Models. `/v1/audio/speech` đọc văn bản bằng TTS provider của server (mục 10).
 
-Quyết định kiến trúc: [ADR 0160](../adr/0160-inference-api.md), [ADR 0174](../adr/0174-inference-api-speech.md).
+Quyết định kiến trúc: [ADR 0186](../adr/0186-inference-api.md).
 
 ## 1. Bật Inference API
 
@@ -271,7 +271,7 @@ Giá trị sai kiểu (ví dụ `max_tokens: 0`, `temperature: 3`) trả `400 in
 
 ## 9. Luồng xử lý bên trong
 
-Luồng từ `/v1` xuống wire của vendor, các invariant, bảng lỗi theo từng tầng và kế hoạch sửa nằm ở [Provider `gateway:<ref>`: luồng hiện tại và kế hoạch triển khai](../gateway-provider-implementation.md).
+Mỗi request `/v1` thành một lượt gọi gateway, dùng chung luồng chọn tài khoản, failover và giới hạn thời gian với Voice và Jobs: [ADR 0185](../adr/0185-llm-gateway-limits-and-usage.md), [ADR 0186](../adr/0186-inference-api.md).
 
 ## 10. Speech
 

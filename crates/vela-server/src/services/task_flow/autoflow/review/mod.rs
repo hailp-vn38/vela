@@ -1,4 +1,4 @@
-//! Review of ingested sources (ADR 0178): `wiki_reviewer` compares the pages with the source,
+//! Review of ingested sources (ADR 0197): `wiki_reviewer` compares the pages with the source,
 //! `wiki_ingestor` repairs what it found once and the source is reviewed again. No person takes part.
 
 use wiki::IngestState;

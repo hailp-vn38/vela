@@ -27,7 +27,7 @@ Các test E2E chạy qua `scripts/agent-test.sh web e2e` để lưu log và gi�
 
 `VITE_API_BASE_URL` bỏ trống để dùng cùng origin; khi có giá trị, URL được nhúng vào JS tại build time. Đổi `.env` rồi rebuild hoặc restart dev server để áp dụng. Không coi `VITE_*` là secret server-side.
 
-Vite proxy `/api`, `/health`, `/ready`, `/mcp/vision/` và `/voice` (WebSocket) tới `VITE_DEV_PROXY_TARGET`, fallback `http://127.0.0.1:8000`. Proxy chỉ thuộc dev server. Backend Admin API phải bật (`api.enabled = true`) và có Admin token; disabled surface trả 404, credential thiếu/sai trả 401 theo ADR 0051.
+Vite proxy `/api`, `/health`, `/ready`, `/mcp/vision/` và `/voice` (WebSocket) tới `VITE_DEV_PROXY_TARGET`, fallback `http://127.0.0.1:8000`. Proxy chỉ thuộc dev server. Backend Admin API phải bật (`api.enabled = true`) và có Admin token; disabled surface trả 404, credential thiếu/sai trả 401 theo ADR 0193.
 
 Microphone cần secure browser context và permission: HTTPS hoặc localhost development. HTTP qua LAN IP có thể hiển thị UI nhưng không có `navigator.mediaDevices`/AudioWorklet. Provider API key submission còn guard HTTPS riêng; MCP credential submission theo policy hiện cho phép HTTP.
 

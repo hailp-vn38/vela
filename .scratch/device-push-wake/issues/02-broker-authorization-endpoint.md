@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md)
+Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0190-device-push-presence-and-firmware.md)
 
 - [x] Xác nhận định dạng yêu cầu và mã trả về của plugin xác thực HTTP cho Mosquitto theo tài liệu chính thức của plugin trước khi chốt hình dạng endpoint; ghi nguồn vào phần Comments.
 - [x] Xác thực Device: chấp nhận khi mật khẩu khớp HMAC và Device đã đăng ký; từ chối khi mật khẩu sai, Device bị chặn hoặc không tồn tại.

@@ -1,4 +1,4 @@
-//! The single stored row of System settings (ADR 0173).
+//! The single stored row of System settings (ADR 0193).
 
 use super::{
     Database, DatabaseError,

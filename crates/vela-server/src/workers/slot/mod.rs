@@ -632,7 +632,7 @@ impl<K: WorkerKind> SlotRuntime<K> {
 }
 
 /// The only event pull outside `dispatch`, available solely on a view created by
-/// [`SlotRuntime::isolated_ingress`]. Supervised runtimes have no such API (ADR-0154).
+/// [`SlotRuntime::isolated_ingress`]. Supervised runtimes have no such API (ADR-0182).
 pub(in crate::workers) struct IsolatedIngress<K: WorkerKind> {
     runtime: SlotRuntime<K>,
     events_rx: Arc<Mutex<mpsc::Receiver<K::Event>>>,

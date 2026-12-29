@@ -16,7 +16,7 @@ pub enum ProviderLoadRequirement {
     Required,
     /// Referenced only by a server provider default or an enabled non-default Template
     /// assignment.  A failure, such as a missing model, leaves the runtime unavailable without
-    /// blocking boot (ADR 0171).
+    /// blocking boot (ADR 0183).
     Optional,
     /// Not referenced by any enabled assignment.  Configuration is still validated so Admin
     /// inspection is honest, but no secret is resolved and no runtime is built.

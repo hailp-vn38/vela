@@ -196,7 +196,7 @@ impl RuntimeMaterializer for FactoryMaterializer {
         })
     }
 
-    /// Checks that the provider's model files are on disk; it never downloads them (ADR 0171).
+    /// Checks that the provider's model files are on disk; it never downloads them (ADR 0183).
     /// Which files those are belongs to the provider's own asset manager, so this never matches on
     /// an adapter name.
     fn prepare_artifacts(

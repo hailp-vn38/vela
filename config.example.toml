@@ -8,14 +8,14 @@
 #
 # KHÔNG có trong file: các cài đặt sau nằm trên Admin web và lưu trong database. Để khóa của chúng
 # trong file thì server báo lỗi và không khởi động.
-#   Hệ thống > Cài đặt hệ thống (ADR 0173):
+#   Hệ thống > Cài đặt hệ thống (ADR 0193):
 #     - Tính năng: bật/tắt Inference API, Vision, System MCP, Memory, Knowledge Wiki, Agent nền
 #     - Hội thoại: số tin nhắn lịch sử, giới hạn gọi tool, cách đọc kết quả tool
 #     - Nhận diện người nói: ngưỡng giống nhau, độ dài mẫu giọng
 #     - Đăng ký thiết bị: bật/tắt, cách nhận mã, thời hạn của mã
 #     - Device Push: broker MQTT, tài khoản, mật khẩu
 #     - Endpoint trình duyệt; lưu hội thoại và số ngày giữ
-#   Trang Providers và Models (ADR 0171): provider VAD/ASR/LLM/TTS, provider mặc định, tải model.
+#   Trang Providers và Models (ADR 0183): provider VAD/ASR/LLM/TTS, provider mặc định, tải model.
 #
 # Biến môi trường ghi đè file và phần giải thích thêm: docs/reference/configuration.md.
 

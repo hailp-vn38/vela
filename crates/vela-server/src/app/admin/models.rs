@@ -1,5 +1,5 @@
 //! Admin routes for Model Packages: list, download, cancel and remove local model files
-//! (ADR 0171).
+//! (ADR 0183).
 
 use super::{AppState, common};
 use crate::services::provider::model_packages::{PackageError, PackageStatus};

@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0159-single-provider-benchmark-module.md), quyết định 1, 5, 7
+Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0183-provider-adapters-models-and-benchmark.md), quyết định 1, 5, 7
 
 - [x] Trước khi code: kiểm tra `AppConfig::load_for_benchmark` nhận config chỉ khai báo adapter `qualification_*` (feature `qualification-providers`). Ghi kết quả vào Comments. Nếu `validate_providers` từ chối, dừng và báo lại.
 - [x] `Target` và `Target::config_target()` như spec.

@@ -23,7 +23,7 @@ pub fn body_limit(max_image: usize, max_question: usize) -> DefaultBodyLimit {
             .saturating_add(128 * 1024),
     )
 }
-/// The Vision runtime (ADR 0171): the first loaded LLM runtime, by key, tagged `vision`; with a
+/// The Vision runtime (ADR 0183): the first loaded LLM runtime, by key, tagged `vision`; with a
 /// runtime manager, the first enabled database LLM provider, by key, tagged `vision`, held by a
 /// lease for the request.
 async fn vision_runtime(

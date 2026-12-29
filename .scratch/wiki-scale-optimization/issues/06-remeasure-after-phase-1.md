@@ -3,7 +3,7 @@
 Status: resolved
 Blocked by: 01, 04, 05
 Spec: ../spec.md (user story 8)
-Thiết kế: docs/knowledge/wiki-scale-optimization.md#thứ-tự-đề-xuất
+Thiết kế: .scratch/wiki-scale-optimization/design.md#thứ-tự-đề-xuất
 
 ## Mục tiêu
 

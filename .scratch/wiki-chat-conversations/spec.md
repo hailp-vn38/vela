@@ -2,7 +2,7 @@
 
 Status: ready-for-human
 
-Quyết định kiến trúc: [ADR 0139](../../docs/adr/0139-durable-wiki-conversations.md). Tiếp nối [spec Wiki Chat](../wiki-chat-graph/spec.md); chỉ triển khai sau khi `feat/wiki-chat-graph` đã merge.
+Quyết định kiến trúc: [ADR 0139](../../docs/adr/0196-wiki-storage-search-and-chat.md). Tiếp nối [spec Wiki Chat](../wiki-chat-graph/spec.md); chỉ triển khai sau khi `feat/wiki-chat-graph` đã merge.
 
 ## Problem Statement
 
@@ -67,7 +67,7 @@ Dùng **Wiki Conversation** (giao diện: "Hội thoại"), không dùng "sessio
 
 ### Dữ liệu
 
-Migration `0142`, thêm hai bảng. Hội thoại thuộc về deployment, không có cột chủ sở hữu, vì Admin chỉ có một danh tính ([ADR 0008](../../docs/adr/0008-trusted-lan-authentication.md)).
+Migration `0142`, thêm hai bảng. Hội thoại thuộc về deployment, không có cột chủ sở hữu, vì Admin chỉ có một danh tính ([ADR 0008](../../docs/adr/0188-device-admission-and-enrollment.md)).
 
 `wiki_conversations`: `id`, `title`, `created_at_ms`, `updated_at_ms`.
 
@@ -173,7 +173,7 @@ Nội dung trả về dùng `Cache-Control: no-store`.
 
 ### Answer Graph đã lưu
 
-Lưu ảnh chụp cuối cùng, không dựng lại khi mở. Ảnh chụp phản ánh đúng bằng chứng lúc trả lời, còn wiki có thể đã đổi. Đây không phải Graph Projection thứ hai: không có gì đọc nó ngoài việc hiển thị lại, và [ADR 0124](../../docs/adr/0124-wiki-wikilinks-graph-projection.md) không đổi.
+Lưu ảnh chụp cuối cùng, không dựng lại khi mở. Ảnh chụp phản ánh đúng bằng chứng lúc trả lời, còn wiki có thể đã đổi. Đây không phải Graph Projection thứ hai: không có gì đọc nó ngoài việc hiển thị lại, và [ADR 0124](../../docs/adr/0196-wiki-storage-search-and-chat.md) không đổi.
 
 Bấm node hoặc trích dẫn trỏ tới trang đã mất thì hiện thông báo trang không còn tồn tại. Câu trả lời vẫn đọc được.
 
@@ -195,7 +195,7 @@ Bấm node hoặc trích dẫn trỏ tới trang đã mất thì hiện thông b
 
 ### Tài liệu cập nhật khi triển khai
 
-`docs/api/knowledge-wiki-chat.md`, `docs/flows/14-knowledge-graph-v3.md`, phần "Ngoài phạm vi" và "Server không giữ phiên" của `docs/knowledge/wiki-chat-graph-design.md`, trạng thái ADR 0139 và ghi chú sửa đổi trên ADR 0138.
+`docs/api/knowledge-wiki-chat.md`, `docs/flows/14-wiki-graph-and-chat.md`, phần "Ngoài phạm vi" và "Server không giữ phiên" của `docs/flows/14-wiki-graph-and-chat.md`, trạng thái ADR 0139 và ghi chú sửa đổi trên ADR 0138.
 
 ## Testing Decisions
 

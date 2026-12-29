@@ -7,7 +7,7 @@ Blocked by: 01, 07
 
 ## Bối cảnh
 
-Mục 9.2, 9.3, 14.4 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Gộp ticket 14 cũ. Cần người để triển khai và kiểm trên homelab.
+Mục 9.2, 9.3, 14.4 của [tài liệu thiết kế](../../../docs/guides/browser-module.md). Gộp ticket 14 cũ. Cần người để triển khai và kiểm trên homelab.
 
 ## Việc cần làm
 

@@ -16,7 +16,7 @@ LLM causes reflect typed adapter errors. OpenAI-compatible non-streaming HTTP op
 | `/mcp-servers/{key}/test/connection` | `{}` | Saved server handshake observation |
 | `/mcp-servers/{key}/test/discover` | `{}` | Saved server complete tool catalog |
 
-`api_key` is write-only and mutually exclusive with `saved_credential:{key,expected_revision}`. An unsaved edit can reuse the saved credential only at the exact revision and compatible provider type/adapter or MCP key/auth/header. Conflicts fail before outbound traffic. Provider and MCP credential submission from the browser allows HTTP and HTTPS for create/edit, discovery and draft diagnostics, including non-loopback Admin endpoints. HTTP does not encrypt credentials in transit. MCP HTTP/LAN destinations remain permitted under ADR 0056; the UI warns when authentication travels over HTTP.
+`api_key` is write-only and mutually exclusive with `saved_credential:{key,expected_revision}`. An unsaved edit can reuse the saved credential only at the exact revision and compatible provider type/adapter or MCP key/auth/header. Conflicts fail before outbound traffic. Provider and MCP credential submission from the browser allows HTTP and HTTPS for create/edit, discovery and draft diagnostics, including non-loopback Admin endpoints. HTTP does not encrypt credentials in transit. MCP HTTP/LAN destinations remain permitted under ADR 0187; the UI warns when authentication travels over HTTP.
 
 Provider draft execution requires a configured Provider Runtime Manager and an explicit deployment memory estimate for the adapter. Draft identities have separate logical quotas and use the same global workload, physical resource sharing, memory, admission, terminal acknowledgement and quarantine policies as saved diagnostics. Without that manager/budget, testing fails with a controlled unavailable/configuration error. Existing saved Provider routes and VAD diagnostics are unchanged.
 
@@ -26,4 +26,4 @@ ASR accepts mono PCM16 WAV at an advertised adapter sample rate (currently 16 kH
 
 Provider Create has Test & Review; saved Detail executes real inference; unsaved Edit uses full canonical `config_json` and adapter schema. Runtime status is separate from last test result. MCP forms support draft tests before saving, and `/mcp/:key` exposes manual connection/discovery plus searchable, escaped tool schemas. Discovery remains separate from Agent approval. There is no automatic probe on GET/page mount.
 
-See the [Postman collection](00-all-apis.postman_collection.json), [credential ADR](../adr/0083-admin-managed-resource-credentials.md), [network ADR](../adr/0056-external-mcp-outbound-network-policy.md), and [RMCP ADR](../adr/0069-rmcp-external-mcp-protocol-engine.md).
+See the [Postman collection](00-all-apis.postman_collection.json), [credential ADR](../adr/0192-database-secrets-privacy-and-backup.md), [network ADR](../adr/0187-tools-and-mcp.md), and [RMCP ADR](../adr/0187-tools-and-mcp.md).

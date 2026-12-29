@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0159-single-provider-benchmark-module.md), quyết định 5
+Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0183-provider-adapters-models-and-benchmark.md), quyết định 5
 
 - [x] `benchmark/stats.rs:13`: `summarize(values) -> Option<MetricSummary>`, trả `None` khi rỗng. `p95`, `p99` thành `Option<f64>` với `#[serde(skip_serializing_if = "Option::is_none")]`. Giữ cách tính nearest-rank, `p50` và `median` như cũ.
 - [x] Caller trong `benchmark/provider/tts.rs` (`run_tts_benchmark`): `processing_ms`, `rtf` đã có ≥ 1 mẫu nên `expect` kèm lý do; `ttfa_ms`, `first_packet_ms`, `synthesis_with_delivery_ms`, `delivery_total_ms` dùng thẳng `Option`.

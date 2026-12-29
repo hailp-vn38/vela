@@ -2,7 +2,7 @@
 
 Status: resolved
 Spec: ../spec.md (user stories 1, 2)
-Thiết kế: docs/knowledge/wiki-scale-optimization.md#giai-đoạn-1-link-và-frontmatter-vào-sqlite (bước 6)
+Thiết kế: .scratch/wiki-scale-optimization/design.md#giai-đoạn-1-link-và-frontmatter-vào-sqlite (bước 6)
 
 ## Mục tiêu
 

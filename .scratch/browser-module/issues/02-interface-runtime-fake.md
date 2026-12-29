@@ -7,7 +7,7 @@ Blocked by: —
 
 ## Bối cảnh
 
-Mục 5, 7.1 và 14.3 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Invariant R1, R3, R5, R8.
+Mục 5, 7.1 và 14.3 của [tài liệu thiết kế](../../../docs/guides/browser-module.md). Invariant R1, R3, R5, R8.
 
 ## Việc cần làm
 

@@ -83,7 +83,7 @@ impl TtsWorkerRuntime {
     /// Starts a stream segment without blocking the caller. The first segment either starts,
     /// returns an opaque wait, or is refused. Once a stream owns its worker, later segments bypass
     /// admission and reuse the stream's permit (W7), so their errors are never Capacity Refusals.
-    /// `deadline == now` keeps the fail-fast behaviour of ADR-0009 without creating a wait.
+    /// `deadline == now` keeps the fail-fast behaviour of ADR-0182 without creating a wait.
     pub fn start_in_stream_or_wait(
         &self,
         stream: TtsStreamId,

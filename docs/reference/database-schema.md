@@ -6,12 +6,12 @@ Schema SQLite của control plane (`vela.db`). Nguồn: `crates/vela-server/migr
 
 | Kho | Sở hữu | Ghi chú |
 | --- | --- | --- |
-| `vela.db` | `vela-server` (SQLx) | Control plane; một process, filesystem local ([ADR 0073](../adr/0073-required-database-and-device-admission.md), [ADR 0064](../adr/0064-sqlite-contention-without-application-retry.md)) |
+| `vela.db` | `vela-server` (SQLx) | Control plane; một process, filesystem local ([ADR 0188](../adr/0188-device-admission-and-enrollment.md), [ADR 0192](../adr/0192-database-secrets-privacy-and-backup.md)) |
 | `orchestrator.db` + `owner.lock` | Crate `orchestrator` | Tasks/Jobs, session của agent nền; không nằm trong migration của server |
 | Wiki vault | `WikiEngine` | Markdown + index hybrid dẫn xuất, dựng lại được |
 | Memory vault | `MemoryCore` | Markdown + index dẫn xuất; khóa HMAC tombstone trong `_deployment` |
 
-ADR 0120 (ba database riêng) đã bị thay bởi [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md): control-plane giữ Devices, Reminders, Agents, Templates, Providers, Speakers, Transcripts; crate `orchestrator` giữ `orchestrator.db`.
+Control-plane giữ Devices, Reminders, Agents, Templates, Providers, Speakers, Transcripts; crate `orchestrator` giữ `orchestrator.db` ([ADR 0194](../adr/0194-background-tasks-orchestrator.md)).
 
 ## 2. Bảng theo miền
 
@@ -30,7 +30,7 @@ ADR 0120 (ba database riêng) đã bị thay bởi [ADR 0127](../adr/0127-orches
 | `admin_audit_events` | Audit mutation quản trị |
 | `history_messages` | Transcript lưu trữ |
 
-Credential dạng ciphertext gắn khóa tự nhiên theo [ADR 0083](../adr/0083-admin-managed-resource-credentials.md).
+Credential dạng ciphertext gắn khóa tự nhiên theo [ADR 0192](../adr/0192-database-secrets-privacy-and-backup.md).
 
 ### MCP và quyền tool
 
@@ -66,15 +66,15 @@ Credential dạng ciphertext gắn khóa tự nhiên theo [ADR 0083](../adr/0083
 
 ### Web crawl
 
-`crawl_flows`, `crawl_sessions`, `crawl_pages`, `crawl_runs` ([web-crawl-design](../web-crawl-design.md)).
+`crawl_flows`, `crawl_sessions`, `crawl_pages`, `crawl_runs` ([web-crawl](../guides/web-crawl.md)).
 
 ### Provider runtime
 
-`provider_runtime_memory_estimates`: bộ nhớ resident đã học theo dấu vân tay của runtime local. Mỗi dòng giữ `peak_bytes` lớn nhất từng đo và số lần đo (`samples`). Manager đọc bảng một lần khi khởi động. Xóa một dòng rồi khởi động lại để bỏ giá trị đã học bị sai ([ADR 0165](../adr/0165-adaptive-provider-runtime-memory-admission.md)).
+`provider_runtime_memory_estimates`: bộ nhớ resident đã học theo dấu vân tay của runtime local. Mỗi dòng giữ `peak_bytes` lớn nhất từng đo và số lần đo (`samples`). Manager đọc bảng một lần khi khởi động. Xóa một dòng rồi khởi động lại để bỏ giá trị đã học bị sai ([ADR 0184](../adr/0184-provider-runtime-memory-and-health.md)).
 
 ## 3. Bảng kế thừa (runtime Job cũ)
 
-Migration `0005_drop_legacy_job_tables` xóa 17 bảng của engine Job/plugin/Knowledge cũ (`job_*`, `plugin_*`, `core_plugin_settings`, `knowledge_proposals`, `knowledge_draft_resolutions`) mà [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md) đã thay bằng orchestrator. Bảng `jobs` còn trong schema nhưng không còn được dùng; `background_settings` và `knowledge_processing_settings` vẫn được đọc.
+Migration `0005_drop_legacy_job_tables` xóa 17 bảng của engine Job/plugin/Knowledge cũ (`job_*`, `plugin_*`, `core_plugin_settings`, `knowledge_proposals`, `knowledge_draft_resolutions`) mà [ADR 0194](../adr/0194-background-tasks-orchestrator.md) đã thay bằng orchestrator. Bảng `jobs` còn trong schema nhưng không còn được dùng; `background_settings` và `knowledge_processing_settings` vẫn được đọc.
 
 ## 4. Quy ước và ràng buộc
 
@@ -86,7 +86,7 @@ Migration `0005_drop_legacy_job_tables` xóa 17 bảng của engine Job/plugin/K
 
 ## 5. Migration
 
-- Forward-only, không có down migration ([ADR 0063](../adr/0063-forward-only-schema-migrations.md)).
+- Forward-only, không có down migration ([ADR 0192](../adr/0192-database-secrets-privacy-and-backup.md)).
 - Thêm migration: tạo `NNNN_tên.sql` với số kế tiếp trong `crates/vela-server/migrations/`, kiểm tra bằng test database của crate, và giữ truy vấn SQLx trong `database/`.
 - Backup trước khi nâng cấp: không thể hạ cấp schema.
 

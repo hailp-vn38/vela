@@ -142,7 +142,7 @@ pub(super) async fn import_bundle(
         .await?;
     }
 
-    // A server default names an enabled provider or an enabled Gateway model (ADR 0171). The
+    // A server default names an enabled provider or an enabled Gateway model (ADR 0183). The
     // bundle carries no defaults, so one the import leaves pointing elsewhere is cleared.
     sqlx::query(
         "DELETE FROM server_provider_defaults WHERE \

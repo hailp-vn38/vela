@@ -20,7 +20,7 @@ Mục 4.8 của tài liệu thiết kế. `waited_ms` và `voice_admission_refus
 
    Không log khi admit ngay mà không chờ. Không log khi wait bị huỷ.
 2. Histogram `waited_ms` theo `workload` và `outcome` (`granted`/`refused`) qua hệ metric hiện có của Provider Runtime Manager (`RuntimePhase` / metrics) hoặc nơi ghi metric Voice hiện có; chọn chỗ đang được export, không tạo hệ metric mới.
-3. Cập nhật `docs/voice-admission-wait.md` mục 4.8 nếu tên metric khác đề xuất.
+3. Cập nhật `docs/adr/0182-workers-capacity-and-admission.md` mục 4.8 nếu tên metric khác đề xuất.
 
 ## Acceptance
 

@@ -2,7 +2,7 @@
 
 Status: ready-for-human (tickets 02–10 resolved; ticket 01 and tickets 12–13 require human work; ticket 11 is blocked by browser-module prerequisites).
 
-Thiết kế: [docs/web-crawl-design.md](../../docs/web-crawl-design.md). Liên quan: [docs/chromium-browser-module-implementation-guide.md](../../docs/chromium-browser-module-implementation-guide.md) (module `browser`, chưa triển khai). Baseline: `ac6859fb`.
+Thiết kế: [docs/guides/web-crawl.md](../../docs/guides/web-crawl.md). Liên quan: [docs/guides/browser-module.md](../../docs/guides/browser-module.md) (module `browser`, chưa triển khai). Baseline: `ac6859fb`.
 
 ## Mục tiêu
 

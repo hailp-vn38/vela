@@ -6,7 +6,7 @@ Blocked by: 01
 
 ## Scope
 
-Giai đoạn 2 của [spec](../spec.md), mục 3.2 trong [thiết kế](../../../docs/tool-round-dispatch-redesign.md). Không đổi hành vi.
+Giai đoạn 2 của [spec](../spec.md), mục 3.2 trong [thiết kế](../../../docs/adr/0187-tools-and-mcp.md). Không đổi hành vi.
 
 - Tạo `session/actor/tools/async_call.rs` với `AsyncCallSpec`, `ToolSource` và `SessionActor::spawn_tool_call`.
 - Chuyển `drain_async_call_completions` từ `external.rs` sang file này.

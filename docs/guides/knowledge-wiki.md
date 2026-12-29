@@ -1,8 +1,8 @@
 # Knowledge Wiki
 
-Knowledge Wiki là kho tri thức Markdown do LLM xây dựng và duy trì, theo mô hình [LLM Wiki](../llm-wiki.md): thay vì truy xuất đoạn thô mỗi lần hỏi, agent **biên soạn một wiki bền vững, liên kết chéo** từ nguồn bạn đưa vào. Bạn lo nguồn và câu hỏi; agent lo tóm tắt, liên kết, lập chỉ mục.
+Knowledge Wiki là kho tri thức Markdown do LLM xây dựng và duy trì, theo mô hình LLM Wiki: thay vì truy xuất đoạn thô mỗi lần hỏi, agent **biên soạn một wiki bền vững, liên kết chéo** từ nguồn bạn đưa vào. Bạn lo nguồn và câu hỏi; agent lo tóm tắt, liên kết, lập chỉ mục.
 
-> **Hiện trạng tài liệu:** `docs/knowledge/*-v3*.md` mô tả nhánh Knowledge V3 cũ (plugin, `knowledge_index.db`, Review Queue riêng) và đã đánh dấu lỗi thời. Runtime hiện hành theo [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md): crate `wiki` sở hữu vault và index dẫn xuất. Hướng dẫn này theo runtime hiện hành.
+Crate `wiki` sở hữu vault và index dẫn xuất ([ADR 0196](../adr/0196-wiki-storage-search-and-chat.md)).
 
 ## 1. Mô hình ba lớp
 
@@ -12,7 +12,7 @@ Knowledge Wiki là kho tri thức Markdown do LLM xây dựng và duy trì, theo
 | **Wiki** (`wiki/`) | Trang tóm tắt, thực thể, khái niệm, tổng hợp, `index.md`, nhật ký | Agent (`wiki_root`) |
 | **Schema** | Quy ước: `SKILL.md` của Wiki (`wiki-page-format`, `wiki-taxonomy`, `wiki-ingest`...) | Bạn và agent cùng tinh chỉnh |
 
-Wiki khác [Memory](memory.md): Wiki là tri thức chung của deployment; Memory là sự kiện riêng theo Device, hai vault tách biệt ([ADR 0119](../adr/0119-memory-wiki-separated-ownership.md)).
+Wiki khác [Memory](memory.md): Wiki là tri thức chung của deployment; Memory là sự kiện riêng theo Device, hai vault tách biệt ([ADR 0198](../adr/0198-memory-core.md)).
 
 ## 2. Bật Wiki
 
@@ -45,11 +45,11 @@ Hỏi Wiki trong Studio, trả lời có trích dẫn và **Answer Graph** (đ�
 3. Hội thoại được lưu bền trong SQLite (tối đa 200 hội thoại, 100 tin nhắn; xóa cũ nhất khi đầy); server đọc lịch sử từ DB chứ không tin lịch sử do trình duyệt gửi. Mỗi lượt đang chạy được ghi `running`, restart đánh dấu `interrupted`. Xóa: `DELETE /knowledge/conversations/{id}`.
 4. Log và payload lỗi không chứa nội dung câu hỏi/đáp, nhưng DB có: bảo vệ như dữ liệu nhạy cảm. Hội thoại **không** có trong Backup Bundle di động; Full SQLite snapshot có.
 
-Chi tiết: [knowledge-wiki-chat](../api/knowledge-wiki-chat.md), [ADR 0138](../adr/0138-admin-read-only-wiki-chat-and-answer-graph.md), [ADR 0139](../adr/0139-durable-wiki-conversations.md).
+Chi tiết: [knowledge-wiki-chat](../api/knowledge-wiki-chat.md), [ADR 0196](../adr/0196-wiki-storage-search-and-chat.md).
 
 ## 5. Đồ thị và liên kết
 
-Wikilinks là **nguồn duy nhất** của cạnh trong đồ thị ([ADR 0124](../adr/0124-wiki-wikilinks-graph-projection.md)). `GET /knowledge/graph` hỗ trợ phạm vi Global, Local và Query (`?scope=query&q=…`: tìm trang liên quan cộng một bước Wikilink, loại trang hệ thống). Studio có Reading/Compose/Graph, backlinks, link treo. Vault tương thích Obsidian: mở thư mục `vault_dir` bằng Obsidian hoặc dùng [plugin Obsidian](../obsidian-plugin/README.md). Chart nhúng: [trading-chart-inline-spec-design](../knowledge/trading-chart-inline-spec-design.md).
+Wikilinks là **nguồn duy nhất** của cạnh trong đồ thị ([ADR 0196](../adr/0196-wiki-storage-search-and-chat.md)). `GET /knowledge/graph` hỗ trợ phạm vi Global, Local và Query (`?scope=query&q=…`: tìm trang liên quan cộng một bước Wikilink, loại trang hệ thống). Studio có Reading/Compose/Graph, backlinks, link treo. Vault tương thích Obsidian: mở thư mục `vault_dir` bằng Obsidian hoặc dùng [plugin Obsidian](obsidian-plugin.md). Trang nhúng chart bằng khối `trading-chart` trỏ tới file `.chart.json` trong vault.
 
 ## 6. Dùng Wiki từ giọng nói và agent ngoài
 
@@ -62,11 +62,11 @@ Wikilinks là **nguồn duy nhất** của cạnh trong đồ thị ([ADR 0124](
   allow_write = true
   token       = "…"        # hoặc read_token / write_token riêng
   ```
-  Xác thực `Authorization: Bearer <token>` hoặc `X-API-Key`; không dùng Admin token. Token quản lý qua `/system-mcp/knowledge/tokens`. Có kit cho agent ở [client-agent-wiki-kit](../knowledge/client-agent-wiki-kit/). Xem thêm [mcp.md](mcp.md).
+  Xác thực `Authorization: Bearer <token>` hoặc `X-API-Key`; không dùng Admin token. Token quản lý qua `/system-mcp/knowledge/tokens`. Có kit cho agent ở [client-agent-wiki-kit](../client-agent-wiki-kit). Xem thêm [mcp.md](mcp.md).
 
 ## 7. Đồng bộ git
 
-Sao lưu và đồng bộ vault bằng git:
+Bật ở Studio (server tự tạo deploy key), hoặc khai trong file config:
 
 ```toml
 [wiki.sync]
@@ -80,7 +80,7 @@ debounce_sec = 30
 max_file_mb  = 50
 ```
 
-- Dùng deploy key riêng cho repo ([wiki-git-sync-deploy-key](../knowledge/wiki-git-sync-deploy-key.md)); giữ file khóa quyền `600`.
+- Dùng deploy key riêng cho repo ([wiki-git-sync-deploy-key](../operations/wiki-git-sync-deploy-key.md)); giữ file khóa quyền `600`.
 - `GET /knowledge/sync` xem trạng thái (`idle`, `ahead`, `behind`); `POST /knowledge/sync` chạy một lần (409 `sync_in_progress` nếu đang chạy, `sync_disabled` nếu tắt); SSE `sync_status` trong `/knowledge/events`. Lỗi git trả mã `sync_*`, không lộ stderr.
 - Chi tiết: [knowledge-git-sync](../api/knowledge-git-sync.md).
 

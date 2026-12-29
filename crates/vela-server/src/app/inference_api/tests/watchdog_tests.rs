@@ -1,4 +1,4 @@
-//! The Request Limits of a gateway row bound one `/v1` call (ADR 0132): `first_byte` until the first
+//! The Request Limits of a gateway row bound one `/v1` call (ADR 0185): `first_byte` until the first
 //! event, `idle` after each event, `max_total` from the start. A cut ends the stream with `Timeout`.
 
 use super::chat_tests::{FakeLlm, Outcome};

@@ -7,7 +7,7 @@ Blocked by: —
 
 ## Bối cảnh
 
-Lỗi 8 ở mục 2.2 và mục 10 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md): login tương tác của Muse để lại tab treo.
+Lỗi 8 ở mục 2.2 và mục 10 của [tài liệu thiết kế](../../../docs/guides/browser-module.md): login tương tác của Muse để lại tab treo.
 
 ## Lý do không làm
 

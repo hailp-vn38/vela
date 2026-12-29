@@ -40,7 +40,7 @@ Mỗi header chỉ được xuất hiện một lần. Với Virtual Device củ
 | 429 | Vượt capacity của Studio Assistant |
 | 503 | Server đang tắt; admission DB, agent profile hoặc provider runtime bắt buộc không sẵn sàng |
 
-Device chưa đăng ký, khi enrollment bật, vào Enrollment Session riêng (hiển thị/phát mã sáu chữ số) thay vì Voice Session; xem [ADR 0074](../adr/0074-websocket-enrollment-session.md).
+Device chưa đăng ký, khi enrollment bật, vào Enrollment Session riêng (hiển thị/phát mã sáu chữ số) thay vì Voice Session; xem [ADR 0188](../adr/0188-device-admission-and-enrollment.md).
 
 ## 3. Handshake
 
@@ -149,7 +149,7 @@ Yêu cầu `session_id` không rỗng và field `event`:
 
 Một gói Opus uplink (16 kHz, mono, 60 ms) mỗi frame. Chỉ được nhận khi đang `Listening` (hoặc khi `Speaking` với barge-in Watch đã arm).
 
-Message sai schema, sai phase hoặc `type` lạ sau handshake chỉ bị log và bỏ qua, không đóng phiên ([ADR 0032](../adr/0032-protocol-fault-boundary.md)).
+Message sai schema, sai phase hoặc `type` lạ sau handshake chỉ bị log và bỏ qua, không đóng phiên ([ADR 0180](../adr/0180-voice-protocol-and-session.md)).
 
 ## 5. Message server → client
 
@@ -192,7 +192,7 @@ AwaitHello → Ready → Listening → Processing → Speaking → (Ready | List
 | 1011 | Khởi tạo runtime phiên thất bại |
 | 1013 | Hàng đợi điều khiển của phiên đầy |
 
-Kết nối mới của cùng Device ID thay thế phiên cũ, nhưng kết nối mới lỗi khởi tạo không làm hỏng phiên đang khỏe. `websocket.write_timeout_ms` (mẫu 10 000) giới hạn mỗi lần gửi tới peer ngừng đọc; `websocket.ping_interval_ms` mặc định `0` (không heartbeat, [ADR 0020](../adr/0020-transport-idle-activity.md)), nếu bật phải nhỏ hơn `idle_timeout_ms`.
+Kết nối mới của cùng Device ID thay thế phiên cũ, nhưng kết nối mới lỗi khởi tạo không làm hỏng phiên đang khỏe. `websocket.write_timeout_ms` (mẫu 10 000) giới hạn mỗi lần gửi tới peer ngừng đọc; `websocket.ping_interval_ms` mặc định `0` (không heartbeat, [ADR 0180](../adr/0180-voice-protocol-and-session.md)), nếu bật phải nhỏ hơn `idle_timeout_ms`.
 
 ## 8. Ví dụ phiên Auto
 
@@ -212,4 +212,4 @@ S→C  {"type":"tts","session_id":"abc","state":"stop"}
 
 ## Liên quan
 
-[Flow 01](../flows/01-websocket.md) · [VAD](../flows/02-vad.md) · [ASR](../flows/03-asr.md) · [TTS](../flows/05-tts.md) · [Interrupt](../flows/06-interrupt-cancellation.md) · [ADR 0004](../adr/0004-protocol-v1.md) · [Studio Assistant](../api/studio-assistant.md)
+[Flow 01](../flows/01-websocket.md) · [VAD](../flows/02-vad.md) · [ASR](../flows/03-asr.md) · [TTS](../flows/05-tts.md) · [Interrupt](../flows/06-interrupt-cancellation.md) · [ADR 0180](../adr/0180-voice-protocol-and-session.md) · [Studio Assistant](../api/studio-assistant.md)

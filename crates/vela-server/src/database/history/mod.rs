@@ -519,7 +519,7 @@ fn start_writer(database: &Database, config: &DatabaseHistoryConfig) -> HistoryW
 /// recovers on its own is the point of a best-effort side effect.  The loop ends only when the last
 /// session handle is gone, which is what turns a finished shutdown into a closed writer.  It is
 /// deliberately *not* tied to the shutdown token: a session still draining inside its grace deadline
-/// can keep archiving, which is the flush ADR 0066 allows.
+/// can keep archiving, which is the flush ADR 0179 allows.
 async fn writer_loop(
     database: Database,
     mut received: mpsc::Receiver<HistoryWrite>,

@@ -1,5 +1,5 @@
 //! Behaviour through the `MemoryCore` interface, on a real temporary directory and real SQLite.
-//! Files are only read directly where the vault on disk is the contract (ADR 0119): a vault owner
+//! Files are only read directly where the vault on disk is the contract (ADR 0198): a vault owner
 //! opens these files, and `MEMORY.md` and `tombstones.json` are specified by name.
 
 use super::apply::{FailAction, FailPoint};

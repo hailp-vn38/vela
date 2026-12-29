@@ -1,10 +1,10 @@
-# Local development broker for the Device Push Channel (ADR 0145), with the server and web app
+# Local development broker for the Device Push Channel (ADR 0190), with the server and web app
 # running on the host (cargo run / vite):
 #
 #   docker compose -f compose.yaml -f compose.dev-push.yaml --profile push up -d mosquitto
 #
 # The broker authenticates against its local password file and ACL; it never calls back to the
-# host server. Generate the shared password file/secrets once (docs/device-push-mqtt-setup.md). Ports
+# host server. Generate the shared password file/secrets once (docs/operations/device-push-mqtt.md). Ports
 # bind to loopback only; the Vite dev server proxies /mqtt-ws to 9001.
 services:
   mosquitto:

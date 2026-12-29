@@ -34,11 +34,11 @@
 ## Command
 
 ```bash
-./scripts/test-module.sh tts
+scripts/agent-test.sh targeted tts vela-server
 ```
 
-Với model/ONNX Runtime đã cài, chạy `scripts/test-phase4-reference-gate.sh` với
-`VOICE_ONNX_RUNTIME_LIB`. Để đối chiếu tiếng nhiễu ở packet đầu, đặt thêm
+Với model/ONNX Runtime đã cài, chạy binary `zerotts-core-check` với
+`VOICE_ONNX_RUNTIME_LIB` và các đường dẫn artifact ZeroTTS. Để đối chiếu tiếng nhiễu ở packet đầu, đặt thêm
 `ZEROTTS_DIAGNOSTIC_TEXT` bằng đúng câu gặp lỗi và
 `ZEROTTS_FIRST_PACKET_CAPTURE_DIR` tới thư mục đầu ra. Gate sẽ ghi
 `A-provider-48k.wav` (PCM thô), `B-resampled-24k.wav` (sau fade/FIR) và

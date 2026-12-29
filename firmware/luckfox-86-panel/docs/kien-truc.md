@@ -124,7 +124,7 @@ Giao thức đầy đủ: [websocket-protocol-v1](../../../docs/reference/websoc
 
 ### Tin tức
 
-- `src/net/news.c`: một luồng nền hỏi `/voice/news` mỗi 10 phút, hỏng thì thử lại sau 30 giây, và tải ảnh cho tối đa ba tin giao diện sắp hiện. Server đã cắt và giải mã ảnh, panel chỉ việc vẽ ([ADR 0176](../../../docs/adr/0176-news-for-devices.md)).
+- `src/net/news.c`: một luồng nền hỏi `/voice/news` mỗi 10 phút, hỏng thì thử lại sau 30 giây, và tải ảnh cho tối đa ba tin giao diện sắp hiện. Server đã cắt và giải mã ảnh, panel chỉ việc vẽ ([ADR 0199](../../../docs/adr/0199-news-and-web-collection.md)).
 - `src/ui/news/news_screen.c` là chồng báo, `news_page.c` là một tin, `news_parts.c` giữ bản chép tin, màu và phần vẽ chung. Đang mở một tin thì bản chép đứng yên, để tin không đổi dưới tay người đọc.
 - `voice_read()` đọc nhiều đoạn trong một phiên, mỗi đoạn một `direct_speech` cách nhau ít nhất 1,1 giây vì server chỉ nhận một lời mỗi giây. Đọc xong thì đóng phiên, không nghe tiếp. Màn tin theo `voice_reading()` để lật trang.
 
@@ -244,7 +244,7 @@ Device ID gửi lên server là MAC của `wlan0`. Không đọc được MAC th
 
 ## Cập nhật
 
-`src/net/update.c` hỏi server mỗi 15 phút, tải bản mới và kiểm tra SHA-256. `src/ui/shell/updater.c` cài lúc panel rảnh. Thiết kế chung với server: [firmware-update-design.md](../../../docs/firmware-update-design.md).
+`src/net/update.c` hỏi server mỗi 15 phút, tải bản mới và kiểm tra SHA-256. `src/ui/shell/updater.c` cài lúc panel rảnh. Luồng chung với server: [cập nhật firmware](../../../docs/guides/firmware-update.md).
 
 | `/usr/lib/vela/` | Nội dung |
 | --- | --- |

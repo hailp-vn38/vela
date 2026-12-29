@@ -1,6 +1,6 @@
 # Web crawl
 
-Crawl nhiều trang của một site theo lịch (hoặc chạy tay), có thể đăng nhập, rồi ghi nội dung thành file Markdown vào Wiki để Wiki Auto-Flow nạp. Thiết kế đầy đủ và các invariant: [web-crawl-design.md](../web-crawl-design.md) (có phần "proposed" ghi lúc thiết kế; mã đã triển khai theo [ADR 0162](../adr/0162-web-crawl-engine-boundary.md)).
+Crawl nhiều trang của một site theo lịch (hoặc chạy tay), có thể đăng nhập, rồi ghi nội dung thành file Markdown vào Wiki để Wiki Auto-Flow nạp. Quyết định: [ADR 0199](../adr/0199-news-and-web-collection.md).
 
 ## 1. Thành phần
 
@@ -139,6 +139,8 @@ authenticated: true
 ```
 
 Ghi nguyên tử (file tạm ẩn rồi rename) để Wiki Auto-Flow không đọc file dở. Trang không còn ở site gốc **không** bị xóa khỏi Wiki. Wiki Auto-Flow sẽ biên soạn các nguồn mới thành trang Wiki.
+
+Cookie jar chỉ giữ cookie thuộc `allowed_hosts`; import quá 32 KiB sau mã hóa base64 bị từ chối. `content_hash` tính trên chữ trong vùng `content_selector`, không tính trên cả HTML, để token hay quảng cáo đổi không làm trang bị coi là mới. Trang lồng thẻ sâu quá 512 tầng bị bỏ.
 
 ## 8. Bảo mật
 

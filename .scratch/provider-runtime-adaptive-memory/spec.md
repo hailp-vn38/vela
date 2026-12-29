@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Quyết định kiến trúc: [ADR 0165](../../docs/adr/0165-adaptive-provider-runtime-memory-admission.md), sửa một phần [ADR 0071](../../docs/adr/0071-versioned-provider-runtime-manager.md). ADR 0165 đang ở trạng thái Đề xuất. Chuyển ADR sang Chấp nhận và spec này sang `ready-for-agent` trước khi bắt đầu issue 01.
+Quyết định kiến trúc: [ADR 0165](../../docs/adr/0184-provider-runtime-memory-and-health.md), sửa một phần [ADR 0071](../../docs/adr/0184-provider-runtime-memory-and-health.md). ADR 0165 đang ở trạng thái Đề xuất. Chuyển ADR sang Chấp nhận và spec này sang `ready-for-agent` trước khi bắt đầu issue 01.
 
 ## Problem Statement
 
@@ -228,4 +228,4 @@ Upsert: `peak_bytes = max(peak_bytes, excluded.peak_bytes)`, `samples = samples 
 - `config.example.toml`: bảng `estimated_peak_bytes` thành ví dụ override, ghi rõ là tùy chọn.
 - `docs/reference/configuration.md`, mục `[provider_runtime]`. Ghi cách bỏ một giá trị đã học bị sai (M10).
 - `docs/development/extending.md` bước 5: khai báo `default_peak_bytes_per_replica` trong registration thay cho dòng config.
-- `docs/providers/opencode-free.md`: bỏ dòng estimate bắt buộc.
+- `docs/guides/opencode-free.md`: bỏ dòng estimate bắt buộc.

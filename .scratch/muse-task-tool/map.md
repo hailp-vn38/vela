@@ -16,7 +16,7 @@ Spec: [spec.md](spec.md). Base: 4315248cdb6019085bb02f509afa61e83d1efab9. Integr
 
 - [03 Catalog/Admin](issues/03-catalog.md): default OFF và live Muse provider selection; refresh discovery giữ Admin prompts; Admin HTTP, prompt upgrade, web UI/typecheck đã PASS.
 
-- [05 Docs](issues/05-docs.md) resolved: [ADR 0137](../../docs/adr/0137-subagent-owned-muse-task-sessions.md), glossary/README, [validation](../../docs/providers/muse-task-validation-2026-11-02.md) và [runbook](../../docs/providers/muse-task-runbook.md); stage0 có hai send cùng phiên, file kiểm checksum, history 200 và DELETE 2xx. Full runtime/restart/cleanup/quota vẫn NOT_RUN.
+- [05 Docs](issues/05-docs.md) resolved: [ADR 0137](../../docs/adr/0195-agents-and-job-skills.md), glossary/README, [validation](../../docs/providers/muse-task-validation-2026-11-02.md) và [runbook](../../docs/providers/muse-task-runbook.md); stage0 có hai send cùng phiên, file kiểm checksum, history 200 và DELETE 2xx. Full runtime/restart/cleanup/quota vẫn NOT_RUN.
 
 ## Fog
 

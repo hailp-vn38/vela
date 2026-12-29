@@ -2,7 +2,7 @@
 
 Status: wontfix
 Spec: ../spec.md (Out of Scope)
-Thiết kế: docs/gateway-provider-implementation.md, bước 7; Q3 (đã quyết định: không làm)
+Thiết kế: docs/adr/0185-llm-gateway-limits-and-usage.md, bước 7; Q3 (đã quyết định: không làm)
 
 ## Lý do không làm
 

@@ -1,13 +1,13 @@
 # Memory
 
-Memory là các **Fact** ngắn mà trợ lý nhớ riêng cho từng Device (sở thích, thông tin người dùng chủ động nhờ nhớ). Nó tách hẳn khỏi Wiki. Thiết kế: [ADR 0135](../adr/0135-memory-core-runtime.md), [ADR 0119](../adr/0119-memory-wiki-separated-ownership.md).
+Memory là các **Fact** ngắn mà trợ lý nhớ riêng cho từng Device (sở thích, thông tin người dùng chủ động nhờ nhớ). Nó tách hẳn khỏi Wiki. Thiết kế: [ADR 0198](../adr/0198-memory-core.md).
 
 ## 1. Nguyên tắc
 
 - **Mặc định tắt hoàn toàn:** *Memory* ở **Hệ thống → Cài đặt hệ thống** tắt và `memory_mode = off` cho mọi Device. Memory chỉ hoạt động khi bật **cả hai**.
 - **Một đường ghi duy nhất:** mọi đọc/ghi qua `MemoryCore`; không có tính năng tự học hay ghi nhớ suy diễn ngầm. Suy luận không âm thầm thành Memory.
 - **Vault Markdown riêng theo Device** (`[memory].vault_dir`), tách khỏi Wiki. `MEMORY.md` là bản dẫn xuất.
-- **Fact đã lưu có thể vào prompt của LLM** và do đó được gửi tới provider LLM. Đó là ngoại lệ chủ ý của [ADR 0024](../adr/0024-privacy-by-default.md), chỉ áp dụng cho Fact đã lưu có chủ đích, không áp dụng cho transcript, audio hay nội dung suy ra.
+- **Fact đã lưu có thể vào prompt của LLM** và do đó được gửi tới provider LLM. Đó là ngoại lệ chủ ý của [ADR 0192](../adr/0192-database-secrets-privacy-and-backup.md), chỉ áp dụng cho Fact đã lưu có chủ đích, không áp dụng cho transcript, audio hay nội dung suy ra.
 - **Phân vùng theo Device không phải bảo mật.** Server chỉ có token toàn cục, nên client trên LAN biết `device_id` có thể truy cập Memory của Device đó. Chấp nhận trên trusted LAN; cần xem lại nếu mở ra Internet.
 
 ## 2. Bật

@@ -436,7 +436,7 @@ Database tin trên máy phát triển: 601 tin, 14 nguồn, bốn chủ đề, k
 | Cỡ ảnh | phần lớn 720–1200 px; BBC 240, Guardian 140 | hai nguồn này dùng bố cục không ảnh |
 | Loại ảnh | JPEG, PNG, WebP; có tệp 7 MB | server phải thu nhỏ trước khi gửi |
 
-Vì vậy server chọn tin và thu nhỏ ảnh sẵn cho panel ([ADR 0176](../../../docs/adr/0176-news-for-devices.md)):
+Vì vậy server chọn tin và thu nhỏ ảnh sẵn cho panel ([ADR 0199](../../../docs/adr/0199-news-and-web-collection.md)):
 
 - Tin xếp theo thời điểm đăng thật, thiếu thì dùng lúc server lấy về. Các nguồn lần lượt, nên một nguồn đăng nhiều không chiếm hết tám tin.
 - Tóm tắt là đoạn RSS nếu đã đúng tiếng Việt, không thì đoạn mở đầu của bản tóm tắt, tối đa 320 ký tự. Bài chưa có thì panel ẩn tóm tắt.

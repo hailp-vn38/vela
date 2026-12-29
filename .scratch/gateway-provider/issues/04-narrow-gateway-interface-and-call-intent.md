@@ -3,7 +3,7 @@
 Status: resolved
 Blocked by: 01
 Spec: ../spec.md (user stories 28–32)
-Thiết kế: docs/gateway-provider-implementation.md, bước 5, 6; Q2, Q4 (đã quyết định)
+Thiết kế: docs/adr/0185-llm-gateway-limits-and-usage.md, bước 5, 6; Q2, Q4 (đã quyết định)
 
 Gộp vì cả ba đụng interface public của `llm-gateway` và `task_flow/model_gateway`: một vòng `package llm-gateway` + build `vela-server`. Chặn bởi 01 vì bỏ `strict_completion` chỉ đúng sau khi mọi caller chạy strict.
 
@@ -20,7 +20,7 @@ Thứ tự commit: (1) bước 5 thu hẹp interface, không đổi hành vi; (2
 **Q4: xoá nhóm ghim account.**
 - Xoá `GatewayLeases::pin`, `run_pinned`, `acquire_account_for_polling` (bản ở `leases/mod.rs` và ở `hub/lease.rs`), field `GatewayCallStream.account_key`, cùng test `run_pinned` trong `src/tests/gateway_call.rs`.
 - **Không đụng** `GatewayPin` (`hub/pins.rs`) và test `src/tests/account_pins.rs`: đó là ref `@account` (`GatewayBinding::Account`) đang dùng, không thuộc nhóm này dù cùng chữ "pin".
-- Cùng commit: sửa `docs/adr/0156-gateway-call-owns-refresh-and-failover.md` mục 5, bỏ `pin`, `run_pinned` khỏi danh sách interface (ghi lý do: ADR 0170 gỡ Job Session của Muse).
+- Cùng commit: sửa `docs/adr/0185-llm-gateway-limits-and-usage.md` mục 5, bỏ `pin`, `run_pinned` khỏi danh sách interface (ghi lý do: ADR 0170 gỡ Job Session của Muse).
 - `LeaseMode::Polling` chỉ `pin` dùng: xoá biến thể và nhánh `matches!(.., LeaseMode::Polling)` trong `leases/mod.rs`. Nếu `LeaseMode` chỉ còn `Normal` thì bỏ luôn enum và field `mode`. Hàm/biến thể khác chỉ nhóm này dùng: kiểm tra caller trước khi xoá; còn caller khác thì giữ.
 
 **Bước 6: luật gộp tham số (Q2).**

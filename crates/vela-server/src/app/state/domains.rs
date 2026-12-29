@@ -9,7 +9,7 @@ pub struct ModelProviders {
     pub runtime_manager: Option<Arc<crate::services::provider_runtime::ProviderRuntimeManager>>,
     pub database_snapshot: Option<Arc<DatabaseRuntimeSnapshot>>,
     /// Providers a session falls back to when neither its Template nor a stored server default
-    /// names one. Empty in a deployment, where defaults live in the database (ADR 0171); an
+    /// names one. Empty in a deployment, where defaults live in the database (ADR 0183); an
     /// injected test ProviderSet points every type at its single `test` instance.
     pub(crate) fallback_defaults: crate::config::EffectiveProviderBindings,
     pub(crate) build_context: Arc<crate::providers::ProviderBuildContext>,
@@ -18,7 +18,7 @@ pub struct ModelProviders {
     pub(crate) prewarm: Option<Arc<crate::services::provider_prewarm::ProviderPrewarm>>,
     /// Process-local provider health observations shared by Admin and provider traffic.
     pub(crate) health: crate::services::provider::health::ProviderHealth,
-    /// Model Packages downloaded from the Admin web (ADR 0171).
+    /// Model Packages downloaded from the Admin web (ADR 0183).
     pub(crate) packages: Arc<crate::services::provider::model_packages::ModelPackages>,
     /// Metadata-only token counters, shared by all materialized LLM adapters.
     pub(crate) llm_usage: Option<Arc<crate::services::llm_usage::LlmUsageLedger>>,

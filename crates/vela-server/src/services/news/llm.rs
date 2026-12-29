@@ -17,7 +17,7 @@ pub(crate) struct NewsLlmChoice {
     pub(crate) is_default: bool,
 }
 
-/// Provider ref of the server's default LLM, as stored on the Admin web (ADR 0171); empty when
+/// Provider ref of the server's default LLM, as stored on the Admin web (ADR 0183); empty when
 /// none is stored.
 pub(crate) async fn default_provider_ref(database: Option<&crate::database::Database>) -> String {
     let Some(database) = database else {

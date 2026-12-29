@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md)
+Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0190-device-push-presence-and-firmware.md)
 
 - [x] Hello khai báo khả năng reminders; firmware cũ không gửi thì server không gửi control mới.
 - [x] Phát âm thanh Direct Speech có nguồn gốc Reminder qua đường phát hiện có.

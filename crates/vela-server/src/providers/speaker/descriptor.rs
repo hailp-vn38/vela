@@ -93,7 +93,7 @@ pub static REGISTRATION: SpeakerAdapterRegistration =
     SpeakerAdapterRegistration::local(&DESCRIPTOR, super::local::LOCAL_REGISTRATION);
 
 /// Deterministic, model-free speaker adapter compiled only into the qualification
-/// build (ADR 0068). It is remote: there are no assets for the runtime manager to
+/// build (ADR 0183). It is remote: there are no assets for the runtime manager to
 /// prepare, and it is intentionally absent from the primary provider adapter registry.
 #[cfg(feature = "qualification-providers")]
 pub static QUALIFICATION_DESCRIPTOR: ProviderDescriptor = ProviderDescriptor {

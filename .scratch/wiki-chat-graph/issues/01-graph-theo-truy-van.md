@@ -22,4 +22,4 @@
 
 ## Answer
 
-Đã hoàn tất trên nhánh tích hợp: `d16861c1` (query graph), kiểm tra vault tạm ghi trong [nhật ký triển khai](../../../docs/knowledge/wiki-chat-graph-implementation.md). Ngưỡng `QUERY_GRAPH_MIN_SCORE = 0.12`. HTTP focus 2/2, web suite 427 test; rustfmt và diff check đạt. Việc gọi embedder được xác nhận theo đường mã `search_vector`, không có instrumentation đếm lời gọi.
+Đã hoàn tất trên nhánh tích hợp: `d16861c1` (query graph), kiểm tra vault tạm ghi trong [nhật ký triển khai](../../../docs/flows/14-wiki-graph-and-chat.md). Ngưỡng `QUERY_GRAPH_MIN_SCORE = 0.12`. HTTP focus 2/2, web suite 427 test; rustfmt và diff check đạt. Việc gọi embedder được xác nhận theo đường mã `search_vector`, không có instrumentation đếm lời gọi.

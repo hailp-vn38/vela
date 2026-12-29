@@ -24,7 +24,7 @@ Ba bí mật `auth.token`, `api.jwt_secret`, khóa JWT System MCP **phải khác
 - Không mở cổng 8000 trực tiếp ra Internet. Nếu cần truy cập từ xa, dùng VPN (Tailscale) hoặc proxy TLS.
 - Proxy: bật HTTPS, chuyển `Upgrade` cho WS, tắt/che query của `/voice/v1/` trong access log (ticket và `authorization` browser nằm ở query).
 - `[mcp.external.network].allowed_hosts` để giới hạn đích của External MCP; server không theo redirect.
-- Mosquitto/MQTT: dùng TLS (`8883`) và ACL tách tài khoản server/client ([push setup](../device-push-mqtt-setup.md)).
+- Mosquitto/MQTT: dùng TLS (`8883`) và ACL tách tài khoản server/client ([push setup](device-push-mqtt.md)).
 
 **Danh tính và quyền**
 - Đổi Admin Password mặc định `admin` ngay (Studio buộc ở lần đầu). Mật khẩu ≥ 8 ký tự. Đăng nhập sai bị giới hạn (5 lần/60 giây). Đổi mật khẩu hoặc `logout-all` vô hiệu mọi token cũ.
@@ -56,7 +56,7 @@ Ba bí mật `auth.token`, `api.jwt_secret`, khóa JWT System MCP **phải khác
 
 ## 4. Audit
 
-Mutation quản trị ghi `admin_audit_events` (tối thiểu, không chứa bí mật). Đọc qua `GET /api/admin/system/audit-logs` (phân trang). Xem [ADR 0058](../adr/0058-minimal-admin-mutation-audit.md).
+Mutation quản trị ghi `admin_audit_events` (tối thiểu, không chứa bí mật). Đọc qua `GET /api/admin/system/audit-logs` (phân trang). Xem [ADR 0193](../adr/0193-admin-api-auth-and-system-settings.md).
 
 ## 5. Checklist
 
@@ -71,4 +71,4 @@ Mutation quản trị ghi `admin_audit_events` (tối thiểu, không chứa bí
 
 ## Tham khảo
 
-[ADR 0051](../adr/0051-separate-authenticated-admin-api.md) · [ADR 0083](../adr/0083-admin-managed-resource-credentials.md) · [ADR 0056](../adr/0056-external-mcp-outbound-network-policy.md) · [ADR 0024](../adr/0024-privacy-by-default.md) · [Cấu hình](../reference/configuration.md)
+[ADR 0193](../adr/0193-admin-api-auth-and-system-settings.md) · [ADR 0192](../adr/0192-database-secrets-privacy-and-backup.md) · [ADR 0187](../adr/0187-tools-and-mcp.md) · [Cấu hình](../reference/configuration.md)

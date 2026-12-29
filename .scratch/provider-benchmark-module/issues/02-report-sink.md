@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0159-single-provider-benchmark-module.md), quyết định 6
+Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0183-provider-adapters-models-and-benchmark.md), quyết định 6
 
 - [x] Chuyển `write_json_value` (`bin/provider-bench.rs:183-216`) vào `benchmark/sink.rs`. `publish` gọi nó; không có output thì không làm gì.
 - [x] Dọn file tạm: xoá `.<name>.<pid>.tmp` khi ghi, `sync_all`, `hard_link` hoặc `rename` lỗi.

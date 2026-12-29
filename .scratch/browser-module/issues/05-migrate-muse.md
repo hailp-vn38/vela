@@ -7,7 +7,7 @@ Blocked by: 07
 
 ## Bối cảnh
 
-Mục 10 và 14 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Muse đã chỉ đăng nhập bằng import cookie (`import_cookie_session`); `login_pages` và `poll_pkce_session` không còn trong code. Chỗ còn dùng browser là fallback tier 3 (`extract_wss_via_chromium`) và `SharedMusePool`. Sửa lỗi 1, 2, 3, 10 của mục 2.2 (lỗi 7 xong ở ticket 07 cùng `browser::init`/`shutdown`). Invariant R1, R8.
+Mục 10 và 14 của [tài liệu thiết kế](../../../docs/guides/browser-module.md). Muse đã chỉ đăng nhập bằng import cookie (`import_cookie_session`); `login_pages` và `poll_pkce_session` không còn trong code. Chỗ còn dùng browser là fallback tier 3 (`extract_wss_via_chromium`) và `SharedMusePool`. Sửa lỗi 1, 2, 3, 10 của mục 2.2 (lỗi 7 xong ở ticket 07 cùng `browser::init`/`shutdown`). Invariant R1, R8.
 
 ## Việc cần làm
 

@@ -6,7 +6,7 @@
 
 Status: needs-triage
 
-Spec: [system-live](../spec.md) · [ADR 0146](../../../docs/adr/0146-system-live-snapshot-stream.md)
+Spec: [system-live](../spec.md) · [ADR 0146](../../../docs/adr/0193-admin-api-auth-and-system-settings.md)
 
 - [ ] Nghe `watch` số session đang hoạt động sẵn có trong `lifecycle` (drain).
 - [ ] Debounce 1 giây; vẫn giữ quy tắc chỉ tổng hợp khi có subscriber và không có hai lần tổng hợp chồng nhau.

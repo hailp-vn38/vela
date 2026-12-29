@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 
-Quyết định kiến trúc: [ADR 0140](../../docs/adr/0140-server-owned-task-recipes.md). Thiết kế giao diện: [task-recipe-ui.md](../../docs/task-recipe-ui.md). Tôn trọng ADR 0127, 0133, 0134 và 0136.
+Quyết định kiến trúc: [ADR 0140](../../docs/adr/0194-background-tasks-orchestrator.md). Thiết kế giao diện: [task-recipe-ui.md](../../docs/guides/jobs-and-skills.md). Tôn trọng ADR 0127, 0133, 0134 và 0136.
 
 ## Problem Statement
 

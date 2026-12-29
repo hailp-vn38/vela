@@ -35,7 +35,7 @@ services:
     ports:
       - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
 
-  # Device Push Channel broker (ADR 0145); enable with COMPOSE_PROFILES=push or --profile push.
+  # Device Push Channel broker (ADR 0190); enable with COMPOSE_PROFILES=push or --profile push.
   # Certificate paths come from the deployment (.env); the key must be readable by root.
   # Credentials are still required on both listeners; only the transport differs.
   mosquitto:

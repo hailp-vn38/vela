@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [system-live](../spec.md) · [ADR 0146](../../../docs/adr/0146-system-live-snapshot-stream.md) · [ADR 0141](../../../docs/adr/0141-admin-password-login-and-signed-web-tokens.md)
+Spec: [system-live](../spec.md) · [ADR 0146](../../../docs/adr/0193-admin-api-auth-and-system-settings.md) · [ADR 0141](../../../docs/adr/0193-admin-api-auth-and-system-settings.md)
 
 - [x] Helper giữ bearer của request và kiểm tra lại mỗi 5 giây: Password Login đang tắt, hoặc `AdminAuthState::accepts(bearer)` đúng. Điều kiện sai thì stream kết thúc không gửi thêm event.
 - [x] Token có `exp`: hẹn giờ kết thúc đúng tại `exp`.

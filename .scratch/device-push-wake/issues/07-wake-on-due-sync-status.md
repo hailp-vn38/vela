@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md)
+Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0190-device-push-presence-and-firmware.md)
 
 - [x] Admin API trả `wake_on_due` cho Reminder đang chờ mà lẽ ra là `pending`, khi tính năng bật.
 - [x] `acked`, `out_of_window`, `unsupported` giữ nguyên nghĩa và độ ưu tiên; tính năng tắt thì vẫn trả `pending`.

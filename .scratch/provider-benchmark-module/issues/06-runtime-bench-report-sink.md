@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0159-single-provider-benchmark-module.md), quyết định 9
+Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0183-provider-adapters-models-and-benchmark.md), quyết định 9
 
 - [x] `bin/provider-runtime-bench.rs`: thêm `--output`, `--overwrite` vào vòng đọc tham số (`:29-44`). Có `--output` thì `ReportSink::publish`; không thì `println!` như cũ.
 - [x] Không đổi tên trường hay giá trị trong JSON hiện tại.

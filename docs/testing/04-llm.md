@@ -32,5 +32,5 @@ Assert segmenter không phụ thuộc token boundary.
 ## Command
 
 ```bash
-./scripts/test-module.sh llm
+scripts/agent-test.sh targeted llm vela-server
 ```

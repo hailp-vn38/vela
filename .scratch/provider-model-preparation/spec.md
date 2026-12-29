@@ -2,7 +2,7 @@
 
 Status: resolved
 
-Nguồn: khảo sát flow tải model ngày 2026-11-16. Giữ nguyên các quyết định của [ADR 0076](../../docs/adr/0076-provider-owned-model-assets.md) (provider sở hữu model, boot cài model của mọi provider local đã khai báo, `build()` không tải file, integrity = file thường có size > 0) và phạm vi Speaker của [ADR 0147](../../docs/adr/0147-single-provider-adapter-registration.md) (Speaker không vào `REGISTRATIONS`). Từ vựng: [CONTEXT.md](../../CONTEXT.md) (Provider Asset Declaration, Provider Asset Manager, Provider Asset Download, Provider Factory, Provider Runtime Manager).
+Nguồn: khảo sát flow tải model ngày 2026-11-16. Giữ nguyên các quyết định của [ADR 0076](../../docs/adr/0183-provider-adapters-models-and-benchmark.md) (provider sở hữu model, boot cài model của mọi provider local đã khai báo, `build()` không tải file, integrity = file thường có size > 0) và phạm vi Speaker của [ADR 0147](../../docs/adr/0183-provider-adapters-models-and-benchmark.md) (Speaker không vào `REGISTRATIONS`). Từ vựng: [CONTEXT.md](../../CONTEXT.md) (Provider Asset Declaration, Provider Asset Manager, Provider Asset Download, Provider Factory, Provider Runtime Manager).
 
 Đường dẫn tính từ `crates/vela-server/src/`. Số dòng đúng tại ngày lập (2026-11-16).
 

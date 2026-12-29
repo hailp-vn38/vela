@@ -10,7 +10,7 @@ The current CPU, memory and root filesystem capacity visible to the server's ope
 _Avoid_: container utilization, model storage
 
 **Estimated Reservation**:
-The provider runtime capacity reserved according to estimated requirements; it is distinct from measured resident memory and must not be added to it. The one exception is admission: reservations of builds still queued or loading have not been allocated yet, so they are subtracted from measured available memory (ADR 0165).
+The provider runtime capacity reserved according to estimated requirements; it is distinct from measured resident memory and must not be added to it. The one exception is admission: reservations of builds still queued or loading have not been allocated yet, so they are subtracted from measured available memory (ADR 0184).
 _Avoid_: provider RAM usage, total RAM
 
 **Virtual Device**:
@@ -283,19 +283,19 @@ The `assets.rs` module beside a local provider declares the authoritative pinned
 _Avoid_: model manifest, artifact registry, database asset row
 
 **Provider Asset Manager**:
-The part of Provider Adapter Registration that declares the provider's model directory, reports through `installed(root)` whether every file is present, and ensures its files through `directory()` and `ensure_into(acquirer, root)`. Only Model Package downloads on the Admin web and provider-bench fetch files; boot, Provider Runtime Manager and built-in Speaker preparation only check that they are installed, and Provider Factory then resolves paths and builds without downloading (ADR 0171).
+The part of Provider Adapter Registration that declares the provider's model directory, reports through `installed(root)` whether every file is present, and ensures its files through `directory()` and `ensure_into(acquirer, root)`. Only Model Package downloads on the Admin web and provider-bench fetch files; boot, Provider Runtime Manager and built-in Speaker preparation only check that they are installed, and Provider Factory then resolves paths and builds without downloading (ADR 0183).
 _Avoid_: provider download, startup model scan, asset framework
 
 **Provider Model Preparation**:
-The blocking operation `prepare_models(adapter)` that looks up the adapter's local Provider Asset Manager, including built-in Speaker, and ensures its declared files using the shared model root and acquisition policy. It returns `NotRequired` when no local assets are declared, `Ready` with the elapsed duration when the files are ready, or an error that retains the adapter name and underlying asset failure. It is safe to call repeatedly; already-ready files are reused. `provider-bench` calls `prepare_models` for every benchmark target and includes the elapsed duration in its cold measurements; it is the only caller (ADR 0171).
+The blocking operation `prepare_models(adapter)` that looks up the adapter's local Provider Asset Manager, including built-in Speaker, and ensures its declared files using the shared model root and acquisition policy. It returns `NotRequired` when no local assets are declared, `Ready` with the elapsed duration when the files are ready, or an error that retains the adapter name and underlying asset failure. It is safe to call repeatedly; already-ready files are reused. `provider-bench` calls `prepare_models` for every benchmark target and includes the elapsed duration in its cold measurements; it is the only caller (ADR 0183).
 _Avoid_: model loader, asset service
 
 **Model Package**:
-The model files of one local adapter, in `models/<dir>` at its Provider Asset Declaration's pinned revision. The disk is the source of truth: a package is installed when every declared file is present. Admins download, cancel and delete packages on the Admin web; a download job lives in memory only. A local provider can be created only once its package is installed, and a package cannot be deleted while a provider uses its adapter (ADR 0171).
+The model files of one local adapter, in `models/<dir>` at its Provider Asset Declaration's pinned revision. The disk is the source of truth: a package is installed when every declared file is present. Admins download, cancel and delete packages on the Admin web; a download job lives in memory only. A local provider can be created only once its package is installed, and a package cannot be deleted while a provider uses its adapter (ADR 0183).
 _Avoid_: model bundle, asset download job table
 
 **Server Provider Default**:
-The provider the server uses for one of `vad`, `asr`, `llm` or `tts` when an Agent has no Template or its Template leaves that type unbound. Stored in the database (`server_provider_defaults`), chosen on the Admin web, and read in the admission transaction, so a change applies to new sessions only. It names an enabled database provider or, for `llm`, a Gateway Model; such a provider cannot be disabled or deleted. Vision has no default (ADR 0171).
+The provider the server uses for one of `vad`, `asr`, `llm` or `tts` when an Agent has no Template or its Template leaves that type unbound. Stored in the database (`server_provider_defaults`), chosen on the Admin web, and read in the admission transaction, so a change applies to new sessions only. It names an enabled database provider or, for `llm`, a Gateway Model; such a provider cannot be disabled or deleted. Vision has no default (ADR 0183).
 _Avoid_: provider_defaults config section, deployment default
 
 **Provider Asset**:
@@ -539,7 +539,7 @@ A runtime wrapper that exposes credentials only for request/provider constructio
 _Avoid_: ordinary debug string, clone/display implementation, telemetry label, persisted configuration
 
 **Secret Rotation Snapshot**:
-A credential lifecycle snapshot: the backing Provider Runtime retains the resolved secret for the resource lifetime; an admitted session holds a resource lease, and an External MCP Client retains the secret until disconnect. The resolver currently provides no credential generation, so remote/authenticated resources are not shared across desired versions; the secret of a resource in use is not silently rotated. (`GatewayAccount` OAuth/session bundles managed by `LlmGatewayHub` under [ADR 0130](docs/adr/0130-internal-llm-gateway-oauth-account-pools.md) follow their own single-flight proactive and pre-emission `401` renewal lifecycle rather than static secret snapshots.)
+A credential lifecycle snapshot: the backing Provider Runtime retains the resolved secret for the resource lifetime; an admitted session holds a resource lease, and an External MCP Client retains the secret until disconnect. The resolver currently provides no credential generation, so remote/authenticated resources are not shared across desired versions; the secret of a resource in use is not silently rotated. (`GatewayAccount` OAuth/session bundles managed by `LlmGatewayHub` under [ADR 0185](docs/adr/0185-llm-gateway-limits-and-usage.md) follow their own single-flight proactive and pre-emission `401` renewal lifecycle rather than static secret snapshots.)
 _Avoid_: per-request secret resolution, silent credential replacement on static providers
 
 **Credential-free Provider Config**:
@@ -587,7 +587,7 @@ A protocol close performed by the Voice Session itself when the drain deadline a
 _Avoid_: task abort, silent socket drop, ungraceful server shutdown
 
 **Idle Close**:
-A close with code 1001 that a Voice Session performs itself when no valid WebSocket frame has been received or sent within the transport idle window (ADR 0020). The server adds no heartbeat by default, so a session with no traffic in either direction ends; conversation inactivity alone never closes it. It is distinct from Controlled Close, which is driven by shutdown, and from a protocol fault.
+A close with code 1001 that a Voice Session performs itself when no valid WebSocket frame has been received or sent within the transport idle window (ADR 0180). The server adds no heartbeat by default, so a session with no traffic in either direction ends; conversation inactivity alone never closes it. It is distinct from Controlled Close, which is driven by shutdown, and from a protocol fault.
 _Avoid_: session timeout, conversation idle, server heartbeat to keep a session open, OS keepalive reliance
 
 **Liveness**:
@@ -794,7 +794,7 @@ _Avoid_: spoken approval, tool execution permission, automatic mutation
 
 ## Reminders and Direct Speech
 
-Thuật ngữ được định nghĩa trong [GLOSSARY.md](GLOSSARY.md#reminders-and-direct-speech). Các quyết định kiến trúc được ghi tại [ADR-0087](docs/adr/0087-device-owned-durable-reminders.md), [ADR-0088](docs/adr/0088-shared-session-direct-speech.md), [ADR-0089](docs/adr/0089-reminder-snapshot-sync-and-device-wake.md), [ADR-0090](docs/adr/0090-reminder-playback-ack-and-bounded-attempts.md) và [ADR-0091](docs/adr/0091-reminder-authorization-and-turn-context.md).
+Thuật ngữ được định nghĩa trong [GLOSSARY.md](GLOSSARY.md#reminders-and-direct-speech). Các quyết định kiến trúc được ghi tại [ADR 0189](docs/adr/0189-reminders.md) và [ADR 0181](docs/adr/0181-turns-speech-output-and-barge-in.md).
 
 **Bound Reminder Target**:
 The enabled physical Device belonging to the same Agent that an Admin temporarily binds to a live Studio Assistant Voice Session as the recipient of reminder mutations.
@@ -802,7 +802,7 @@ _Avoid_: Virtual Device reminder owner, spoken device name, permanent assistant 
 
 ## Background Tasks, Reminders, and Wiki Auto-Flow
 
-See [ADR 0127](docs/adr/0127-orchestrator-flow-task-and-wiki-runtime.md) and [GLOSSARY.md](GLOSSARY.md#background-tasks-reminders-and-wiki-auto-flow).
+See [ADR 0194](docs/adr/0194-background-tasks-orchestrator.md) and [GLOSSARY.md](GLOSSARY.md#background-tasks-reminders-and-wiki-auto-flow).
 
 **Background Settings**:
 Deployment-wide configuration and revisioned Admin state controlling whether Background Task execution is enabled and reporting the active Orchestrator model and available Root Agents.
@@ -813,7 +813,7 @@ The nine server-owned builtins (`task_create`, `task_followup`, `task_list`, `ta
 _Avoid_: `server_create_job`, MCP Tool, automatic Job at WS connect
 
 **Background Task**:
-A durable unit of background or scheduled agent work owned by `TaskManager`, independent of the Voice Session or Admin request that initiated it; projected onto `/api/admin/jobs*` for Admin Web compatibility.
+A durable unit of background or scheduled agent work owned by the Orchestrator, independent of the Voice Session or Admin request that initiated it; projected onto `/api/admin/jobs*` for Admin Web compatibility.
 _Avoid_: Conversational Turn, Plugin Operation Job
 
 **Task Follow-up**:
@@ -838,29 +838,29 @@ _Avoid_: synchronous HTTP ingest, unverified direct Wiki write
 
 ### Knowledge and Wiki language
 
-For Wiki Page, Source, Knowledge Revision, Memory Fact, Memory Summary, Memory Vault, Memory Scope, Memory Proposal, Memory Receipt, Forget Tombstone, Search Projection, Physical Knowledge Folder, Raw Working Note, Wiki Link, Backlink, and Graph Projection, use the definitions in [GLOSSARY.md](GLOSSARY.md#knowledge-and-memory-v3). Memory runtime decisions are in [ADR 0135](docs/adr/0135-memory-core-runtime.md).
+For Wiki Page, Source, Knowledge Revision, Memory Fact, Memory Summary, Memory Vault, Memory Scope, Memory Proposal, Memory Receipt, Forget Tombstone, Search Projection, Physical Knowledge Folder, Raw Working Note, Wiki Link, Backlink, and Graph Projection, use the definitions in [GLOSSARY.md](GLOSSARY.md#knowledge-and-memory-v3). Memory runtime decisions are in [ADR 0198](docs/adr/0198-memory-core.md).
 
 ## Multi-Channel Notifications
 
 For Notification, Notification Inbox, Notification Channel, Notification Channel Policy, and Channel Delivery Attempt, use the definitions in [GLOSSARY.md](GLOSSARY.md#multi-channel-notifications).
 
-For Device Push Channel, Broker Service Login, Push Client Login, Wake Signal, Device Key, Device Presence, and Presence Beat, use the definitions in [GLOSSARY.md](GLOSSARY.md#reminders-and-direct-speech). See [ADR 0145](docs/adr/0145-device-push-channel-mqtt-wake-signal.md), [ADR 0150](docs/adr/0150-device-presence-through-device-push-channel.md), [ADR 0153](docs/adr/0153-device-push-static-broker-credentials.md), `.scratch/device-presence/`, and `.scratch/device-push-static-credentials/`.
+For Device Push Channel, Broker Service Login, Push Client Login, Wake Signal, Device Key, Device Presence, and Presence Beat, use the definitions in [GLOSSARY.md](GLOSSARY.md#reminders-and-direct-speech). See [ADR 0190](docs/adr/0190-device-push-presence-and-firmware.md), `.scratch/device-presence/`, and `.scratch/device-push-static-credentials/`.
 
 ## System Observability & Structured Logs
 
-For Structured Log Entry, Correlation Context, Log Ring Buffer, Live Log Stream, System Status, System Live Snapshot, and System Live Stream, use the definitions in [GLOSSARY.md](GLOSSARY.md#system-observability--structured-logs). See [ADR 0146](docs/adr/0146-system-live-snapshot-stream.md); spec: `.scratch/system-live/`.
+For Structured Log Entry, Correlation Context, Log Ring Buffer, Live Log Stream, System Status, System Live Snapshot, and System Live Stream, use the definitions in [GLOSSARY.md](GLOSSARY.md#system-observability--structured-logs). See [ADR 0193](docs/adr/0193-admin-api-auth-and-system-settings.md); spec: `.scratch/system-live/`.
 
 ## Internal LLM Gateway & OAuth Accounts
 
-See [ADR 0130](docs/adr/0130-internal-llm-gateway-oauth-account-pools.md). For Gateway Account, Gateway Account Pool, Gateway Binding, Gateway Lease, Gateway Call, Gateway Attempt, Committed Attempt, Account Health, and OAuth Login Session, use the definitions in [GLOSSARY.md](GLOSSARY.md#internal-llm-gateway--oauth-accounts). The runtime hub lives in the crate `crates/llm-gateway` (`LlmGatewayHub`, `Gateway`), the provider of a `gateway:<model ref>` ref in `providers::gateway_llm`, and the Admin HTTP surface in `app::admin::llm_gateway` (`/api/admin/llm-gateway/*`). The model catalog and Model Ref are defined in [ADR 0169](docs/adr/0169-llm-gateway-crate-and-single-provider.md).
+See [ADR 0185](docs/adr/0185-llm-gateway-limits-and-usage.md). For Gateway Account, Gateway Account Pool, Gateway Binding, Gateway Lease, Gateway Call, Gateway Attempt, Committed Attempt, Account Health, and OAuth Login Session, use the definitions in [GLOSSARY.md](GLOSSARY.md#internal-llm-gateway--oauth-accounts). The runtime hub lives in the crate `crates/llm-gateway` (`LlmGatewayHub`, `Gateway`), the provider of a `gateway:<model ref>` ref in `providers::gateway_llm`, and the Admin HTTP surface in `app::admin::llm_gateway` (`/api/admin/llm-gateway/*`).
 
-Proposed restructuring: [ADR 0156](docs/adr/0156-gateway-call-owns-refresh-and-failover.md) makes the Gateway Call the only owner of refresh-on-`401`, outcome reporting, and pool failover, splits a data-plane `GatewayLeases` from the control-plane hub, and gives each HTTP vendor a `WireAdapter`. Design: [docs/llm-gateway-call-redesign.md](docs/llm-gateway-call-redesign.md); spec: `.scratch/llm-gateway-call/`.
+The Gateway Call is the only owner of refresh-on-`401`, outcome reporting, and pool failover ([ADR 0185](docs/adr/0185-llm-gateway-limits-and-usage.md)). It splits a data-plane `GatewayLeases` from the control-plane hub, and gives each HTTP vendor a `WireAdapter`. Spec: `.scratch/llm-gateway-call/`.
 
-Proposed: [ADR 0160](docs/adr/0160-inference-api.md) adds the Inference API, a public `/v1` surface in the OpenAI wire format (Chat Completions, stateless Responses, Models) over Gateway Models, authenticated by an Inference API Key and addressed by API Model Id or API Model Alias (see [GLOSSARY.md](GLOSSARY.md#internal-llm-gateway--oauth-accounts)). The deep module lives in `services::inference_api` (speech over the TTS providers in `services::inference_api::speech`, [ADR 0174](docs/adr/0174-inference-api-speech.md)), the pure wire translators in `app::inference_api::translate` (`openai_chat`, `openai_responses`), and the Admin HTTP surface in `app::admin::inference_api` (`/api/admin/inference-api/*`). Spec: `.scratch/inference-api/`.
+[ADR 0186](docs/adr/0186-inference-api.md) adds the Inference API, a public `/v1` surface in the OpenAI wire format (Chat Completions, stateless Responses, Models) over Gateway Models, authenticated by an Inference API Key and addressed by API Model Id or API Model Alias (see [GLOSSARY.md](GLOSSARY.md#internal-llm-gateway--oauth-accounts)). The deep module lives in `services::inference_api` (speech over the TTS providers in `services::inference_api::speech`), the pure wire translators in `app::inference_api::translate` (`openai_chat`, `openai_responses`), and the Admin HTTP surface in `app::admin::inference_api` (`/api/admin/inference-api/*`). Spec: `.scratch/inference-api/`.
 
 ## Database Backup & Transactional Restore
 
-See [ADR 0131](docs/adr/0131-database-backup-export-and-transactional-import.md). For Database Backup Bundle, Database Snapshot, and Backup Inspection, use the definitions in [GLOSSARY.md](GLOSSARY.md#database-backup--transactional-restore). The backup engine lives in `database::backup` and the Admin HTTP surface in `app::admin::system` (`/api/admin/system/backup/*`).
+See [ADR 0192](docs/adr/0192-database-secrets-privacy-and-backup.md). For Database Backup Bundle, Database Snapshot, and Backup Inspection, use the definitions in [GLOSSARY.md](GLOSSARY.md#database-backup--transactional-restore). The backup engine lives in `database::backup` and the Admin HTTP surface in `app::admin::system` (`/api/admin/system/backup/*`).
 
 
 

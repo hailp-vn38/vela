@@ -8,7 +8,7 @@ Gồm: migration thêm bản ghi singleton trạng thái đăng nhập, seed m�
 
 Ticket này chưa chặn theo cờ phải đổi mật khẩu; token cấp từ mật khẩu mặc định gọi được mọi route. Ticket 02 thêm việc chặn.
 
-Xem spec: [Mô hình](../spec.md#mô-hình), [Admin Web Token](../spec.md#admin-web-token), [Xác thực Admin API](../spec.md#xác-thực-admin-api), [Chống dò mật khẩu](../spec.md#chống-dò-mật-khẩu). Quyết định: [ADR 0141](../../../docs/adr/0141-admin-password-login-and-signed-web-tokens.md).
+Xem spec: [Mô hình](../spec.md#mô-hình), [Admin Web Token](../spec.md#admin-web-token), [Xác thực Admin API](../spec.md#xác-thực-admin-api), [Chống dò mật khẩu](../spec.md#chống-dò-mật-khẩu). Quyết định: [ADR 0141](../../../docs/adr/0193-admin-api-auth-and-system-settings.md).
 
 **Blocked by:** None (can start immediately).
 

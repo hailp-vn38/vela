@@ -4,7 +4,7 @@
 
 Có thể phát hành chung một phiên bản với ticket 03. **Publish lên crates.io cần người duyệt.**
 
-Xem spec: [Skill Tool Requirement](../spec.md#skill-tool-requirement-adr-0144); [ADR 0144](../../../docs/adr/0144-job-skill-tool-requirements.md).
+Xem spec: [Skill Tool Requirement](../spec.md#skill-tool-requirement-adr-0144); [ADR 0144](../../../docs/adr/0195-agents-and-job-skills.md).
 
 **Blocked by:** không
 

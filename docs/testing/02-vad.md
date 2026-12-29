@@ -39,5 +39,5 @@
 ## Command
 
 ```bash
-./scripts/test-module.sh vad
+scripts/agent-test.sh targeted vad vela-server
 ```

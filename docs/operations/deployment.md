@@ -120,7 +120,7 @@ Server và client dùng hai tài khoản broker riêng ở **Hệ thống → C�
 - Broker ngoài (HiveMQ Cloud): `broker_url = "mqtts://<host>:8883"`, `endpoint = "<host>:8883"`, `web_endpoint = "wss://<host>:8884/mqtt"` nếu trình duyệt kết nối trực tiếp. Không cần Docker.
 - Mosquitto trong Compose: `install.sh` đã tạo password/ACL nhưng không tạo chứng chỉ TLS. Đặt `MQTT_TLS_CERT` và `MQTT_TLS_KEY` trong `.env` (mặc định `docker/mosquitto/tls/fullchain.pem` và `privkey.pem`); thiếu hai file này thì Mosquitto không khởi động. Sau đó thêm `COMPOSE_PROFILES=push` vào `.env` rồi `docker compose up -d`. Trên web đặt địa chỉ broker cho server `mqtt://mosquitto:1883`, tài khoản `vela-server` và `vela-device`; TLS công khai `8883`.
 
-Hướng dẫn đầy đủ: [device-push-mqtt-setup.md](../device-push-mqtt-setup.md).
+Hướng dẫn đầy đủ: [device-push-mqtt-setup.md](device-push-mqtt.md).
 
 ## 6. Mạng, HTTPS và microphone
 

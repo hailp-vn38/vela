@@ -8,7 +8,7 @@
 
 Làm và test trong repo thư viện; thử từ server bằng `[patch.crates-io]` tạm. **Publish lên crates.io cần người duyệt.**
 
-Xem spec: [Một cách quét Skill Catalog](../spec.md#một-cách-quét-skill-catalog-adr-0142); [ADR 0142](../../../docs/adr/0142-single-skill-discovery-and-builtin-skill-upgrades.md).
+Xem spec: [Một cách quét Skill Catalog](../spec.md#một-cách-quét-skill-catalog-adr-0142); [ADR 0142](../../../docs/adr/0195-agents-and-job-skills.md).
 
 **Blocked by:** không
 

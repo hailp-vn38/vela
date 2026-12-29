@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [system-live](../spec.md) · [ADR 0146](../../../docs/adr/0146-system-live-snapshot-stream.md)
+Spec: [system-live](../spec.md) · [ADR 0146](../../../docs/adr/0193-admin-api-auth-and-system-settings.md)
 
 - [x] `OverviewView.vue`, `SystemView.vue`, `SystemMonitorPage.vue`, `SystemRuntimePage.vue` bỏ các timer resources/status và xử lý `visibilitychange` riêng; đồng hồ hiển thị vẫn ở Overview.
 - [x] Lịch sử CPU riêng ở Overview và Monitor được thay bằng `cpuHistory`; mỗi trang tự cắt số điểm cần vẽ.

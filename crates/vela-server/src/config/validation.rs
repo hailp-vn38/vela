@@ -1083,7 +1083,7 @@ fn require_instance<T>(
     id: &str,
     instances: &std::collections::BTreeMap<String, T>,
 ) -> Result<(), ConfigError> {
-    // An empty key sets no file default; the Admin web chooses it instead (ADR 0171).
+    // An empty key sets no file default; the Admin web chooses it instead (ADR 0183).
     if id.is_empty() || instances.contains_key(id) {
         Ok(())
     } else {
@@ -1122,7 +1122,7 @@ fn validate_deployment(config: &AppConfig) -> Result<(), ConfigError> {
 #[path = "validation_tests.rs"]
 mod tests;
 
-/// Providers and their defaults live in the database (ADR 0171). A server config that still
+/// Providers and their defaults live in the database (ADR 0183). A server config that still
 /// declares them is refused, so nothing in the file is silently ignored.
 fn reject_file_providers(text: &str) -> Result<(), ConfigError> {
     let root = toml::from_str::<toml::Table>(text).unwrap_or_default();

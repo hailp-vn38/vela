@@ -1,6 +1,6 @@
 # Tác vụ nền (Jobs), Task Recipes và Skills
 
-Jobs là công việc chạy ngoài lượt hội thoại: nghiên cứu, thu thập nguồn, báo cáo, biên soạn Wiki, nhắc việc. Chúng tiếp tục chạy độc lập với Voice Session hay request Admin đã tạo chúng. Nền tảng: [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md), [Flow 16](../flows/16-task-flow-multi-kind-artifacts.md).
+Jobs là công việc chạy ngoài lượt hội thoại: nghiên cứu, thu thập nguồn, báo cáo, biên soạn Wiki, nhắc việc. Chúng tiếp tục chạy độc lập với Voice Session hay request Admin đã tạo chúng. Nền tảng: [ADR 0194](../adr/0194-background-tasks-orchestrator.md), [Flow 16](../flows/16-task-flow-multi-kind-artifacts.md).
 
 ## 1. Mô hình
 
@@ -55,20 +55,23 @@ Từ giọng nói, agent dùng các builtin `task_create`, `task_followup`, `tas
 - Run chờ (retry hoặc chờ người dùng) được lưu bền.
 - Task nguồn Voice có ngân sách ngắn (năm phút); công việc dài nên tạo từ Studio/API.
 
-Tham khảo: [ADR 0133](../adr/0133-durable-waiting-retry-and-job-budgets.md), ADR 0134 (`docs/adr/`), [agent-job-durability-redesign](../agent-job-durability-redesign.md).
+Tham khảo: [ADR 0194](../adr/0194-background-tasks-orchestrator.md).
 
 ## 5. Task Recipes
 
-Recipe là quy trình **do server định nghĩa trong code**, không do LLM hay Admin sinh ra ([ADR 0140](../adr/0140-server-owned-task-recipes.md)). Rust giữ thứ tự bước; LLM chỉ làm bước cần phán đoán. Lợi ích: lặp lại ổn định, ít token, không chạm step cap giữa chừng.
+Recipe là quy trình **do server định nghĩa trong code**, không do LLM hay Admin sinh ra ([ADR 0194](../adr/0194-background-tasks-orchestrator.md)). Rust giữ thứ tự bước; LLM chỉ làm bước cần phán đoán. Lợi ích: lặp lại ổn định, ít token, không chạm step cap giữa chừng.
 
 - Hai loại bước: **Tool Step** (gọi tool trực tiếp) và **Agent Step** (giao một Sub-Agent với prompt dựng từ template).
 - Recipe được ghim phiên bản (`<recipe_id>@<version>`); Task đang resume mà phiên bản không còn thì trả `RECIPE_VERSION_UNAVAILABLE`, không chạy sang phiên bản khác.
 - Lô lặp (ví dụ thu thập nhiều mục) nằm trong Collection Ledger.
-- Danh mục: `GET /background/recipes`. UI: [task-recipe-ui](../task-recipe-ui.md). Ví dụ: thu thập playlist/nhiều nguồn vào Wiki ([Flow 17](../flows/17-batch-source-collection.md)). Số liệu nền: [task-recipes-baseline](../task-recipes-baseline.md).
+- Danh mục: `GET /background/recipes`. Ví dụ: thu thập playlist/nhiều nguồn vào Wiki ([Flow 17](../flows/17-batch-source-collection.md)).
+- Form trong Studio dựng từ `params_schema`: `string` (thêm `format: uri` cho URL), `integer` có `minimum`/`maximum`, `boolean`, `enum` hoặc `x-options-source` cho lựa chọn động, `array<string>` mỗi dòng một mục. Server vẫn kiểm lại; lỗi có `validation_path` hiện cạnh trường.
+- Recipe thu thập video nhận **một** trong hai: URL playlist, hoặc danh sách tối đa 50 URL YouTube. Ô **Ingest vào Wiki sau khi thu thập** mặc định tắt: video vẫn lưu trong `sources/`, nhưng Auto-Flow bỏ qua cho đến khi bạn yêu cầu.
+- Trang chi tiết Job hiện từng bước của recipe phía trên timeline. Studio không tạo, sửa hay đặt lịch recipe.
 
 ## 6. Skills
 
-Skill là thư mục `skills/<id>/SKILL.md`, là **nguồn sự thật duy nhất** cho cả server và thư viện agent; không có bảng skill trong database ([ADR 0128](../adr/0128-admin-managed-job-skill-catalog.md), [ADR 0142](../adr/0142-single-skill-discovery-and-builtin-skill-upgrades.md)).
+Skill là thư mục `skills/<id>/SKILL.md`, là **nguồn sự thật duy nhất** cho cả server và thư viện agent; không có bảng skill trong database ([ADR 0195](../adr/0195-agents-and-job-skills.md)).
 
 ### Định dạng
 
@@ -106,7 +109,7 @@ Nội dung Markdown: cổng điều kiện, quy trình, giới hạn cứng, ví
 1. Tạo `skills/<id>/SKILL.md` (hoặc qua Studio) với `name` trùng thư mục.
 2. Viết `description` theo dạng "Load when …".
 3. Khai `requires_tools` đúng tên tool; skill lạ trong quyền agent chỉ bị thu hẹp, không gây lỗi.
-4. Gán skill cho Sub-Agent cần dùng (Admin Sub-Agent catalog, [ADR 0129](../adr/0129-admin-managed-subagent-catalog.md)).
+4. Gán skill cho Sub-Agent cần dùng (Admin Sub-Agent catalog, [ADR 0195](../adr/0195-agents-and-job-skills.md)).
 5. Thử bằng một Job nhỏ; kiểm tra sự kiện trong timeline.
 
 ## 7. Sub-Agent

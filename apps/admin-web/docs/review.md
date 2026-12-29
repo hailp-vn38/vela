@@ -102,7 +102,7 @@ Nguồn: [deleteProvider:776](../src/stores/admin.ts#L776), đối chiếu [Prov
 
 - **What this is:** Catalog unlink từng Template trước khi delete Provider; detail page chặn delete khi còn usage.
 - **Problem:** Với Provider dùng bởi hai Template, unlink thứ nhất thành công nhưng request thứ hai/final DELETE thất bại vì network/conflict/reference mới. Provider còn tồn tại nhưng cấu hình Template đã bị đổi, thao tác không rollback. Cache chưa đầy đủ ở finding 8 làm tình huống final `provider_in_use` dễ gặp hơn.
-- **Fix:** Dùng cùng hành vi chặn delete khi usage còn như detail page và yêu cầu unlink tường minh trước. Đây là thay đổi nhỏ, giữ conditional hard-delete theo ADR 0070, không cần thêm transaction protocol ở frontend.
+- **Fix:** Dùng cùng hành vi chặn delete khi usage còn như detail page và yêu cầu unlink tường minh trước. Đây là thay đổi nhỏ, giữ conditional hard-delete theo ADR 0192, không cần thêm transaction protocol ở frontend.
 - **If we skip it:** Một delete thất bại vẫn có thể gỡ Provider khỏi pipeline; operator cần tự khôi phục binding đã mất.
 
 **Evidence:** Static trace: awaited unlink loop rồi GET/DELETE, catch chỉ hiển thị lỗi; không có rollback. Backend cố ý không cascade unlink.

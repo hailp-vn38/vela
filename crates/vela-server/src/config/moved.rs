@@ -1,4 +1,4 @@
-//! Config keys that moved to System settings on the Admin web (ADR 0173).
+//! Config keys that moved to System settings on the Admin web (ADR 0193).
 
 use super::ConfigError;
 

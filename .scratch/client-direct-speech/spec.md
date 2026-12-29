@@ -2,7 +2,7 @@
 
 Status: needs-triage
 
-Liên quan: [ADR 0161](../../docs/adr/0161-client-direct-speech-message.md) (quyết định của tính năng này), [ADR 0088](../../docs/adr/0088-shared-session-direct-speech.md) (đường Direct Speech dùng chung).
+Liên quan: [ADR 0161](../../docs/adr/0181-turns-speech-output-and-barge-in.md) (quyết định của tính năng này), [ADR 0088](../../docs/adr/0181-turns-speech-output-and-barge-in.md) (đường Direct Speech dùng chung).
 
 ## Problem Statement
 

@@ -8,7 +8,7 @@ Status: resolved
 
 Spec: [provider-adapter-registration](../spec.md)
 
-- [x] Viết `docs/adr/0147-single-provider-adapter-registration.md`: gộp ba registry compile-time thành một, tham chiếu ADR 0043 và ADR 0076, nêu rõ không có plugin runtime.
+- [x] Viết `docs/adr/0183-provider-adapters-models-and-benchmark.md`: gộp ba registry compile-time thành một, tham chiếu ADR 0043 và ADR 0076, nêu rõ không có plugin runtime.
 - [x] Cập nhật định nghĩa **Provider Registry** trong `CONTEXT.md` theo ADR 0147.
 - [x] Thêm test hồi quy trước khi sửa: `adapter_supports_credential` và `provider_secret_env` cho mọi adapter trong `REGISTRATIONS` (chỉ `openai` và `chillaudio_ws` trả `true`/có env).
 - [x] Thêm trường `supports_credential: bool` vào `ProviderAdapterRegistration` (`providers/registry.rs`); `local`/`remote` const fn nhận tham số tương ứng hoặc có builder `with_credential()`.

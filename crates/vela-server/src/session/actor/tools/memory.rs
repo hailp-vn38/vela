@@ -1,5 +1,5 @@
 //! Memory builtins. Fact text lives in the arguments and results, so neither is ever logged
-//! (ADR 0024): the lines here carry the tool, the call, the session and a result code.
+//! (ADR 0192): the lines here carry the tool, the call, the session and a result code.
 
 use super::*;
 

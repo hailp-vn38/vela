@@ -2,7 +2,7 @@
 
 Status: ready-for-human
 
-Liên quan: [ADR 0145](../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md) (Device Push Channel), [ADR 0150](../../docs/adr/0150-device-presence-through-device-push-channel.md) (Device Presence), spec [device-push-wake](../device-push-wake/spec.md), spec [device-presence](../device-presence/spec.md), [hướng dẫn cài đặt MQTT](../../docs/device-push-mqtt-setup.md). Quyết định của thay đổi này được ghi thành ADR 0153 trong ticket 01.
+Liên quan: [ADR 0145](../../docs/adr/0190-device-push-presence-and-firmware.md) (Device Push Channel), [ADR 0150](../../docs/adr/0190-device-push-presence-and-firmware.md) (Device Presence), spec [device-push-wake](../device-push-wake/spec.md), spec [device-presence](../device-presence/spec.md), [hướng dẫn cài đặt MQTT](../../docs/operations/device-push-mqtt.md). Quyết định của thay đổi này được ghi thành ADR 0153 trong ticket 01.
 
 ## Problem Statement
 

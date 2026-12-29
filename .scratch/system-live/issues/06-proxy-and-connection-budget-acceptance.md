@@ -6,7 +6,7 @@
 
 Status: ready-for-human
 
-Spec: [system-live](../spec.md) · [ADR 0146](../../../docs/adr/0146-system-live-snapshot-stream.md)
+Spec: [system-live](../spec.md) · [ADR 0146](../../../docs/adr/0193-admin-api-auth-and-system-settings.md)
 
 - [x] Chạy `docker/smoke.mjs` qua nginx và xác nhận event `snapshot` đầu tiên trong 2 giây, rồi event thứ hai trong 7 giây.
 - [x] Xác nhận runtime qua location `/api` hiện có (`proxy_buffering off`, `proxy_read_timeout 3600s`); chưa cần sửa `nginx.conf` khi smoke chưa chạy được.

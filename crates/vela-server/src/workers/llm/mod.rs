@@ -300,7 +300,7 @@ impl LlmRuntime {
 
     /// Starts immediately when capacity is available, otherwise returns a pollable wait that
     /// retains the request and cancellation until admission or refusal. `deadline == now` keeps
-    /// the fail-fast behaviour of ADR-0009 without creating an Admission Wait.
+    /// the fail-fast behaviour of ADR-0182 without creating an Admission Wait.
     pub fn start_or_wait(
         &self,
         identity: WorkerIdentity,

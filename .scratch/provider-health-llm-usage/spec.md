@@ -2,7 +2,7 @@
 
 Status: resolved
 
-Nguồn: thiết kế [docs/provider-health-and-llm-usage-design.md](../../docs/provider-health-and-llm-usage-design.md) (2026-11-17). Spec này chốt phạm vi, interface và ranh giới ticket; thiết kế chi tiết (bảng probe, migration, hành vi `ProviderSelect`) nằm trong tài liệu đó.
+Nguồn: thiết kế [docs/adr/0184-provider-runtime-memory-and-health.md](../../docs/adr/0184-provider-runtime-memory-and-health.md) (2026-11-17). Spec này chốt phạm vi, interface và ranh giới ticket; thiết kế chi tiết (bảng probe, migration, hành vi `ProviderSelect`) nằm trong tài liệu đó.
 
 Từ vựng: [CONTEXT.md](../../CONTEXT.md) (Provider Instance, Provider Origin, Provider Reference, Provider Configuration Catalog, Provider Adapter Registration, Provider Runtime Manager, Provider Diagnostic, LLM Operation). Liên quan: ADR 0023 (zero retries), ADR 0064 (SQLite contention), ADR 0071 (runtime manager), ADR 0097 (phân loại lỗi), ADR 0102 (usage vắng = không biết), ADR 0130 (LLM gateway), ADR 0146 (System Live), ADR 0147 (registration).
 

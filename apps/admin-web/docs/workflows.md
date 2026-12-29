@@ -93,7 +93,7 @@ Enrollment wizard:
 3. POST capture; server trả accepted capture, quality, expiry.
 4. Profile mới: nhập name/description rồi create-from-capture. Profile có sẵn: replace voiceprint dùng revision.
 
-Workflow này khác [ADR 0082](../../../docs/adr/0082-unified-speaker-enrollment-default.md), vốn mô tả nhiều mẫu và independent holdout. Implementation hiện không có draft/sample/validate/finalize flow đó; xem chênh lệch domain trong review.
+Đăng ký nhiều mẫu với independent holdout chưa triển khai ([ADR 0191](../../../docs/adr/0191-speaker-recognition.md)). Implementation hiện không có draft/sample/validate/finalize flow đó; xem chênh lệch domain trong review.
 
 Default UI ban đầu là 5–10 giây nhưng limits server thay thế ngay khi summary thành công. Capture được chấp nhận không chứng minh voice authentication; đây là recognition advisory. Capture expiry/runtime incompatibility cần thu lại, không tái dùng artifact cũ.
 

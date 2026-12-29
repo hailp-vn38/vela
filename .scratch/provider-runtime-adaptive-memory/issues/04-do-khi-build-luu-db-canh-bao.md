@@ -4,7 +4,7 @@ Status: resolved
 
 **What to build:** Mỗi lần build adapter local, manager đo phần RSS tăng thêm và lưu giá trị đã học theo dấu vân tay vào application DB. Admission sau đó dùng giá trị này, kể cả sau restart. Số đo thật vượt reservation thì có cảnh báo.
 
-Xem spec: [EstimateStore](../spec.md#estimatestore), [Bảng](../spec.md#bảng-migration-0149_provider_runtime_memory_estimatessql), [Đo khi build](../spec.md#đo-khi-build-registryrs-closure-trong-thread-provider-load), invariant M3, M4, M5, M8, M10. ADR: [0165](../../../docs/adr/0165-adaptive-provider-runtime-memory-admission.md), Decision 4, 5, 7.
+Xem spec: [EstimateStore](../spec.md#estimatestore), [Bảng](../spec.md#bảng-migration-0149_provider_runtime_memory_estimatessql), [Đo khi build](../spec.md#đo-khi-build-registryrs-closure-trong-thread-provider-load), invariant M3, M4, M5, M8, M10. ADR: [0165](../../../docs/adr/0184-provider-runtime-memory-and-health.md), Decision 4, 5, 7.
 
 **Blocked by:** 03
 

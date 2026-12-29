@@ -6,7 +6,7 @@ Blocked by:
 
 ## Scope
 
-Mục "Server", "Tool `chart_preview`" và "Endpoint render" trong [thiết kế](../../../docs/knowledge/trading-chart-inline-spec-design.md). Quyết định nền: [ADR 0149](../../../docs/adr/0149-trading-chart-inline-spec-stateless-synthesis.md), điểm 2 đến 5.
+Mục "Server", "Tool `chart_preview`" và "Endpoint render" trong [thiết kế](../design.md). Quyết định nền: [ADR 0149](../../../docs/adr/0196-wiki-storage-search-and-chat.md), điểm 2 đến 5.
 
 - Trong `crates/vela-server/src/services/task_flow/charts/`: thêm `ChartSpec` và `build_chart_document(spec) -> Result<ChartDocument, ChartError>`. Hàm không đụng filesystem; `revision` trả về là `0`.
 - `execute_chart_write` gọi `build_chart_document` cho phần tổng hợp và resolve drawing khi tạo nến mới. Phần merge với file cũ, revision và ghi atomic ở lại.

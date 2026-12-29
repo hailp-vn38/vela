@@ -6,9 +6,9 @@
 
 Status: resolved
 
-Spec: [device-push-static-credentials](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md) · [ADR 0150](../../../docs/adr/0150-device-presence-through-device-push-channel.md)
+Spec: [device-push-static-credentials](../spec.md) · [ADR 0145](../../../docs/adr/0190-device-push-presence-and-firmware.md) · [ADR 0150](../../../docs/adr/0190-device-push-presence-and-firmware.md)
 
-- [ ] Tạo `docs/adr/0153-device-push-static-broker-credentials.md` theo mẫu các ADR hiện có: bối cảnh (broker được quản lý, server native, plugin bị archive, thiếu TLS), quyết định, hệ quả.
+- [ ] Tạo `docs/adr/0190-device-push-presence-and-firmware.md` theo mẫu các ADR hiện có: bối cảnh (broker được quản lý, server native, plugin bị archive, thiếu TLS), quyết định, hệ quả.
 - [ ] Ghi rõ rủi ro chấp nhận: credential dùng chung cho phép đọc Wake Signal của Device khác, giả Presence Beat cho Device đã đăng ký, chiếm `client_id`. Ghi biện pháp giảm: ACL wildcard trên broker, lọc beat ở server, đổi `client_password`.
 - [ ] Ghi phương án đã cân nhắc và bị loại: giữ hai chế độ; credential từng Device qua API của broker; extension HiveMQ gọi về `/mqtt/auth/*`.
 - [ ] Đánh dấu ADR 0145 (phần xác thực và ACL) và ADR 0150 (phần ACL presence) là bị thay thế một phần bởi 0153, theo cách các ADR cũ trong repo đã làm.

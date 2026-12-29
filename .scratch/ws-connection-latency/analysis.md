@@ -133,7 +133,7 @@ Các internal **seam** đã đủ dùng: Provider Runtime Manager materializer c
 | Gửi hello sớm rồi chuẩn bị tools/runtime sau | Đổi meaning của Ready và immutable Session Tool Catalog; cần lifecycle/protocol mới |
 | Cache tool catalog cũ rồi dùng ngay | Mâu thuẫn fresh observation/approval drift semantics của ADR-0053 |
 
-Hai thiết kế gửi sớm cần xét lại [ADR-0073](../../docs/adr/0073-required-database-and-device-admission.md); không thể triển khai như tối ưu trong suốt. Tools bổ sung sau hello hoặc catalog cũ mâu thuẫn [ADR-0053](../../docs/adr/0053-external-mcp-is-fail-soft-in-v1.md) và immutable snapshot của [ADR-0052/0071](../../docs/adr/0071-versioned-provider-runtime-manager.md). Giữ validation/audio init trước khi thay session cũ theo [ADR-0036](../../docs/adr/0036-initialize-replacement-session-before-displacing-incumbent.md).
+Hai thiết kế gửi sớm cần xét lại [ADR-0073](../../docs/adr/0188-device-admission-and-enrollment.md); không thể triển khai như tối ưu trong suốt. Tools bổ sung sau hello hoặc catalog cũ mâu thuẫn [ADR-0053](../../docs/adr/0187-tools-and-mcp.md) và immutable snapshot của [ADR-0052/0071](../../docs/adr/0184-provider-runtime-memory-and-health.md). Giữ validation/audio init trước khi thay session cũ theo [ADR-0036](../../docs/adr/0180-voice-protocol-and-session.md).
 
 ## Phạm vi khi triển khai
 

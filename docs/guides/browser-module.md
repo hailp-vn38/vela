@@ -1,6 +1,6 @@
 # Module browser (CDP)
 
-`crate::browser` trong `vela-server` cung cấp trình duyệt headless cho crawl và các tác vụ cần render JavaScript. Server **điều khiển** trình duyệt qua Chrome DevTools Protocol (CDP); trình duyệt chạy ở container riêng, **không** nằm trong image server. Thiết kế gốc: [chromium-browser-module-implementation-guide.md](../chromium-browser-module-implementation-guide.md) (phần bổ sung 2026-11-25, mục 14, thắng khi mâu thuẫn).
+`crate::browser` trong `vela-server` cung cấp trình duyệt headless cho crawl và các tác vụ cần render JavaScript. Server **điều khiển** trình duyệt qua Chrome DevTools Protocol (CDP); trình duyệt chạy ở container riêng, **không** nằm trong image server.
 
 ## 1. Engine và mô hình
 
@@ -52,12 +52,12 @@ Mã nghiệp vụ không cầm CDP trực tiếp; nó gọi lớp `fetch_rendere
 - Cookie và header auth chỉ tới `allowed_hosts` của flow, ở mọi bước redirect.
 - Mỗi flow một browser context cô lập; cookie giữa các flow không lẫn.
 - Chặn tài nguyên ảnh/media/font khi không cần để giảm tải.
-- Lớp chặn thật cho mạng private là firewall của container: giữ browser trên network `internal`, không cho truy cập LAN. Trên host Debian dùng quy tắc firewall theo mục 9.3 của thiết kế để chặn dải private và chặn browser chủ động mở kết nối sang server.
+- Lớp chặn thật cho mạng private là firewall của container: giữ browser trên network `internal`, không cho truy cập LAN. Đặt quy tắc firewall trên host để chặn browser tới dải private và chặn nó chủ động mở kết nối sang server.
 - Không dùng `--no-sandbox` khi crawl; nếu không bật được sandbox thì dừng và xem lại phương án.
 
-## 7. Giả định đã nêu trong thiết kế
+## 7. Phụ thuộc vào khả năng của Obscura
 
-Các khả năng của Obscura (cô lập cookie theo browser context, `Network.responseReceived`, `Network.setCookies/getCookies`, chặn request ngoài danh sách qua `Fetch`, độ đầy đủ HTML sau render) được kiểm chứng theo [mục 11 của thiết kế crawl](../web-crawl-design.md#11-giả-định-cần-kiểm-chứng); giả định nào sai thì tính năng tương ứng bị thu hẹp (ví dụ chỉ crawl bằng HTTP, hoặc giới hạn một session). Gần đây đã sửa các điểm lạ của CDP trong Obscura và việc gửi session cookie không có `expires`.
+Module dựa vào các khả năng sau của Obscura (cô lập cookie theo browser context, `Network.responseReceived`, `Network.setCookies/getCookies`, chặn request ngoài danh sách qua `Fetch`, độ đầy đủ HTML sau render). Kiểm lại bằng [test browser thật](../testing/07-browser.md) mỗi khi đổi phiên bản. Khả năng nào thiếu thì tính năng tương ứng bị thu hẹp, ví dụ chỉ crawl bằng HTTP.
 
 ## 8. Sự cố
 

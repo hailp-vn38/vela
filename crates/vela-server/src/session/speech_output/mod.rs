@@ -47,7 +47,7 @@ pub struct SpeechOutput {
     tts_runtime: Option<Arc<TtsWorkerRuntime>>,
     tts_stream: Option<TtsStreamId>,
     active_worker: Option<TtsLease>,
-    /// Bound on the first segment's Admission Wait; zero keeps ADR-0009 fail-fast (W6).
+    /// Bound on the first segment's Admission Wait; zero keeps ADR-0182 fail-fast (W6).
     voice_admission_wait: Duration,
     start_wait: Option<Box<TtsStreamStartWait>>,
     /// Handoff for actor-owned admission logs and metrics.

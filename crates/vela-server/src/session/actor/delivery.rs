@@ -343,7 +343,7 @@ impl SessionActor {
             crate::session::ProfileSource::Template { .. } => "template",
         };
         // A tool that can change the final answer forces its whole round to be buffered
-        // (ADR-0018), so the round's prose is never spoken before the tools have had their say.
+        // (ADR-0181), so the round's prose is never spoken before the tools have had their say.
         // The builtin tools are different: a normal no-tool response must retain
         // token-to-speech streaming merely because they are available.
         self.llm_round =
@@ -374,7 +374,7 @@ impl SessionActor {
             tool_count,
         };
         let now = Instant::now();
-        // A zero bound keeps ADR-0009 fail-fast without creating an Admission Wait (W6).
+        // A zero bound keeps ADR-0182 fail-fast without creating an Admission Wait (W6).
         let deadline = now + self.voice_admission_wait.unwrap_or_default();
         match self
             .llm_runtime
@@ -536,7 +536,7 @@ impl SessionActor {
     }
 
     /// Starts the first segment of a buffered round before the round is known to be the answer.
-    /// It is neither shown nor played until the round ends without a tool call (ADR 0018).
+    /// It is neither shown nor played until the round ends without a tool call (ADR 0181).
     fn synthesize_buffered_round(&mut self) {
         let Some(round) = &mut self.llm_round else {
             return;

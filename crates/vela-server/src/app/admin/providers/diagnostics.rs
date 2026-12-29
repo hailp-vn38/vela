@@ -16,7 +16,7 @@ const MAX_ASR_DURATION_SECONDS: u32 = 30;
 
 /// Feeds a manual test outcome into Provider Health. Successes mark the provider Up; upstream
 /// failures use the same escalation as traffic. Request-shape and local-runtime errors do not
-/// change health, matching ADR 0151.
+/// change health, matching ADR 0184.
 async fn record_manual_test<T>(
     state: &AppState,
     key: &str,

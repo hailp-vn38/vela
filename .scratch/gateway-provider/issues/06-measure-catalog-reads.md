@@ -2,13 +2,13 @@
 
 Status: resolved
 Spec: ../spec.md (user story 33)
-Thiết kế: docs/gateway-provider-implementation.md, bước 8
+Thiết kế: docs/adr/0185-llm-gateway-limits-and-usage.md, bước 8
 
 Ưu tiên thấp. Không chặn ticket nào.
 
 ## Phạm vi
 
-- Đo thời gian `GatewayModels::served` trên hot path của Voice (và `CatalogCache::models` của Inference API) với SQLite thật. Ghi số đo (máy, số row, thời gian) vào mục mới cuối `docs/gateway-provider-implementation.md`.
+- Đo thời gian `GatewayModels::served` trên hot path của Voice (và `CatalogCache::models` của Inference API) với SQLite thật. Ghi số đo (máy, số row, thời gian) vào mục mới cuối `docs/adr/0185-llm-gateway-limits-and-usage.md`.
 - Nếu không đáng kể so với thời gian tới token đầu tiên: dừng, ghi kết luận, đặt `Status: resolved`.
 - Nếu đáng kể:
   - Snapshot catalog trong RAM ở `LlmGatewayHub` hoặc `GatewayLeases`, invalidate khi admin ghi row. Không đặt ở `GatewayModels`.

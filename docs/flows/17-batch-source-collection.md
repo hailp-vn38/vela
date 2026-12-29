@@ -1,6 +1,6 @@
 # Thu thập nhiều nguồn và nạp vào Wiki
 
-Flow này xử lý một playlist hoặc nhiều tài liệu: lưu nội dung gốc vào `sources/` theo từng lô nhỏ, rồi Auto-Flow ingest vào `wiki/`. Quyết định thiết kế ở [ADR 0136](../adr/0136-collection-ledger-and-bounded-autoflow-batches.md).
+Flow này xử lý một playlist hoặc nhiều tài liệu: lưu nội dung gốc vào `sources/` theo từng lô nhỏ, rồi Auto-Flow ingest vào `wiki/`. Quyết định thiết kế ở [ADR 0197](../adr/0197-wiki-autoflow-ingest-and-review.md).
 
 ## Boundary
 
@@ -22,8 +22,8 @@ flowchart TD
     G --> H
     H -- "REMAINING > 0" --> B
     H -- "Xong" --> I["Task thu thập kết thúc"]
-    I --> J["Auto-Flow: tối đa 10 nguồn mỗi chặng"]
-    J --> K["wiki_ingestor tuần tự từng nguồn"]
+    I --> J["Auto-Flow: mỗi Task một nguồn"]
+    J --> K["Ingest nguồn đó"]
     K -- "Còn nguồn" --> J
     K -- "Hàng đợi hết" --> R["wiki_reviewer đối chiếu từng nguồn"]
     R -- "Có lỗi, chưa sửa lần nào" --> S["wiki_ingestor sửa theo lỗi"]
@@ -37,22 +37,22 @@ flowchart TD
 - Nội dung khác nhau không bao giờ ghi đè nhau, kể cả khi dùng `force`.
 - `sources/` là sự thật cho nguồn đã lưu; Collection Ledger chỉ giữ những gì `sources/` không thể hiện, như lỗi hoặc không có phụ đề.
 - Tool `Mutating` không rõ kết quả không tự chạy lại.
-- Chỉ chặng kết thúc và lỗi không do provider mới tính lỗi cho nguồn.
+- Auto-Flow chỉ tạo Task khi không còn Task Wiki nào đang chạy, và mỗi Task chỉ làm một nguồn.
+- Task kết thúc mà nguồn vẫn dở, hoặc lỗi không do provider, mới tính lỗi cho nguồn.
 
 ## Lỗi và cách làm tiếp
 
 | Tình huống | Hành vi |
 | --- | --- |
 | Bấm Retry trên job thu thập | Task mới đọc `collection_status`; video đã có không bị tải hay ghi lại |
-| Server restart | Sổ theo dõi và `sources/` vẫn còn; run được resume theo ADR 0133 |
+| Server restart | Sổ theo dõi và `sources/` vẫn còn; run được resume theo ADR 0194 |
 | Video không có phụ đề | Ghi `no_transcript`, không thử lại, lô chạy tiếp |
 | `yt-dlp` lỗi hoặc treo | Mỗi lệnh tối đa 120 giây; ghi `failed`; đủ 3 lần lưu lỗi thì thành `gave_up` |
 | Chạm step cap | Task `stopped` với `STEP_LIMIT_REACHED`; cha thấy `incomplete="true"` và giao lô tiếp theo |
 | Hết ngân sách | Task `stopped`; dùng Follow-up hoặc Retry để chạy tiếp phần còn lại |
 | Ingest dở | Chặng sau chỉ tạo các trang còn thiếu |
-| Source lỗi 3 chặng | Bị cách ly; hàng đợi và chặng tổng hợp vẫn chạy. Nguồn tự ra khỏi cách ly khi đủ trang hoặc file đổi sau lần lỗi cuối |
-| Chặng hỏng giữa chừng | Chỉ nguồn đầu tiên còn dở bị tính lỗi; các nguồn sau không bị tính |
-| Review còn lỗi sau một lần sửa | Ghi cảnh báo trong log, tổng hợp vẫn chạy ([ADR 0178](../adr/0178-review-ingested-wiki-sources.md)) |
+| Nguồn lỗi 3 lần | Bị cách ly; hàng đợi và chặng tổng hợp vẫn chạy. Nguồn tự ra khỏi cách ly khi đủ trang hoặc file đổi sau lần lỗi cuối |
+| Review còn lỗi sau một lần sửa | Ghi cảnh báo trong log, tổng hợp vẫn chạy ([ADR 0197](../adr/0197-wiki-autoflow-ingest-and-review.md)) |
 | Provider lỗi | Không tính lỗi cho nguồn nào; thử lại sau 30 phút |
 | Tool ghi không rõ kết quả | Task `interrupted`; Admin đối soát qua API rồi Task chạy tiếp |
 
@@ -89,21 +89,24 @@ Body của route đối soát:
 }
 ```
 
-Lấy `invocation_id` và `tool_call_id` từ step tương ứng trong chi tiết Job. Khi tool thuộc subagent, thêm `session_id` bằng `agent_run_id` của step đó. Lấy `invocation_id` và `tool_call_id` từ chi tiết Job.
+Lấy `invocation_id` và `tool_call_id` từ step tương ứng trong chi tiết Job. Khi tool thuộc subagent, thêm `session_id` bằng `agent_run_id` của step đó.
 
-## Cấu hình
+## Giới hạn
 
-`TaskRuntimeConfig` có các giá trị mặc định sau:
+Các giá trị này nằm trong code, không cấu hình được:
 
-| Trường | Mặc định |
-| --- | --- |
-| `autoflow_batch_size` | 10 |
-| `autoflow_max_source_attempts` | 3 |
-| `autoflow_collection_wait_max` | 2 giờ |
+| Giá trị | Mức | Ở đâu |
+| --- | --- | --- |
+| Số lần lỗi trước khi cách ly một nguồn | 3 | `autoflow/mod.rs` |
+| Chờ `sources/` ngừng thay đổi trước khi ingest file chép tay | 30 giây | `autoflow/mod.rs` |
+| Chờ sau lỗi provider | 30 phút | `autoflow/mod.rs` |
+| Số lần lưu lỗi một video trước `gave_up` | 3 | `tools/youtube/report.rs` |
 
 ## Test contract
 
-- `llm-wiki-rs`, `tests/autoflow_planning.rs`: tra nguồn theo định danh, ingest dở, chia lô, cách ly, ingest lại.
-- `orchestrator-flow`, `tests/integration/collection_batch.rs`: chống trùng, không ghi đè, sổ theo dõi qua Retry, `yt-dlp` treo, chờ thu thập, cách ly, đối soát tool.
-- `orchestrator-agent`, `tests/m4_continuous.rs`: step cap và giới hạn retry theo tiến độ.
-- `orchestrator-agent`, `tests/m3_parent_child.rs`: cha thấy con dừng ở step cap.
+Tất cả nằm trong `crates/vela-server/src/services/task_flow/`, trừ dòng cuối:
+
+- `autoflow/tests/`, `autoflow/plan_tests.rs`: chọn nguồn kế tiếp, ingest dở, cách ly, lỗi provider, review, tổng hợp.
+- `autoflow/ledger_tests.rs`: sổ theo dõi qua nhiều playlist và nhiều lần thử.
+- `tools/sources/tests/`: chống trùng, không ghi đè.
+- `crates/orchestrator/tests/`: step cap, retry theo tiến độ, cha thấy con dừng.

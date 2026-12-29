@@ -6,7 +6,7 @@
 
 Status: resolved
 
-Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0159-single-provider-benchmark-module.md), quyết định 8
+Spec: [provider-benchmark-module](../spec.md) · ADR: [0159](../../../docs/adr/0183-provider-adapters-models-and-benchmark.md), quyết định 8
 
 - [x] `bin/provider-bench.rs`: đọc tham số theo mục "CLI `provider-bench`" của spec. `tts` nhận `provider|delivery` và từ chối `--workload`; `asr`, `vad`, `llm` bắt buộc `--workload`; `--feed` chỉ hợp lệ với `asr`.
 - [x] Thứ tự tìm config: `--config` → `VELA_CONFIG` → `config.toml`.

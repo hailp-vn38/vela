@@ -2,7 +2,7 @@
 
 Status: resolved.
 
-Thiết kế: [docs/mcp-redesign.md](../../docs/mcp-redesign.md). Đánh giá gốc: [docs/mcp-flow-design-review.md](../../docs/mcp-flow-design-review.md). ADR: [ADR-0157](../../docs/adr/0157-session-tool-catalog-routes-every-tool-call.md) (Accepted, sửa một phần ADR-0148 và ADR-0053). Thuật ngữ: `CONTEXT.md` (Session Tool Catalog, Tool Origin, Tool-round Executor, Tool Execution Budget, External Tool Call, Tool Failure Code).
+Thiết kế: [docs/adr/0187-tools-and-mcp.md](../../docs/adr/0187-tools-and-mcp.md). Đánh giá gốc: [docs/adr/0187-tools-and-mcp.md](../../docs/adr/0187-tools-and-mcp.md). ADR: [ADR-0157](../../docs/adr/0187-tools-and-mcp.md) (Accepted, sửa một phần ADR-0148 và ADR-0053). Thuật ngữ: `CONTEXT.md` (Session Tool Catalog, Tool Origin, Tool-round Executor, Tool Execution Budget, External Tool Call, Tool Failure Code).
 
 Khi file này lệch với tài liệu thiết kế, tài liệu thiết kế là nguồn đúng.
 

@@ -146,7 +146,7 @@ impl ServerMediaRuntimeBridge {
                 .map_err(|e| e.to_string());
         }
 
-        // 2. Managed runtime lease via `ProviderRuntimeManager` (ADR-0071)
+        // 2. Managed runtime lease via `ProviderRuntimeManager` (ADR-0184)
         let (desired, lease) = self
             .acquire_managed_lease("tts", "TTS", provider_ref)
             .await?;

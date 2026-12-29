@@ -6,7 +6,7 @@ Blocked by: 01
 
 ## Scope
 
-Giai đoạn 4 của [spec](../spec.md), mục 3.3 trong [thiết kế](../../../docs/tool-round-dispatch-redesign.md). Không đổi hành vi.
+Giai đoạn 4 của [spec](../spec.md), mục 3.3 trong [thiết kế](../../../docs/adr/0187-tools-and-mcp.md). Không đổi hành vi.
 
 - Thêm `BuiltinTool::from_name` vào `tools/builtin.rs`; tên reminder cũ vẫn ra `Reminder`. `is_builtin_tool_name` gọi qua nó.
 - Thêm `ToolTarget::delivery` và `ToolTarget::requires_llm_continuation`.

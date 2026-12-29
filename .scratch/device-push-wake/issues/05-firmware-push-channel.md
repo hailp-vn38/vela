@@ -6,7 +6,7 @@
 
 Status: ready-for-agent
 
-Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md)
+Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0190-device-push-presence-and-firmware.md)
 
 - [x] Đọc `firmware/esp32/AGENTS.md` trước; làm trong cây firmware thật, build thật.
 - [x] Parse khối `push` của phản hồi OTA vào vùng cấu hình riêng; không đụng tới xử lý khoá `mqtt` và `websocket`. Không có khối `push` thì Device chạy như hiện tại.

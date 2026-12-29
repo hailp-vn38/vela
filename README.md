@@ -135,7 +135,7 @@ Chỉnh `config.toml` trước khi chạy:
 
 - File config không khai báo provider. Sau khi server chạy, tải model, tạo provider VAD/ASR/LLM/TTS và chọn provider mặc định trên Studio ([providers](docs/guides/providers.md)).
 - Sửa `[runtime.onnx].library` theo hệ điều hành và thư viện đã cài.
-- Đặt `[api].enabled = true` và `[api].jwt_secret` ngẫu nhiên, tối thiểu 32 ký tự (khác `[auth].token` và khoá JWT của System MCP; ghi đè bằng `VOICE_ADMIN_JWT_SECRET`) để dùng Studio hoặc Admin API. `scripts/install.sh` tự sinh giá trị này. Database mới có Admin Password mặc định `admin`; Studio buộc đổi ngay lần đăng nhập đầu. Nâng cấp từ bản cũ: xem [ghi chú nâng cấp đăng nhập Admin](docs/admin-password-login-upgrade.md).
+- Đặt `[api].enabled = true` và `[api].jwt_secret` ngẫu nhiên, tối thiểu 32 ký tự (khác `[auth].token` và khoá JWT của System MCP; ghi đè bằng `VOICE_ADMIN_JWT_SECRET`) để dùng Studio hoặc Admin API. `scripts/install.sh` tự sinh giá trị này. Database mới có Admin Password mặc định `admin`; Studio buộc đổi ngay lần đăng nhập đầu. Nâng cấp từ bản cũ: xem [ghi chú nâng cấp đăng nhập Admin](docs/operations/backup-restore-upgrade.md).
 - `[auth].token` là bearer token cho voice, độc lập với Admin Web Token và `jwt_secret`. Giá trị rỗng tắt voice bearer authentication nhưng vẫn yêu cầu Device admission.
 - Tính năng, hội thoại, đăng ký thiết bị, Device Push, endpoint trình duyệt và lưu hội thoại được đặt trong Studio ở **Hệ thống → Cài đặt hệ thống**, không đặt trong file. Mọi tính năng ở đó tắt sẵn, gồm agent nền (Jobs), Wiki, Memory, System MCP; không cần bật để chạy voice.
 
@@ -163,7 +163,7 @@ Kiểm tra readiness sau khi server bind:
 curl --fail http://127.0.0.1:8000/ready
 ```
 
-Server không tải model lúc start: model của provider local được tải trên trang Models của Studio, và runtime provider được dựng khi cần. Với database trống, server vẫn start; session Voice nhận 503 cho tới khi có provider và provider mặc định. Xem [ADR 0171](docs/adr/0171-web-managed-models-and-providers.md).
+Server không tải model lúc start: model của provider local được tải trên trang Models của Studio, và runtime provider được dựng khi cần. Với database trống, server vẫn start; session Voice nhận 503 cho tới khi có provider và provider mặc định. Xem [ADR 0183](docs/adr/0183-provider-adapters-models-and-benchmark.md).
 
 ### 3. Chạy Vela Studio và provision Device
 
@@ -203,7 +203,7 @@ Ví dụ cấu trúc file khóa, thay placeholder bằng khóa riêng được t
 }
 ```
 
-File được nạp khi khởi động và ưu tiên hơn khóa môi trường. Giữ khóa qua restart; giữ cả phiên bản cũ khi còn bản ghi dùng chúng. Mất khóa khiến credential đã lưu không dùng được. Không commit khóa/token; bảo vệ database, backup và file khóa. Chi tiết contract nằm trong [ADR 0083](docs/adr/0083-admin-managed-resource-credentials.md).
+File được nạp khi khởi động và ưu tiên hơn khóa môi trường. Giữ khóa qua restart; giữ cả phiên bản cũ khi còn bản ghi dùng chúng. Mất khóa khiến credential đã lưu không dùng được. Không commit khóa/token; bảo vệ database, backup và file khóa. Chi tiết contract nằm trong [ADR 0192](docs/adr/0192-database-secrets-privacy-and-backup.md).
 
 ## Device enrollment
 
@@ -211,7 +211,7 @@ Enrollment là opt-in, cần Admin API bật và `database.devices.auto_register
 
 Sau đó bật *Đăng ký thiết bị* ở **Hệ thống → Cài đặt hệ thống**, chọn cách nhận mã WebSocket. Không cần khởi động lại.
 
-Device chưa đăng ký có Enrollment Session riêng để hiển thị và phát mã sáu chữ số; kết nối này không chạy conversational providers, MCP hoặc transcript. Claim mã qua Admin API/Studio để gán Device vào Agent. Sau claim, client cần kết nối WS lại để bắt đầu Voice Session. Thiếu hoặc sai file WAV thì không lưu được cài đặt này. Chọn cách nhận mã OTA để dùng activation/polling thay vì WS onboarding; xem [ADR 0074](docs/adr/0074-websocket-enrollment-session.md).
+Device chưa đăng ký có Enrollment Session riêng để hiển thị và phát mã sáu chữ số; kết nối này không chạy conversational providers, MCP hoặc transcript. Claim mã qua Admin API/Studio để gán Device vào Agent. Sau claim, client cần kết nối WS lại để bắt đầu Voice Session. Thiếu hoặc sai file WAV thì không lưu được cài đặt này. Chọn cách nhận mã OTA để dùng activation/polling thay vì WS onboarding; xem [ADR 0188](docs/adr/0188-device-admission-and-enrollment.md).
 
 ## MCP, transcript và giới hạn triển khai
 
@@ -229,9 +229,9 @@ Device chưa đăng ký có Enrollment Session riêng để hiển thị và ph�
 
 - `daily_root` điều phối tác vụ tương tác, thu thập nguồn và báo cáo; `wiki_root` phụ trách biên soạn/duy trì Wiki từ nguồn local.
 - WorkspaceToolKit cung cấp công cụ Wiki, báo cáo Markdown, HTML/PDF/YouTube, media và reminders theo quyền từng agent. Backend ảnh/video, ASR/TTS và CLI ngoài cần được chuẩn bị cho công cụ tương ứng; chẳng hạn YouTube cần `yt-dlp` trên `PATH` (image Docker production đã có sẵn yt-dlp, FFmpeg và Deno).
-- Runtime có trạng thái chờ retry/chờ người dùng và ngân sách mỗi lượt; tác vụ có side effect không rõ kết quả không được tự động chạy lại như một yêu cầu mới. Chi tiết: [ADR 0133](docs/adr/0133-durable-waiting-retry-and-job-budgets.md), ADR 0134 (`docs/adr/`).
+- Runtime có trạng thái chờ retry/chờ người dùng và ngân sách mỗi lượt; tác vụ có side effect không rõ kết quả không được tự động chạy lại như một yêu cầu mới. Chi tiết: [ADR 0194](docs/adr/0194-background-tasks-orchestrator.md).
 
-Runtime hiện tại thay thế Job engine và plugin runner cũ: không còn quy trình build/upload/activate plugin ZIP hay các route `/api/admin/plugins*`, `/api/admin/core-plugins*`. Các route `/api/admin/jobs*` và `/api/admin/background/settings` tiếp tục phục vụ Studio. Xem [ADR 0127](docs/adr/0127-orchestrator-flow-task-and-wiki-runtime.md), [catalog Skills](docs/adr/0128-admin-managed-job-skill-catalog.md) và [sub-agents](docs/adr/0129-admin-managed-subagent-catalog.md).
+Runtime hiện tại thay thế Job engine và plugin runner cũ: không còn quy trình build/upload/activate plugin ZIP hay các route `/api/admin/plugins*`, `/api/admin/core-plugins*`. Các route `/api/admin/jobs*` và `/api/admin/background/settings` tiếp tục phục vụ Studio. Xem [ADR 0194](docs/adr/0194-background-tasks-orchestrator.md), [catalog Skills](docs/adr/0195-agents-and-job-skills.md) và [sub-agents](docs/adr/0195-agents-and-job-skills.md).
 
 ### Knowledge Wiki
 
@@ -288,13 +288,13 @@ Wiki Sync commit vault và pull/push định kỳ lên một repository Git qua 
 
 Bật *Memory* ở **Hệ thống → Cài đặt hệ thống**, chọn `[memory].vault_dir` trong file nếu cần, sau đó chọn `memory_mode` cho từng Device trong Studio: `off` (tắt), `read` (chỉ đọc), `read_write` (đọc và ghi). Memory Vault tách khỏi Wiki; Memory Fact được lưu có chủ đích có thể đi vào prompt của LLM. Phân vùng theo Device không thay thế xác thực trên mạng không tin cậy.
 
-Thao tác quên chỉ xử lý dữ liệu trong Memory Vault; không xóa Dialogue History, transcript, lịch sử Task hoặc dữ liệu phía provider. Tính năng tự học/ghi nhớ suy diễn không được bật ngầm. Xem [ADR 0135](docs/adr/0135-memory-core-runtime.md).
+Thao tác quên chỉ xử lý dữ liệu trong Memory Vault; không xóa Dialogue History, transcript, lịch sử Task hoặc dữ liệu phía provider. Tính năng tự học/ghi nhớ suy diễn không được bật ngầm. Xem [ADR 0198](docs/adr/0198-memory-core.md).
 
 ## LLM Gateway
 
 Trong Studio, vào **LLM Gateway** để kết nối tài khoản, quản lý pool và model. Mỗi model là một Model Ref như `cx/gpt-6-luna` (có thể ghim tài khoản bằng `@<account_key>`), và được chọn trong agent, template hay Inference API bằng provider ref `gateway:<model ref>`. Token tài khoản được mã hóa, nên cần chuẩn bị khóa credential trước.
 
-Gateway dùng snapshot tài khoản trong RAM, làm mới token nền và failover có giới hạn trước khi stream phát nội dung. Đây là runtime nội bộ cho voice/Jobs, không mở một proxy `/v1` công khai. API quản trị nằm dưới `/api/admin/llm-gateway/*`. Xem [ADR 0130](docs/adr/0130-internal-llm-gateway-oauth-account-pools.md).
+Gateway dùng snapshot tài khoản trong RAM, làm mới token nền và failover có giới hạn trước khi stream phát nội dung. Đây là runtime nội bộ cho voice/Jobs, không mở một proxy `/v1` công khai. API quản trị nằm dưới `/api/admin/llm-gateway/*`. Xem [ADR 0185](docs/adr/0185-llm-gateway-limits-and-usage.md).
 
 ## Dữ liệu và sao lưu
 
@@ -311,7 +311,7 @@ Gateway dùng snapshot tài khoản trong RAM, làm mới token nền và failov
 
 System Backup hỗ trợ export bundle JSON/snapshot SQLite, inspect và import online qua `/api/admin/system/backup/*`. Đây là backup của control-plane database, không phải bản sao toàn bộ deployment: sao lưu riêng Task store, Wiki/Memory Vault, báo cáo, Skills/prompts và khóa credential. Memory Vault phải gồm cả khóa HMAC tombstone trong `_deployment`.
 
-Không ghép `orchestrator.db` cũ với control-plane được import sang deployment mới: import có thể ánh xạ lại Device row ID, làm task cũ trỏ nhầm Device. Xem [ADR 0131](docs/adr/0131-database-backup-export-and-transactional-import.md) và [giới hạn Memory](docs/adr/0135-memory-core-runtime.md).
+Không ghép `orchestrator.db` cũ với control-plane được import sang deployment mới: import có thể ánh xạ lại Device row ID, làm task cũ trỏ nhầm Device. Xem [ADR 0192](docs/adr/0192-database-secrets-privacy-and-backup.md) và [giới hạn Memory](docs/adr/0198-memory-core.md).
 
 ## Kiểm thử và kiểm tra mã nguồn
 
@@ -346,7 +346,7 @@ Các gate cần model/provider thật là opt-in; kết quả deterministic khô
 Cài production: xem [Cài đặt](#cài-đặt). Image `ghcr.io/hailp-vn38/vela-server` và `vela-web` (amd64, arm64) do `.github/workflows/release.yml` đẩy lên khi push tag `v*`; trong checkout không có `.env`, Compose dùng image local `vela-server:local`, `vela-web:local` build bằng `docker compose -f compose.yaml build server web`.
 
 - **Docker rootless:** UID trong container được ánh xạ sang subuid, nên container chạy UID 1000 không đọc được file `600` của user host; root trong container rootless chính là user host. `install.sh` ghi `APP_UID`/`APP_GID` vào `.env`: rootless `0:0`, rootful `$(id -u):$(id -g)`.
-- **Device Push Channel (broker MQTT, tuỳ chọn):** hướng dẫn HiveMQ Cloud, ACL và Mosquitto trong [docs/device-push-mqtt-setup.md](docs/device-push-mqtt-setup.md); quyết định ở [ADR 0153](docs/adr/0153-device-push-static-broker-credentials.md).
+- **Device Push Channel (broker MQTT, tuỳ chọn):** hướng dẫn HiveMQ Cloud, ACL và Mosquitto trong [docs/operations/device-push-mqtt.md](docs/operations/device-push-mqtt.md); quyết định ở [ADR 0190](docs/adr/0190-device-push-presence-and-firmware.md).
 
 ### Truy cập Studio qua LAN, Tailscale hoặc HTTPS
 
@@ -403,7 +403,7 @@ Mục lục đầy đủ: [docs/README.md](docs/README.md). Bắt đầu nhanh: 
 1. [Domain model](CONTEXT.md) và [thuật ngữ](GLOSSARY.md).
 2. [Các flow voice pipeline](docs/flows/README.md), [Studio Assistant](docs/api/studio-assistant.md) và [System MCP](docs/api/system-mcp.md).
 3. [Cấu hình/binding provider](docs/api/provider-config-bindings.md), [Provider/MCP testing](docs/api/live-testing.md), [tool allowlist](docs/api/tool-allowlist.md) và [Postman collection](docs/api/00-all-apis.postman_collection.json).
-4. [Kiến trúc Task/Wiki hiện tại — ADR 0127](docs/adr/0127-orchestrator-flow-task-and-wiki-runtime.md), [LLM Gateway — ADR 0130](docs/adr/0130-internal-llm-gateway-oauth-account-pools.md) và [Memory — ADR 0135](docs/adr/0135-memory-core-runtime.md).
+4. [Kiến trúc Task/Wiki hiện tại — ADR 0194](docs/adr/0194-background-tasks-orchestrator.md), [LLM Gateway — ADR 0185](docs/adr/0185-llm-gateway-limits-and-usage.md) và [Memory — ADR 0198](docs/adr/0198-memory-core.md).
 5. [Chiến lược và contract tests](docs/testing/README.md), [quyết định kiến trúc](docs/adr/).
 
-Một số tài liệu implementation/flow cũ mô tả plugin runtime hoặc Job engine đã được thay thế. Khi đối chiếu, xem trạng thái Accepted/Superseded và ADR mới liên quan, đặc biệt ADR 0127.
+Tài liệu đầy đủ: [mục lục docs](docs/README.md). Quyết định kiến trúc: [mục lục ADR](docs/adr/README.md), có bảng tra số ADR cũ.

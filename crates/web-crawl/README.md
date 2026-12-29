@@ -1,6 +1,6 @@
 # web-crawl
 
-Engine thu thập web **thuần**: có giới hạn, biết scope, lịch sự với host. Không phụ thuộc `vela-server`, SQLite hay Wiki; server sở hữu lịch, đăng nhập, lưu trữ và ghi nguồn Wiki ([ADR 0162](../../docs/adr/0162-web-crawl-engine-boundary.md)). Hướng dẫn dùng: [docs/guides/web-crawl.md](../../docs/guides/web-crawl.md); thiết kế: [docs/web-crawl-design.md](../../docs/web-crawl-design.md).
+Engine thu thập web **thuần**: có giới hạn, biết scope, lịch sự với host. Không phụ thuộc `vela-server`, SQLite hay Wiki; server sở hữu lịch, đăng nhập, lưu trữ và ghi nguồn Wiki ([ADR 0199](../../docs/adr/0199-news-and-web-collection.md)). Hướng dẫn dùng: [docs/guides/web-crawl.md](../../docs/guides/web-crawl.md); thiết kế: [docs/guides/web-crawl.md](../../docs/guides/web-crawl.md).
 
 ## Interface
 

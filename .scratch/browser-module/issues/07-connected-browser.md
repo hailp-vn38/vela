@@ -7,7 +7,7 @@ Blocked by: 03
 
 ## Bối cảnh
 
-Mục 7.2, 14.1, 14.6, 14.7 của [tài liệu thiết kế](../../../docs/chromium-browser-module-implementation-guide.md). Đây là adapter thật duy nhất; dùng cho cả production và máy dev.
+Mục 7.2, 14.1, 14.6, 14.7 của [tài liệu thiết kế](../../../docs/guides/browser-module.md). Đây là adapter thật duy nhất; dùng cho cả production và máy dev.
 
 ## Việc cần làm
 

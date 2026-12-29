@@ -34,8 +34,7 @@ The crawl binary checks static and JavaScript pages, redirects, 404 status, cook
 isolation, image blocking, capacity (`Busy`), and connection recovery. The SiteAuth binary checks a
 direct disallowed navigation and a page-driven redirect to an unlisted host. Both fail when the
 endpoint is configured but unavailable. Record the obscura version and any unsupported CDP
-capability under the relevant issue's `## Comments`; capability limitations must agree with
-`docs/chromium-browser-module-implementation-guide.md` section 14.6.
+capability in [the browser guide](../guides/browser-module.md#7-phụ-thuộc-vào-khả-năng-của-obscura).
 
 Run these opt-in binaries as a browser qualification gate when updating the obscura image or CDP
 integration. Keep them separate from default CI/package gates, which do not have a live endpoint.

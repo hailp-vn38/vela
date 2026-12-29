@@ -1,6 +1,6 @@
 # Mục lục tài liệu
 
-Điểm vào cho mọi tài liệu của project. Kế hoạch tài liệu và trạng thái từng mục: [documentation-plan.md](documentation-plan.md).
+Tài liệu ở đây mô tả hệ thống **hiện tại**. Lý do thiết kế nằm trong [ADR](adr/README.md); spec và ticket của việc đang làm nằm trong `.scratch/`.
 
 ## Bắt đầu
 
@@ -8,8 +8,19 @@
 | --- | --- |
 | [README gốc](../README.md) | Tổng quan, Docker, benchmark |
 | [Getting started](getting-started.md) | Từ repo trống đến Voice Session đầu tiên |
-| [Kiến trúc](architecture.md) | Thành phần, luồng voice, dữ liệu, bảo mật |
-| [CONTEXT](../CONTEXT.md), [GLOSSARY](../GLOSSARY.md) | Domain model và thuật ngữ |
+| [Kiến trúc](architecture.md) | Thành phần, luồng, ranh giới |
+| [CONTEXT](../CONTEXT.md), [GLOSSARY](../GLOSSARY.md) | Thuật ngữ |
+
+## Hướng dẫn theo tính năng (`guides/`)
+
+| Nhóm | Hướng dẫn |
+| --- | --- |
+| Quản trị | [Vela Studio](guides/studio.md) |
+| Thiết bị | [Admission và enrollment](guides/device-enrollment-and-admission.md), [cập nhật firmware](guides/firmware-update.md), [thông báo, nhắc nhở, push](guides/notifications-reminders-push.md), [nhận dạng người nói](guides/speaker-recognition.md) |
+| Model | [Providers](guides/providers.md), [LLM Gateway](guides/llm-gateway.md), [OpenCode Free](guides/opencode-free.md) |
+| Công cụ | [MCP](guides/mcp.md), [module browser](guides/browser-module.md), [web crawl](guides/web-crawl.md) |
+| Tác vụ nền | [Jobs, Recipes, Skills](guides/jobs-and-skills.md) |
+| Tri thức | [Knowledge Wiki](guides/knowledge-wiki.md), [Memory](guides/memory.md), [plugin Obsidian](guides/obsidian-plugin.md), [kit cho agent ngoài](client-agent-wiki-kit/README.md) |
 
 ## Tham chiếu
 
@@ -19,66 +30,31 @@
 | [WebSocket Voice Protocol V1](reference/websocket-protocol-v1.md) | Wire contract cho client |
 | [Admin API](reference/admin-api.md) | Danh mục endpoint quản trị |
 | [Database schema](reference/database-schema.md) | Bảng theo miền, migration |
-| [API](api/) | Studio Assistant, System MCP, Inference API, provider bindings, live testing, tool allowlist, Postman collection |
-| [Flow](flows/README.md) | WebSocket, VAD, ASR, LLM, TTS, interrupt, Device MCP, Task Flow |
-| [Mục lục ADR](adr/README.md) | 160 quyết định kiến trúc theo chủ đề, kèm trạng thái |
+| [Hiệu năng TTS Bambu](reference/bambu-tts-performance.md) | Số đo và cách chọn số luồng |
+| [Flow](flows/README.md) | Trình tự, invariant và test của từng luồng |
 
-## Hướng dẫn theo tính năng
+Chi tiết từng API (`api/`): [Inference API](api/inference-api.md) · [Studio Assistant](api/studio-assistant.md) · [System](api/system.md) · [System MCP](api/system-mcp.md) · [Provider bindings](api/provider-config-bindings.md) · [Tool allowlist](api/tool-allowlist.md) · [Wiki Chat](api/knowledge-wiki-chat.md) · [Wiki git sync](api/knowledge-git-sync.md) · [Device presence](api/device-presence.md) · [Live testing](api/live-testing.md) · [Postman](api/00-all-apis.postman_collection.json)
 
-| Hướng dẫn | Nội dung |
-| --- | --- |
-| [Device: admission và enrollment](guides/device-enrollment-and-admission.md) | Thêm Device, mã sáu chữ số, OTA |
-| [Nhận dạng người nói](guides/speaker-recognition.md) | `off`/`observe`, đăng ký, giới hạn |
-| [Providers](guides/providers.md) | Adapter, nguồn config/database, binding, test |
-| [LLM Gateway](guides/llm-gateway.md) | Pool tài khoản OAuth |
-| [Jobs, Recipes, Skills](guides/jobs-and-skills.md) | Tác vụ nền, Task Recipe, viết skill |
-| [Knowledge Wiki](guides/knowledge-wiki.md) | Vault, Auto-Flow, Wiki Chat, git sync |
-| [Memory](guides/memory.md) | Memory Vault theo Device |
-| [Web crawl](guides/web-crawl.md) | Crawl Flow, đăng nhập, lịch |
-| [Module browser](guides/browser-module.md) | CDP, role, triển khai |
-| [MCP](guides/mcp.md) | Device, External, System, Knowledge |
-| [Thông báo, nhắc nhở, push](guides/notifications-reminders-push.md) | Reminder, Notification Hub, MQTT |
-| [Dùng Vela Studio](guides/studio.md) | Bản đồ trang và quy trình thường dùng |
-
-## Tài liệu chi tiết theo chủ đề
-
-| Chủ đề | Tài liệu |
-| --- | --- |
-| Tác vụ nền, Skills | [Flow 16](flows/16-task-flow-multi-kind-artifacts.md), [Task recipes](task-recipes-baseline.md), [ADR 0127](adr/0127-orchestrator-flow-task-and-wiki-runtime.md) |
-| Knowledge Wiki | [docs/knowledge/](archive/knowledge-v3/README.md), [LLM Wiki](llm-wiki.md), [Wiki chat API](api/knowledge-wiki-chat.md), [Git sync](api/knowledge-git-sync.md) |
-| Obsidian | [docs/obsidian-plugin/](obsidian-plugin/README.md) |
-| Memory | [Memory implementation guide](archive/javis-memory-system-implementation-guide.md), [ADR 0135](adr/0135-memory-core-runtime.md) |
-| LLM Gateway | [LLM gateway redesign](llm-gateway-call-redesign.md), [ADR 0130](adr/0130-internal-llm-gateway-oauth-account-pools.md), [Provider gateway: luồng và triển khai](gateway-provider-implementation.md), [Inference API](api/inference-api.md), [Speech trên Inference API](inference-api-speech-design.md) |
-| MCP | [Device MCP](flows/07-device-mcp.md), [MCP redesign](mcp-redesign.md), [System MCP](api/system-mcp.md) |
-| Web crawl, browser | [Web crawl design](web-crawl-design.md), [Browser module](chromium-browser-module-implementation-guide.md) |
-| Push, nhắc nhở | [Device push MQTT](device-push-mqtt-setup.md), [Device presence](api/device-presence.md) |
-| Provider | [Provider config bindings](api/provider-config-bindings.md), [Provider health & usage](provider-health-and-llm-usage-design.md), [providers/](providers/) |
-| Studio (admin web) | [apps/admin-web/docs/](../apps/admin-web/docs/README.md) |
-| Firmware | [firmware/esp32](../firmware/esp32/README.md) |
-| Firmware Luckfox 86 Panel | [firmware/luckfox-86-panel](../firmware/luckfox-86-panel/README.md) |
-| Cập nhật firmware | [Thiết kế cập nhật firmware](firmware-update-design.md) |
-
-## Vận hành
+## Vận hành (`operations/`)
 
 | Tài liệu | Nội dung |
 | --- | --- |
-| [Triển khai](operations/deployment.md) | Gói native, Docker Compose, browser, MQTT, HTTPS |
-| [Sao lưu, khôi phục, nâng cấp](operations/backup-restore-upgrade.md) | System Backup, lịch backup, nâng cấp |
+| [Triển khai](operations/deployment.md) | Docker Compose, browser, HTTPS |
+| [Device Push (MQTT)](operations/device-push-mqtt.md) | HiveMQ Cloud, Mosquitto, ACL |
+| [Deploy key cho Wiki git sync](operations/wiki-git-sync-deploy-key.md) | Kết nối repo GitHub |
+| [Sao lưu, khôi phục, nâng cấp](operations/backup-restore-upgrade.md) | Lịch backup, khôi phục, nâng cấp |
 | [Bảo mật và hardening](operations/security-hardening.md) | Xác thực, bí mật, mạng, checklist |
 | [Quan sát](operations/observability.md) | Health, log, metrics, cảnh báo |
 | [Xử lý sự cố](operations/troubleshooting.md) | Triệu chứng và cách xử lý |
-| [Admin password upgrade](admin-password-login-upgrade.md) | Nâng cấp đăng nhập Admin |
-| [SECURITY](../SECURITY.md) | Mô hình bảo mật, báo lỗ hổng |
-| Docker | Mục "Docker" trong [README gốc](../README.md) |
 
-## Kiểm thử
+## Phát triển
 
-[Chiến lược test](testing/00-test-strategy.md) · [Mục lục testing](testing/README.md)
+[Môi trường và quy trình](development/README.md) · [Mở rộng hệ thống](development/extending.md) · [Kiểm thử](testing/README.md) · [CONTRIBUTING](../CONTRIBUTING.md) · [CHANGELOG](../CHANGELOG.md) · [AGENTS.md](../AGENTS.md) · [Issue tracker](agents/issue-tracker.md)
 
-## Đóng góp
+Tài liệu của từng phần: [Studio](../apps/admin-web/docs/README.md) · [firmware ESP32](../firmware/esp32/README.md) · [Luckfox 86 Panel](../firmware/luckfox-86-panel/README.md)
 
-[Phát triển](development/README.md) · [Mở rộng hệ thống](development/extending.md) · [CONTRIBUTING](../CONTRIBUTING.md) · [CHANGELOG](../CHANGELOG.md) · [AGENTS.md](../AGENTS.md) · [Issue tracker](agents/issue-tracker.md)
+## Quy tắc
 
-## Tài liệu cũ
-
-Tài liệu của runtime Plugin/Job V3 và nhánh Knowledge V3 (đã bị thay bởi [ADR 0127](adr/0127-orchestrator-flow-task-and-wiki-runtime.md)) nằm ở [archive/](archive/README.md), chỉ để tra cứu lịch sử. Các tài liệu thiết kế gốc còn ở thư mục chính (ví dụ `*-redesign.md`, `*-design.md`) có dòng trạng thái ở đầu; hành vi hiện tại theo ADR và hướng dẫn tương ứng.
+- Mỗi chủ đề một file. Có file rồi thì sửa file đó, không tạo bản `-v2` hay `-redesign`.
+- Bản thiết kế, đánh giá và kế hoạch để ở `.scratch/<tính năng>/`. Làm xong thì chuyển phần còn đúng vào guide, flow hoặc ADR.
+- Không giữ tài liệu cũ trong `docs/`; Git giữ lịch sử.

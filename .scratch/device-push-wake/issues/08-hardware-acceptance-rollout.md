@@ -6,7 +6,7 @@
 
 Status: ready-for-human
 
-Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0145-device-push-channel-mqtt-wake-signal.md)
+Spec: [device-push-wake](../spec.md) · [ADR 0145](../../../docs/adr/0190-device-push-presence-and-firmware.md)
 
 - [ ] DNS, chứng chỉ TLS và firewall cho cổng MQTT công khai; secret Device Push đặt trong môi trường production.
 - [ ] Bật tính năng; xác nhận Device đang chạy nhận khối `push` ở lần khởi động kế tiếp.

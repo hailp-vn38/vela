@@ -2,7 +2,7 @@
 
 Status: resolved
 Spec: ../spec.md (user story 8)
-Thiết kế: docs/knowledge/wiki-scale-optimization.md#thứ-tự-đề-xuất
+Thiết kế: .scratch/wiki-scale-optimization/design.md#thứ-tự-đề-xuất
 
 ## Mục tiêu
 
@@ -12,7 +12,7 @@ Có số đo trước khi đổi code, để so với sau giai đoạn 1 và quy
 
 - Một test trong `crates/wiki/tests/` (chỉ dùng API công khai), chỉ chạy khi có biến môi trường `WIKI_SCALE_BENCH=1`, không có thì return ngay. Không dùng `#[ignore]`, vì `scripts/agent-test.sh` không có chế độ chạy test ignored. Test sinh vault tạm khoảng 5.000 file `.md`: trộn `sources/` và `wiki/` (entities, concepts, sources, syntheses), có frontmatter, wikilink giữa các trang, và vài trăm entity/concept để `lint` có việc làm.
 - Đo và in ra (không assert thời gian): `Wiki::open` lần đầu, `Wiki::open` lần hai khi không có gì đổi (gần bằng chi phí `Index::sync`), `graph().data`, `graph().backlinks` cho một trang, `maintain().status()`, `maintain().lint()`.
-- Ghi kết quả (máy, số file, thời gian) vào mục "Số đo" mới ở cuối `docs/knowledge/wiki-scale-optimization.md`.
+- Ghi kết quả (máy, số file, thời gian) vào mục "Số đo" mới ở cuối `.scratch/wiki-scale-optimization/design.md`.
 
 ## Tiêu chí xong
 

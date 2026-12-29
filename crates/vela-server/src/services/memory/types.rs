@@ -37,7 +37,7 @@ impl DeviceKind {
 }
 
 impl MemoryScope {
-    /// The raw `device_id` is client-supplied, so it never reaches a path or this value (ADR 0024).
+    /// The raw `device_id` is client-supplied, so it never reaches a path or this value (ADR 0192).
     pub fn for_device(device_id: &str, kind: DeviceKind) -> Self {
         let dir = match kind {
             DeviceKind::Virtual => VIRTUAL_DEVICE_DIR.to_string(),
@@ -298,7 +298,7 @@ pub struct ReconcileAllReport {
     pub orphans: Vec<String>,
 }
 
-/// Messages never carry fact content (ADR 0024).
+/// Messages never carry fact content (ADR 0192).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum MemoryError {
     #[error("Memory is disabled")]

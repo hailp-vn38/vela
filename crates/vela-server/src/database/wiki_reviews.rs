@@ -1,4 +1,4 @@
-//! Review state of ingested Wiki sources (ADR 0178). Every change of state goes through here.
+//! Review state of ingested Wiki sources (ADR 0197). Every change of state goes through here.
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};

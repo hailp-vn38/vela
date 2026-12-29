@@ -6,7 +6,7 @@ Blocked by:
 
 ## Scope
 
-Giai đoạn 1 của [spec](../spec.md), mục 3.1 trong [thiết kế](../../../docs/tool-round-dispatch-redesign.md).
+Giai đoạn 1 của [spec](../spec.md), mục 3.1 trong [thiết kế](../../../docs/adr/0187-tools-and-mcp.md).
 
 - Thêm `ToolOutcome` vào `tools/round.rs` với `failed`, `from_server_json`, `to_tool_result`. `to_tool_result` là nơi duy nhất sinh chuỗi ToolResult.
 - Thêm `device_outcome(value, max_chars)` vào `session/actor/mcp.rs`, gom `parse_device_direct_response`, `redact_photo_data_from_tool_result`, `normalize_tool_result` và `log_action_envelope_shape`.
@@ -17,7 +17,7 @@ Giai đoạn 1 của [spec](../spec.md), mục 3.1 trong [thiết kế](../../..
 
 ## Behaviour changes
 
-Quyết định nền: [ADR 0148](../../../docs/adr/0148-uniform-tool-result-and-bounded-async-tool-calls.md), điểm 1 và 2.
+Quyết định nền: [ADR 0148](../../../docs/adr/0187-tools-and-mcp.md), điểm 1 và 2.
 
 - Lỗi External: `{"error":"<class>"}` thành `{"ok":false,"code":"<class>","content":"","truncated":false}`. Cập nhật assertion ở `tools/round.rs` (test gần dòng 174) và `tests/tool_round_executor/failure.rs:42`, cùng doc comment đầu `tools/round.rs`.
 - Kết quả System và builtin không còn tạo direct response khi chứa `{"action":"RESPONSE","response":…}`.

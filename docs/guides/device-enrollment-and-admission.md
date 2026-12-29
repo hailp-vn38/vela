@@ -1,6 +1,6 @@
 # Device: admission và enrollment
 
-Hướng dẫn đưa một Device (firmware, app, trình duyệt) vào hệ thống. Quyết định thiết kế: [ADR 0073](../adr/0073-required-database-and-device-admission.md), [ADR 0072](../adr/0072-sqlite-device-enrollment.md), [ADR 0074](../adr/0074-websocket-enrollment-session.md).
+Hướng dẫn đưa một Device (firmware, app, trình duyệt) vào hệ thống. Quyết định thiết kế: [ADR 0188](../adr/0188-device-admission-and-enrollment.md).
 
 ## 1. Khái niệm
 
@@ -77,7 +77,7 @@ Reverse proxy chịu trách nhiệm rate limiting cho OTA/activate/WS.
 | Tạm khóa | Đặt `enabled = false`: kết nối mới bị 403; phiên đang chạy giữ snapshot cho đến khi kết thúc hoặc bị thu hồi |
 | Xóa | `DELETE /devices/{device_id}` |
 | Xem trạng thái | `presence.state`: `in_session`, `reachable`, `offline`, `unknown`; `last_seen_at` có thể trễ tới 5 phút sau restart ([device-presence](../api/device-presence.md)) |
-| Cập nhật firmware | Studio → Thiết bị → Firmware ([thiết kế](../firmware-update-design.md)). Device chỉ nhận bản khi đã đăng ký và hỏi `/voice/ota/` của server này |
+| Cập nhật firmware | Studio → Thiết bị → Firmware ([hướng dẫn](firmware-update.md)). Device chỉ nhận bản khi đã đăng ký và hỏi `/voice/ota/` của server này |
 | Phát thử | `POST /devices/{device_id}/speak` (1 yêu cầu/giây/Device) |
 
 Một Device ID chỉ có một phiên: kết nối mới của cùng ID thay phiên cũ.

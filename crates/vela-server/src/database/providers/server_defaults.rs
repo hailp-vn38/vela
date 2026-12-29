@@ -1,4 +1,4 @@
-//! Server provider defaults chosen on the Admin web (ADR 0171): one row per provider type.
+//! Server provider defaults chosen on the Admin web (ADR 0183): one row per provider type.
 
 use crate::{
     database::{Database, DatabaseError, map_sqlx_error, writes::WriteError},

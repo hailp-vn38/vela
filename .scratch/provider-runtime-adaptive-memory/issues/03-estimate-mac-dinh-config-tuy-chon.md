@@ -4,7 +4,7 @@ Status: resolved
 
 **What to build:** Mọi adapter đã compile có estimate mà không cần dòng nào trong config. Bảng `[provider_runtime.estimated_peak_bytes]` thành override tùy chọn. Sau ticket này, bật `[provider_runtime]` không cần bảng estimate nữa.
 
-Xem spec: [Thứ tự estimate](../spec.md#thứ-tự-estimate), [Dấu vân tay](../spec.md#dấu-vân-tay), [RuntimeMaterializer](../spec.md#runtimematerializer), [Config và validation](../spec.md#config-và-validation), [Tài liệu cần sửa](../spec.md#tài-liệu-cần-sửa), invariant M7, M9. ADR: [0165](../../../docs/adr/0165-adaptive-provider-runtime-memory-admission.md), Decision 3.
+Xem spec: [Thứ tự estimate](../spec.md#thứ-tự-estimate), [Dấu vân tay](../spec.md#dấu-vân-tay), [RuntimeMaterializer](../spec.md#runtimematerializer), [Config và validation](../spec.md#config-và-validation), [Tài liệu cần sửa](../spec.md#tài-liệu-cần-sửa), invariant M7, M9. ADR: [0165](../../../docs/adr/0184-provider-runtime-memory-and-health.md), Decision 3.
 
 **Blocked by:** 01
 
