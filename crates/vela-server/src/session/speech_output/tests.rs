@@ -374,7 +374,8 @@ fn only_capacity_refusals_are_reported_as_admission_refused() {
         Ok(Some(SpeechOutputEvent::SegmentReady { .. }))
     ));
     assert!(held.poll_at(now).is_ok());
-    assert!(held.active_worker.is_some());
+    // The worker has nothing to say, so the poll that starts it may already see it finish.
+    assert!(held.active_worker.is_some() || held.segments_finished == 1);
     held.cancel();
     held.release();
     // The cancelled worker is acknowledged on a thread of its own.
