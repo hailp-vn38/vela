@@ -36,7 +36,7 @@ impl Database {
         let sql = format!(
             "SELECT {KEY_COLUMNS} FROM inference_api_keys WHERE ? = 1 OR revoked_at IS NULL ORDER BY id ASC"
         );
-        sqlx::query_as(&sql)
+        sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(i64::from(include_revoked))
             .fetch_all(&self.pool)
             .await
@@ -108,7 +108,7 @@ impl Database {
             .await
             .map_err(|_| WriteError::Unavailable)?;
         let sql = format!("SELECT {KEY_COLUMNS} FROM inference_api_keys WHERE id = ?");
-        let current: Option<KeyRow> = sqlx::query_as(&sql)
+        let current: Option<KeyRow> = sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(key_id)
             .fetch_optional(&mut *tx)
             .await

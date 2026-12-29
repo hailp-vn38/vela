@@ -74,7 +74,7 @@ pub struct UsageDbFilter<'a> {
     pub daily: bool,
 }
 
-fn push_filter(query: &mut QueryBuilder<'_, Sqlite>, filter: &UsageDbFilter<'_>) {
+fn push_filter(query: &mut QueryBuilder<Sqlite>, filter: &UsageDbFilter<'_>) {
     query
         .push(" WHERE hour_start >= ")
         .push_bind(filter.since)
@@ -87,7 +87,7 @@ fn push_filter(query: &mut QueryBuilder<'_, Sqlite>, filter: &UsageDbFilter<'_>)
     }
 }
 
-fn push_counts_select(query: &mut QueryBuilder<'_, Sqlite>) {
+fn push_counts_select(query: &mut QueryBuilder<Sqlite>) {
     query.push(
         "SUM(requests) AS requests, SUM(failed_requests) AS failed_requests, \
          SUM(usage_unknown) AS usage_unknown, SUM(input_tokens) AS input_tokens, \

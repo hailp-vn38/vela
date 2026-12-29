@@ -18,11 +18,11 @@ impl Database {
     pub(crate) async fn server_provider_defaults(
         &self,
     ) -> Result<Vec<(String, String)>, DatabaseError> {
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "SELECT d.provider_type, {REFERENCE_SQL} FROM server_provider_defaults d \
              LEFT JOIN providers p ON d.provider_source='database' AND p.id=d.provider_id \
              ORDER BY d.provider_type"
-        ))
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_error)
@@ -93,7 +93,7 @@ type DefaultRow = (
 pub(crate) async fn admitted_server_defaults(
     transaction: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
 ) -> Result<Vec<crate::database::admission::AdmittedProviderBinding>, sqlx::Error> {
-    let rows: Vec<DefaultRow> = sqlx::query_as(&format!(
+    let rows: Vec<DefaultRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT d.provider_type, {REFERENCE_SQL}, coalesce(p.id,0), \
              CASE WHEN d.provider_source='database' THEN p.enabled ELSE 1 END, \
              coalesce(p.adapter,''), coalesce(p.config_json,''), coalesce(p.revision,1), \
@@ -102,7 +102,7 @@ pub(crate) async fn admitted_server_defaults(
              LEFT JOIN providers p ON d.provider_source='database' AND p.id=d.provider_id \
              WHERE length(CAST(coalesce(p.config_json,'') AS BLOB))<=65536 \
              ORDER BY d.provider_type"
-    ))
+    )))
     .fetch_all(&mut **transaction)
     .await?;
     Ok(rows

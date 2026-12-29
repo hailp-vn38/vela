@@ -40,9 +40,9 @@ impl SessionStore {
         &self,
         key: &str,
     ) -> Result<Option<Task>, OrchestratorError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT * FROM tasks WHERE dedupe_key = ?1 AND status IN {ACTIVE}"
-        ))
+        )))
         .bind(key)
         .fetch_optional(&self.pool)
         .await
@@ -58,12 +58,12 @@ impl SessionStore {
         keep_per_key: u32,
         limit: u32,
     ) -> Result<Vec<String>, OrchestratorError> {
-        sqlx::query_scalar(&format!(
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT id FROM (SELECT id, status, dedupe_key, finished_at, ROW_NUMBER() OVER \
              (PARTITION BY dedupe_key ORDER BY created_at DESC, id DESC) AS newest FROM tasks) \
              WHERE status NOT IN {ACTIVE} AND finished_at < ?1 \
              AND (dedupe_key IS NULL OR newest > ?2) ORDER BY finished_at LIMIT ?3"
-        ))
+        )))
         .bind(before_ms)
         .bind(keep_per_key)
         .bind(limit)
@@ -74,9 +74,9 @@ impl SessionStore {
 
     /// Every unfinished Task of every scope, oldest first (startup recovery).
     pub(crate) async fn list_active_tasks(&self) -> Result<Vec<Task>, OrchestratorError> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT * FROM tasks WHERE status IN {ACTIVE} ORDER BY created_at ASC"
-        ))
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(db("list active tasks"))?;
@@ -160,7 +160,7 @@ impl SessionStore {
     }
 }
 
-fn apply_filter<'a>(qb: &mut QueryBuilder<'a, Sqlite>, filter: &'a TaskFilter) {
+fn apply_filter(qb: &mut QueryBuilder<Sqlite>, filter: &TaskFilter) {
     if let ScopeFilter::Of(scope) = &filter.scope {
         qb.push(" AND owner_id = ").push_bind(&scope.owner_id);
         qb.push(" AND workspace_id = ")

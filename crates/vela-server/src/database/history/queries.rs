@@ -34,7 +34,7 @@ impl HistoryFilters {
     /// the whole archive only when the request asked for the whole archive.
     ///
     /// The set is consumed because every value it holds is bound into the query it builds.
-    fn push(self, query: &mut sqlx::QueryBuilder<'_, Sqlite>) {
+    fn push(self, query: &mut sqlx::QueryBuilder<Sqlite>) {
         if let Some(session_id) = self.session_id {
             query.push(" AND session_id = ").push_bind(session_id);
         }
@@ -61,7 +61,7 @@ pub(crate) enum PurgeScope {
 
 impl PurgeScope {
     /// Adds this scope's predicate, or nothing at all for the confirmed all-history delete.
-    fn push(self, query: &mut sqlx::QueryBuilder<'_, Sqlite>) {
+    fn push(self, query: &mut sqlx::QueryBuilder<Sqlite>) {
         match self {
             Self::All => {}
             Self::Device(id) => {

@@ -15,7 +15,7 @@ chrono.workspace = true
 chrono-tz = "0.10.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 reqwest.workspace = true
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 quick-xml = "0.41"
 serde.workspace = true
 serde_json.workspace = true

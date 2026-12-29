@@ -88,7 +88,7 @@ impl Database {
             "SELECT id,key,name,description,enabled,revision,created_at,updated_at FROM agents WHERE (? IS NULL OR enabled=?) ORDER BY {order} LIMIT ? OFFSET ?"
         );
         let enabled = enabled.map(i64::from);
-        sqlx::query_as(&sql)
+        sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(enabled)
             .bind(enabled)
             .bind(i64::from(size))

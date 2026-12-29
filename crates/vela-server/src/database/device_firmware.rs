@@ -41,9 +41,9 @@ const SELECT: &str = "SELECT d.device_id, d.name, f.version, f.build_id, f.board
 impl Database {
     /// Physical Devices only; a Device that never reported has empty firmware fields.
     pub(crate) async fn list_device_firmware(&self) -> Result<Vec<DeviceFirmware>, DatabaseError> {
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "{SELECT} WHERE d.kind = 'physical' ORDER BY d.device_id"
-        ))
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(map_sqlx_error)
@@ -53,9 +53,9 @@ impl Database {
         &self,
         device_id: &str,
     ) -> Result<Option<DeviceFirmware>, DatabaseError> {
-        sqlx::query_as(&format!(
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
             "{SELECT} WHERE d.kind = 'physical' AND d.device_id = ?"
-        ))
+        )))
         .bind(device_id)
         .fetch_optional(&self.pool)
         .await
@@ -67,11 +67,13 @@ impl Database {
         &self,
         ticket: &str,
     ) -> Result<Option<DeviceFirmware>, DatabaseError> {
-        sqlx::query_as(&format!("{SELECT} WHERE d.enabled = 1 AND f.ticket = ?"))
-            .bind(ticket)
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(map_sqlx_error)
+        sqlx::query_as(sqlx::AssertSqlSafe(format!(
+            "{SELECT} WHERE d.enabled = 1 AND f.ticket = ?"
+        )))
+        .bind(ticket)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(map_sqlx_error)
     }
 
     pub(crate) async fn report_device_firmware(
@@ -102,7 +104,7 @@ impl Database {
         .execute(&self.pool)
         .await
         .map_err(map_sqlx_error)?;
-        sqlx::query_as(&format!("{SELECT} WHERE d.id = ?"))
+        sqlx::query_as(sqlx::AssertSqlSafe(format!("{SELECT} WHERE d.id = ?")))
             .bind(device_row_id)
             .fetch_one(&self.pool)
             .await
@@ -199,10 +201,7 @@ impl Database {
         device_id: &str,
         action: &str,
         request: &str,
-        update: impl FnOnce(
-            i64,
-        )
-            -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments<'q>>,
+        update: impl FnOnce(i64) -> sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments>,
     ) -> Result<(), DatabaseError> {
         let mut tx = self
             .pool

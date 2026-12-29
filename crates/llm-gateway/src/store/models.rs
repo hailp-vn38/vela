@@ -28,9 +28,9 @@ const COLUMNS: &str = "id, model_ref, display_name, enabled, tags_json, context_
     max_total_ms, options_json, created_at, updated_at";
 
 pub(crate) async fn list(pool: &SqlitePool) -> sqlx::Result<Vec<ModelRow>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM llm_gateway_models ORDER BY id ASC"
-    ))
+    )))
     .fetch_all(pool)
     .await
 }
@@ -40,18 +40,18 @@ pub(crate) async fn get_by_key(
     pool: &SqlitePool,
     model_key: &str,
 ) -> sqlx::Result<Option<ModelRow>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM llm_gateway_models WHERE model_ref = ?"
-    ))
+    )))
     .bind(model_key)
     .fetch_optional(pool)
     .await
 }
 
 pub(crate) async fn get_by_id(pool: &SqlitePool, id: i64) -> sqlx::Result<Option<ModelRow>> {
-    sqlx::query_as(&format!(
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM llm_gateway_models WHERE id = ?"
-    ))
+    )))
     .bind(id)
     .fetch_optional(pool)
     .await
@@ -121,10 +121,10 @@ pub(crate) async fn delete(pool: &SqlitePool, id: i64) -> sqlx::Result<bool> {
 
 /// Binds the 15 settings columns in the order that `insert` and `update` name them.
 fn bind_settings<'q>(
-    query: Query<'q, Sqlite, SqliteArguments<'q>>,
+    query: Query<'q, Sqlite, SqliteArguments>,
     settings: &'q GatewayModelSettings,
     tags_json: &'q str,
-) -> Query<'q, Sqlite, SqliteArguments<'q>> {
+) -> Query<'q, Sqlite, SqliteArguments> {
     query
         .bind(settings.model_ref.model_key())
         .bind(settings.model_ref.vendor().as_str())

@@ -271,7 +271,7 @@ pub async fn fresh_session(
 }
 
 pub async fn one(conn: &mut SqliteConnection, sql: &str, bind: &str) -> String {
-    sqlx::query(sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(bind)
         .fetch_one(&mut *conn)
         .await
@@ -280,7 +280,7 @@ pub async fn one(conn: &mut SqliteConnection, sql: &str, bind: &str) -> String {
 }
 
 pub async fn count(conn: &mut SqliteConnection, sql: &str, bind: &str) -> i64 {
-    sqlx::query(sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(bind)
         .fetch_one(&mut *conn)
         .await

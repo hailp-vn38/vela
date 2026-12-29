@@ -45,11 +45,11 @@ impl SessionStore {
         &self,
         policy: &RecoveryPolicy<'_>,
     ) -> Result<RecoveryReport, OrchestratorError> {
-        let ids: Vec<String> = sqlx::query_scalar(&format!(
+        let ids: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT r.id FROM agent_runs r JOIN sessions s ON s.id = r.session_id \
              WHERE {} ORDER BY (s.parent_session_id IS NULL), r.rowid",
             candidate_filter()
-        ))
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(db("list recoverable runs"))?;
@@ -70,10 +70,10 @@ impl SessionStore {
         let mut report = RecoveryReport::default();
         let mut next = Some(session_id.to_owned());
         while let Some(sid) = next.take() {
-            let id: Option<String> = sqlx::query_scalar(&format!(
+            let id: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
                 "SELECT r.id FROM agent_runs r WHERE r.session_id = ?1 AND {}",
                 candidate_filter()
-            ))
+            )))
             .bind(&sid)
             .fetch_optional(&self.pool)
             .await

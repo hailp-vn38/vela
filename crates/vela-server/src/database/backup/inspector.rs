@@ -219,7 +219,10 @@ fn diff_key_sets(
     }
 }
 
-async fn fetch_key_set(pool: &SqlitePool, sql: &str) -> Result<HashSet<String>, BackupError> {
+async fn fetch_key_set(
+    pool: &SqlitePool,
+    sql: &'static str,
+) -> Result<HashSet<String>, BackupError> {
     let rows: Vec<String> = sqlx::query_scalar(sql).fetch_all(pool).await?;
     Ok(rows.into_iter().collect())
 }

@@ -105,7 +105,7 @@ impl Database {
              WHERE hour_start >= ? AND (? IS NULL OR api_key_id = ?)
              GROUP BY period_start ORDER BY period_start ASC"
         );
-        sqlx::query_as(&sql)
+        sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(since)
             .bind(key_id)
             .bind(key_id)
@@ -128,7 +128,7 @@ impl Database {
              GROUP BY u.api_key_id
              ORDER BY SUM(u.input_tokens) + SUM(u.output_tokens) DESC, u.api_key_id ASC"
         );
-        sqlx::query_as(&sql)
+        sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(since)
             .bind(key_id)
             .bind(key_id)
@@ -148,7 +148,7 @@ impl Database {
              GROUP BY model_id
              ORDER BY SUM(input_tokens) + SUM(output_tokens) DESC, model_id ASC"
         );
-        sqlx::query_as(&sql)
+        sqlx::query_as(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(since)
             .bind(key_id)
             .bind(key_id)

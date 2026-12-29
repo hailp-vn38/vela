@@ -250,7 +250,7 @@ impl Database {
         let sql = format!(
             "SELECT d.id,d.device_id,d.kind,a.key AS agent_key,t.key AS template_key,d.name,d.description,d.enabled,d.metadata_json,d.memory_mode,d.revision,d.created_at,d.updated_at FROM devices d JOIN agents a ON a.id=d.agent_id LEFT JOIN agent_templates t ON t.id=d.template_id WHERE (? IS NULL OR d.enabled=?) ORDER BY {order} LIMIT ? OFFSET ?"
         );
-        sqlx::query_as::<_, Device>(&sql)
+        sqlx::query_as::<_, Device>(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(enabled)
             .bind(enabled)
             .bind(i64::from(page_size))

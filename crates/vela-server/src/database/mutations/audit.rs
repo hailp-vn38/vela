@@ -32,7 +32,7 @@ pub struct AuditLogPage {
     pub page_size: u32,
 }
 
-fn push_audit_filters<'a>(qb: &mut QueryBuilder<'a, Sqlite>, filter: &'a AuditLogFilter) {
+fn push_audit_filters(qb: &mut QueryBuilder<Sqlite>, filter: &AuditLogFilter) {
     if let Some(ref resource_type) = filter.resource_type {
         qb.push(" AND resource_type = ").push_bind(resource_type);
     }

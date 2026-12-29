@@ -18,10 +18,10 @@ pub(super) async fn recover_run_inner(
     let Some(row) = row else {
         return Ok(TurnRecovery::NotApplicable);
     };
-    let eligible: Option<i64> = sqlx::query_scalar(&format!(
+    let eligible: Option<i64> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT 1 FROM agent_runs r WHERE r.id = ?1 AND {}",
         candidate_filter()
-    ))
+    )))
     .bind(run_id)
     .fetch_optional(&mut *tx)
     .await

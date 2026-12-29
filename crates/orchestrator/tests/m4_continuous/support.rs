@@ -169,7 +169,11 @@ impl Env {
 
     pub async fn scalar(&self, sql: &str) -> i64 {
         let mut c = self.sql().await;
-        sqlx::query(sql).fetch_one(&mut c).await.unwrap().get(0)
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .fetch_one(&mut c)
+            .await
+            .unwrap()
+            .get(0)
     }
 }
 

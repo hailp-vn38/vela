@@ -110,18 +110,20 @@ impl WikiReviews {
     }
 
     pub(crate) async fn get(&self, source: &str) -> Result<Option<WikiReview>, sqlx::Error> {
-        let row = sqlx::query(&format!("{SELECT} WHERE source_rel_path = ?1"))
-            .bind(source)
-            .fetch_optional(&self.pool)
-            .await?;
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
+            "{SELECT} WHERE source_rel_path = ?1"
+        )))
+        .bind(source)
+        .fetch_optional(&self.pool)
+        .await?;
         Ok(row.as_ref().map(review))
     }
 
     /// Reviews waiting for a Task: a review or a repair.
     pub(crate) async fn open(&self) -> Result<Vec<WikiReview>, sqlx::Error> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{SELECT} WHERE state IN ('pending', 'repair') ORDER BY source_rel_path"
-        ))
+        )))
         .fetch_all(&self.pool)
         .await?;
         Ok(rows.iter().map(review).collect())

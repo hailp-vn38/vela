@@ -155,7 +155,7 @@ async fn load_deliveries_map(
          FROM notification_outbox WHERE notification_id IN ({placeholders}) \
          ORDER BY channel_kind ASC"
     );
-    let mut query = sqlx::query_as::<_, OutboxStatusRow>(&sql);
+    let mut query = sqlx::query_as::<_, OutboxStatusRow>(sqlx::AssertSqlSafe(sql.as_str()));
     for id in notification_ids {
         query = query.bind(id);
     }
@@ -383,7 +383,7 @@ pub(crate) async fn list_inbox_from_store(
     };
 
     let count_sql = format!("SELECT COUNT(*) FROM notifications_inbox {where_sql}");
-    let mut count_q = sqlx::query_scalar::<_, i64>(&count_sql);
+    let mut count_q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(count_sql.as_str()));
     if let Some(topic) = query.topic {
         count_q = count_q.bind(topic.as_str());
     }
@@ -396,7 +396,7 @@ pub(crate) async fn list_inbox_from_store(
          FROM notifications_inbox {where_sql} \
          ORDER BY created_at_ms DESC, id DESC LIMIT ? OFFSET ?"
     );
-    let mut items_q = sqlx::query_as::<_, InboxRow>(&items_sql);
+    let mut items_q = sqlx::query_as::<_, InboxRow>(sqlx::AssertSqlSafe(items_sql.as_str()));
     if let Some(topic) = query.topic {
         items_q = items_q.bind(topic.as_str());
     }
@@ -453,7 +453,7 @@ pub(crate) async fn mark_read_in_store(
             "UPDATE notifications_inbox SET is_read = 1, read_at_ms = ? \
              WHERE is_read = 0 AND id IN ({placeholders})"
         );
-        let mut q = sqlx::query(&sql).bind(now_ms);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql.as_str())).bind(now_ms);
         for id in ids {
             q = q.bind(id);
         }

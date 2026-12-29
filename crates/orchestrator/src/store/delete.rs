@@ -35,11 +35,11 @@ impl SessionStore {
             ));
         }
         const FAMILY: &str = "(SELECT id FROM sessions WHERE id = ?1 OR parent_session_id = ?1)";
-        let running: i64 = sqlx::query_scalar(&format!(
+        let running: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM agent_runs \
              WHERE status IN ('running', 'waiting_retry', 'waiting_user') \
              AND session_id IN {FAMILY}"
-        ))
+        )))
         .bind(root_id)
         .fetch_one(&mut *tx)
         .await
@@ -54,9 +54,9 @@ impl SessionStore {
             .execute(&mut *tx)
             .await
             .map_err(db("defer foreign keys"))?;
-        let keys = sqlx::query(&format!(
+        let keys = sqlx::query(sqlx::AssertSqlSafe(format!(
             "DELETE FROM artifacts WHERE session_id IN {FAMILY} RETURNING storage_key"
-        ))
+        )))
         .bind(root_id)
         .fetch_all(&mut *tx)
         .await
@@ -64,28 +64,30 @@ impl SessionStore {
         .iter()
         .map(|r| r.try_get("storage_key").map_err(db("read storage key")))
         .collect::<Result<Vec<String>, _>>()?;
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "DELETE FROM llm_attempts WHERE run_id IN \
              (SELECT id FROM agent_runs WHERE session_id IN {FAMILY})"
-        ))
+        )))
         .bind(root_id)
         .execute(&mut *tx)
         .await
         .map_err(db("delete llm attempts"))?;
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "DELETE FROM tool_operations WHERE invocation_id IN \
              (SELECT id FROM tool_invocations WHERE session_id IN {FAMILY})"
-        ))
+        )))
         .bind(root_id)
         .execute(&mut *tx)
         .await
         .map_err(db("delete tool operations"))?;
         for table in ["tool_invocations", "messages", "agent_runs"] {
-            sqlx::query(&format!("DELETE FROM {table} WHERE session_id IN {FAMILY}"))
-                .bind(root_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(db("delete family rows"))?;
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "DELETE FROM {table} WHERE session_id IN {FAMILY}"
+            )))
+            .bind(root_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db("delete family rows"))?;
         }
         sqlx::query("DELETE FROM sessions WHERE id = ?1 OR parent_session_id = ?1")
             .bind(root_id)

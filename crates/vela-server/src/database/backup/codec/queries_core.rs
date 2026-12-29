@@ -264,7 +264,9 @@ pub(super) async fn fetch_devices(pool: &SqlitePool) -> Result<Vec<BackupDeviceR
          LEFT JOIN agent_templates t ON t.id = d.template_id
          ORDER BY d.kind ASC, d.device_id ASC"
     );
-    let rows = sqlx::query(&sql).fetch_all(pool).await?;
+    let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
+        .fetch_all(pool)
+        .await?;
     Ok(rows
         .into_iter()
         .map(|r| BackupDeviceRow {

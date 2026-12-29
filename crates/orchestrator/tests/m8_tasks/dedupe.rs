@@ -71,7 +71,7 @@ async fn count(env: &Env, table: &str) -> i64 {
         .filename(env.dir.path().join("store").join("orchestrator.db"))
         .busy_timeout(Duration::from_secs(5));
     let mut conn = SqliteConnection::connect_with(&opts).await.unwrap();
-    sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
         .fetch_one(&mut conn)
         .await
         .unwrap()

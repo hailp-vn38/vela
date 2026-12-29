@@ -84,10 +84,10 @@ impl SessionStore {
         &self,
         now_ms: i64,
     ) -> Result<Vec<ScheduleView>, OrchestratorError> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT * FROM schedules WHERE status IN {OPEN} AND next_due_at IS NOT NULL \
              AND next_due_at <= ?1 ORDER BY next_due_at ASC LIMIT 32"
-        ))
+        )))
         .bind(now_ms)
         .fetch_all(&self.pool)
         .await

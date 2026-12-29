@@ -87,13 +87,13 @@ impl SessionStore {
         policy: &RecoveryPolicy<'_>,
     ) -> Result<RecoveryReport, OrchestratorError> {
         // Con cháu trước cha để cha thấy con đã được phục hồi.
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{WAITING_FAMILY_CTE} \
              SELECT r.id AS run_id, r.session_id AS sid FROM agent_runs r \
              JOIN family f ON f.sid = r.session_id \
              WHERE r.status IN ('waiting_retry', 'waiting_user') \
              ORDER BY f.depth DESC"
-        ))
+        )))
         .bind(session_id)
         .fetch_all(&self.pool)
         .await
@@ -139,13 +139,13 @@ impl SessionStore {
         &self,
         session_id: &str,
     ) -> Result<Option<WaitingDescendant>, OrchestratorError> {
-        let row = sqlx::query(&format!(
+        let row = sqlx::query(sqlx::AssertSqlSafe(format!(
             "{WAITING_FAMILY_CTE} \
              SELECT r.session_id, r.retry_reason, r.next_attempt_at, r.error_code, r.error_message \
              FROM agent_runs r JOIN family f ON f.sid = r.session_id \
              WHERE f.depth > 0 AND r.status IN ('waiting_retry', 'waiting_user') \
              ORDER BY f.depth DESC, r.started_at LIMIT 1"
-        ))
+        )))
         .bind(session_id)
         .fetch_optional(&self.pool)
         .await

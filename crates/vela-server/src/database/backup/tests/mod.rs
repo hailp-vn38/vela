@@ -416,9 +416,9 @@ async fn memory_mode_unknown_value_in_sqlite_snapshot_is_rejected() {
         let (dst, dst_path) = open_temp_db("mm-dst").await;
         seed_memory_modes(&src).await;
         // One batch on one connection: a pooled peer would parse the ADD with a stale schema.
-        sqlx::raw_sql(&format!(
+        sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
             "ALTER TABLE devices DROP COLUMN memory_mode; ALTER TABLE devices {bad_column};"
-        ))
+        )))
         .execute(src.pool())
         .await
         .unwrap();

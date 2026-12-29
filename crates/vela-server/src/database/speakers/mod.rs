@@ -375,18 +375,18 @@ impl Database {
         } else {
             format!(" WHERE {}", filters.join(" AND "))
         };
-        let total = match sqlx::query_scalar::<_, i64>(&format!(
+        let total = match sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM speakers{where_clause}"
-        ))
+        )))
         .fetch_one(pool)
         .await
         {
             Ok(total) => total,
             Err(error_value) => return Err(WriteError::Sql(error_value)),
         };
-        let rows = sqlx::query_as::<_, SpeakerRow>(&format!(
+        let rows = sqlx::query_as::<_, SpeakerRow>(sqlx::AssertSqlSafe(format!(
         "SELECT id,key,name,description,enabled,revision,created_at,updated_at FROM speakers{where_clause} ORDER BY {order} LIMIT ? OFFSET ?"
-    ))
+    )))
     .bind(i64::from(page_size))
     .bind(i64::from((page - 1) * page_size))
     .fetch_all(pool)

@@ -618,10 +618,11 @@ async fn failed_success_audit_rolls_back_each_new_desired_resource() {
         );
         let error: serde_json::Value = response.json().await.unwrap();
         assert_eq!(error["error"]["code"], "database_unavailable", "{route}");
-        let count: i64 = sqlx::query_scalar(&format!("SELECT COUNT(*) FROM {table}"))
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+        let count: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
         assert_eq!(count, 0, "{route} survived an audit failure");
     }
     task.abort();

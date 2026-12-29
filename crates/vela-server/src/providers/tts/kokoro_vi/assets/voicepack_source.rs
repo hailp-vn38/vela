@@ -31,7 +31,7 @@ pub(super) fn voicepack_v1(input: &[u8]) -> Result<Vec<u8>, AssetError> {
     let mut prefix = None;
     for index in 0..archive.len() {
         let mut entry = archive.by_index(index).map_err(|_| invalid())?;
-        let name = entry.name().to_owned();
+        let name = entry.name().map_err(|_| invalid())?.into_owned();
         if !names.insert(name.clone()) {
             return Err(invalid());
         }

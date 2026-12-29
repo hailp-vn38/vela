@@ -19,7 +19,7 @@ struct PickerDevice {
     kind: String,
 }
 fn filter<'a>(
-    query: &mut QueryBuilder<'a, Sqlite>,
+    query: &mut QueryBuilder<Sqlite>,
     key: &'a str,
     input: &'a AgentReminderQuery,
     with_status: bool,

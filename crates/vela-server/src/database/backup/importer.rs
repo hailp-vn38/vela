@@ -31,7 +31,7 @@ pub(super) struct TouchedEntityIds {
 
 pub(super) async fn load_scoped_id_map<'a>(
     tx: &mut Transaction<'_, Sqlite>,
-    sql: &str,
+    sql: &'static str,
     mode: ImportMode,
     backup_keys: impl IntoIterator<Item = &'a str>,
 ) -> Result<HashMap<String, i64>, BackupError> {

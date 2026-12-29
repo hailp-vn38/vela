@@ -38,7 +38,7 @@ impl SessionStore {
                 "SELECT {RUN_COLUMNS} FROM agent_runs r WHERE r.session_id = ?1 \
                  AND r.turn_id = ?2 ORDER BY r.resume_attempt DESC LIMIT 1"
             );
-            let row = sqlx::query(&sql)
+            let row = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
                 .bind(session_id)
                 .bind(&turn_id)
                 .fetch_one(&self.pool)

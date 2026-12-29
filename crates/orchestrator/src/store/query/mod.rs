@@ -182,7 +182,7 @@ impl SessionStore {
              ORDER BY s.rowid DESC LIMIT ?7"
         );
         let status = filter.archived.map(|a| if a { "archived" } else { "open" });
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(&caller.owner_id)
             .bind(&caller.workspace_id)
             .bind(filter.agent_id.as_deref())
@@ -217,7 +217,7 @@ impl SessionStore {
             .map_err(db("acquire connection"))?;
         authorize_on(&mut conn, caller, session_id).await?;
         let sql = format!("SELECT {SESSION_COLUMNS} FROM sessions s WHERE s.id = ?1");
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(session_id)
             .fetch_optional(&mut *conn)
             .await
@@ -244,7 +244,7 @@ impl SessionStore {
              WHERE r.session_id = ?1 AND (?2 IS NULL OR r.turn_id = ?2) AND r.rowid > ?3 \
              ORDER BY r.rowid LIMIT ?4"
         );
-        let rows = sqlx::query(&sql)
+        let rows = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(session_id)
             .bind(turn_id)
             .bind(after)
@@ -265,7 +265,7 @@ impl SessionStore {
         run_id: &str,
     ) -> Result<RunSummary, OrchestratorError> {
         let sql = format!("SELECT {RUN_COLUMNS} FROM agent_runs r WHERE r.id = ?1");
-        let row = sqlx::query(&sql)
+        let row = sqlx::query(sqlx::AssertSqlSafe(sql.as_str()))
             .bind(run_id)
             .fetch_optional(&self.pool)
             .await

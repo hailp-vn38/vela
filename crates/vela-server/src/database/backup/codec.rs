@@ -91,7 +91,9 @@ pub(super) async fn export_sqlite_snapshot(
         .ok_or(BackupError::Unavailable)?
         .replace('\'', "''");
     let vacuum_sql = format!("VACUUM INTO '{escaped_path}'");
-    sqlx::query(&vacuum_sql).execute(pool).await?;
+    sqlx::query(sqlx::AssertSqlSafe(vacuum_sql.as_str()))
+        .execute(pool)
+        .await?;
 
     if scope == BackupScope::ConfigOnly {
         let opts =
@@ -133,12 +135,16 @@ pub(super) async fn export_sqlite_snapshot(
             .await?;
             if exists != 0 {
                 let delete_sql = format!("DELETE FROM {table}");
-                sqlx::query(&delete_sql).execute(&temp_pool).await?;
+                sqlx::query(sqlx::AssertSqlSafe(delete_sql.as_str()))
+                    .execute(&temp_pool)
+                    .await?;
             }
         }
         let set_version_sql =
             format!("PRAGMA user_version = {SQLITE_SNAPSHOT_CONFIG_ONLY_USER_VERSION}");
-        sqlx::query(&set_version_sql).execute(&temp_pool).await?;
+        sqlx::query(sqlx::AssertSqlSafe(set_version_sql.as_str()))
+            .execute(&temp_pool)
+            .await?;
         sqlx::query("VACUUM").execute(&temp_pool).await?;
         temp_pool.close().await;
     }

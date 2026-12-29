@@ -61,9 +61,9 @@ async fn delete_session_removes_whole_family_and_only_that_family() {
 
     let mut c = env.sql().await;
     for table in ["messages", "agent_runs", "tool_invocations"] {
-        let n: i64 = sqlx::query_scalar(&format!(
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
             "SELECT COUNT(*) FROM {table} WHERE session_id IN (?1, ?2)"
-        ))
+        )))
         .bind(&sid)
         .bind(&child)
         .fetch_one(&mut c)

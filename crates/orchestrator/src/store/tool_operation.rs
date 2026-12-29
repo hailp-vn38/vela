@@ -181,7 +181,7 @@ impl SessionStore {
         let batch_index = update.batch_index.map(i64::from);
         let repairs_used = update.repairs_used.map(i64::from);
         let user_turns_before = update.user_turns_before.map(i64::from);
-        sqlx::query(&format!(
+        sqlx::query(sqlx::AssertSqlSafe(format!(
             "UPDATE tool_operations SET \
                 status = COALESCE(?2, status), \
                 provider_ref = COALESCE(?3, provider_ref), \
@@ -198,7 +198,7 @@ impl SessionStore {
                 remote_deleted_at = COALESCE(?14, remote_deleted_at), \
                 last_activity_at = ?15 \
              WHERE {column} = ?1"
-        ))
+        )))
         .bind(key)
         .bind(status_str)
         .bind(update.provider_ref.as_deref())
@@ -222,7 +222,7 @@ impl SessionStore {
     pub(crate) async fn list_tool_operations(
         &self,
     ) -> Result<Vec<ToolOperationSummary>, OrchestratorError> {
-        let rows = sqlx::query(&format!(
+        let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT op.id, op.invocation_id, op.provider_ref, op.account_key, \
                     op.remote_session_id, op.continuation_key, op.batch_index, op.repairs_used, \
                     op.batch_paths_json, op.user_turns_before, op.request_json, op.status, \
@@ -242,7 +242,7 @@ impl SessionStore {
              JOIN sessions s ON s.id = ti.session_id \
              ORDER BY op.rowid ASC",
             recoverable = super::recovery::candidate_filter(),
-        ))
+        )))
         .fetch_all(&self.pool)
         .await
         .map_err(db("list tool operations"))?;

@@ -321,7 +321,7 @@ pub async fn links(env: &Env, session_id: &str) -> Vec<Link> {
 
 pub async fn scalar_i64(env: &Env, sql: &str, bind: &str) -> i64 {
     let mut c = env.sql().await;
-    sqlx::query(sql)
+    sqlx::query(sqlx::AssertSqlSafe(sql))
         .bind(bind)
         .fetch_one(&mut c)
         .await
