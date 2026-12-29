@@ -5,7 +5,7 @@ import {
   type NormalizedTradingChartModel,
   renderTradingChartBlocks,
   type TradingChartDocument,
-} from '@vela/knowledge-ui/components/tradingChartRenderer'
+} from '@/knowledge/tradingChartRenderer'
 
 function makeSampleChartDocument(overrides: Partial<TradingChartDocument> = {}): TradingChartDocument {
   return {

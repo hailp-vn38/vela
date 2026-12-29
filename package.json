@@ -2,7 +2,6 @@
   "name": "vela-workspace",
   "private": true,
   "workspaces": [
-    "apps/admin-web",
-    "packages/knowledge-ui"
+    "apps/admin-web"
   ]
 }

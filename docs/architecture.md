@@ -39,7 +39,7 @@ flowchart LR
 | `music` | `crates/music/` | Tìm nhạc, tải và giải mã YouTube Music, xuất PCM 48 kHz mono; binary `music-player` cho panel (lệnh JSON qua stdin, PCM ra stdout) |
 | Vela Studio | `apps/admin-web/` | Quản trị Vue 3 + Studio Assistant |
 | Firmware | `firmware/esp32/` | Client tham chiếu cho thiết bị |
-| UI Knowledge | `packages/knowledge-ui/` | Thành phần Knowledge của Studio |
+| UI Knowledge | `apps/admin-web/src/knowledge/` | Thành phần Knowledge của Studio |
 
 Các crate còn lại trong workspace: `browser`, `news`, `recurrence`, `llm-gateway`, `llm-types`, `secrets`. Vai trò từng crate: [AGENTS.md](../AGENTS.md).
 

@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUpdated, ref, watch } from 'vue'
 import { AlertCircle, ArrowUp, ArrowUpRight, BookOpenText, Check, ChevronRight, CircleStop, FileText, Files, LoaderCircle, Network, Pencil, Plus, Search, Sparkles, Square, Trash2, Wrench, X } from '@lucide/vue'
 import { renderMarkdown } from './lib/markdown'
 import { useI18n, useTheme } from './integration'
-import { renderMermaidBlocks } from '@vela/knowledge-ui/components/mermaidRenderer'
+import { renderMermaidBlocks } from './mermaidRenderer'
 import { MAX_PINNED_FILES, type WikiChatMessage, type WikiConversationSummary, type WikiChatPanelProps, type WikiChatPanelEvents } from './chat'
 
 const props = withDefaults(defineProps<WikiChatPanelProps>(), { conversationHistory: true, allowRetry: true })

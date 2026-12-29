@@ -2,10 +2,6 @@
    color mapping. Imported after `tailwindcss` by every app that renders the
    Knowledge UI, so every Knowledge UI host shares one palette. */
 
-/* Generate utilities used by the shared components, which live outside the
-   importing app's own source tree. */
-@source "../";
-
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* Shared semantic palette: slate-indigo surfaces with violet/cyan AI accents.

@@ -2,7 +2,7 @@
  * UI message catalog. `en` owns the key set, so a missing translation is a
  * compile error rather than a blank string at runtime.
  */
-import { knowledgeMessages } from '@vela/knowledge-ui'
+import { knowledgeMessages } from '@/knowledge'
 import { providerSelectMessages } from './provider-select'
 import { systemHubMessages } from './system-hub'
 import { systemPageMessages } from './system-pages'

@@ -1,7 +1,7 @@
 import { apiUrl } from './client'
 import { consumeSse, createSseParserState } from './sse'
 import { readAdminWebToken } from '@/stores/auth'
-import type { SyncStatus } from '@vela/knowledge-ui'
+import type { SyncStatus } from '@/knowledge'
 import { handleSessionResponse } from './session'
 
 export interface KnowledgeChangeCallbacks {

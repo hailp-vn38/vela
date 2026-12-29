@@ -1,5 +1,5 @@
-import type { AnswerGraph, WikiChatTool, WikiConversationSummary } from '@vela/knowledge-ui/chat'
-export type { AnswerGraph, WikiChatTool, WikiConversationSummary } from '@vela/knowledge-ui/chat'
+import type { AnswerGraph, WikiChatTool, WikiConversationSummary } from '@/knowledge/chat'
+export type { AnswerGraph, WikiChatTool, WikiConversationSummary } from '@/knowledge/chat'
 import { apiUrl, jsonRequest, requestJson, withQuery } from './client'
 import { consumeSse, createSseParserState } from './sse'
 import { readAdminWebToken } from '@/stores/auth'

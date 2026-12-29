@@ -1,5 +1,5 @@
 import { jsonRequest, requestJson } from '@/api/client'
-import type { SyncConfiguration, SyncDeployKey, SyncSettingsInput, SyncStatus } from '@vela/knowledge-ui'
+import type { SyncConfiguration, SyncDeployKey, SyncSettingsInput, SyncStatus } from '@/knowledge'
 
 export type KnowledgeSyncView = {
   status: SyncStatus

@@ -58,8 +58,8 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/composables/useI18n'
 import { useTheme } from '@/composables/useTheme'
 import { renderMarkdown } from '@/lib/markdown'
-import { renderMermaidBlocks } from '@vela/knowledge-ui/components/mermaidRenderer'
-import { renderTradingChartBlocks } from '@vela/knowledge-ui/components/tradingChartRenderer'
+import { renderMermaidBlocks } from '@/knowledge/mermaidRenderer'
+import { renderTradingChartBlocks } from '@/knowledge/tradingChartRenderer'
 import '@/styles/shared/knowledge-reader.css'
 
 const { t } = useI18n()

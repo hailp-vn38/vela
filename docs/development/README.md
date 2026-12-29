@@ -9,7 +9,7 @@ Hướng dẫn cho người đóng góp mã. Quy trình PR và quy tắc chung: 
 | Rust | `rust-toolchain.toml` (hiện `1.98.1`, kèm `clippy`, `rustfmt`); edition 2024 |
 | Native | C/C++ toolchain, CMake, pkg-config (libopus được bundle) |
 | ONNX Runtime | Dynamic library cho provider ONNX local |
-| Node.js | 22.12+ cho `apps/admin-web`, `packages/knowledge-ui` |
+| Node.js | 22.12+ cho `apps/admin-web` |
 | Tùy chọn | Python 3 (scripts), `espeak-ng`, `ffmpeg`, Docker |
 
 Có thể đặt `CARGO_TARGET_DIR` riêng. Sao chép `config.example.toml` thành `config.toml` (đã `.gitignore`) rồi chạy theo [getting-started](../getting-started.md).
@@ -25,13 +25,12 @@ crates/
   wiki/          Vault Markdown, sync git, tool; binary wiki-mcp (feature `mcp`)
 apps/
   admin-web/     Vela Studio (Vue 3, Vite, Pinia, Tailwind)
-packages/knowledge-ui/   UI Knowledge của Studio
 firmware/esp32/          Client tham chiếu
 docs/  prompts/  skills/  scripts/  docker/  benchmarks/  assets/
 .scratch/<feature>/      spec và ticket (issue tracker dạng Markdown)
 ```
 
-Workspace Cargo gồm các crate ở `crates/` (vai trò: [AGENTS.md](../../AGENTS.md)). Workspace npm gốc gồm `admin-web`, `knowledge-ui`.
+Workspace Cargo gồm các crate ở `crates/` (vai trò: [AGENTS.md](../../AGENTS.md)). Workspace npm gốc chỉ có `admin-web`.
 
 ## 3. Kiểm thử
 

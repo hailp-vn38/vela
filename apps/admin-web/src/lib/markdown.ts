@@ -1,1 +1,1 @@
-export * from '../../../../packages/knowledge-ui/src/lib/markdown'
+export * from '@/knowledge/lib/markdown'

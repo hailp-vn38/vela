@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, provide } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import KnowledgeWorkspacePage from '@vela/knowledge-ui/components/KnowledgePage.vue'
+import KnowledgeWorkspacePage from '@/knowledge/KnowledgePage.vue'
 import {
   KNOWLEDGE_BACKEND_KEY,
   KNOWLEDGE_CHAT_PANEL_KEY,
   KNOWLEDGE_CHAT_PROVIDER_KEY,
   KNOWLEDGE_CHART_FETCHER_KEY,
   KNOWLEDGE_NAVIGATION_KEY,
-} from '@vela/knowledge-ui'
+} from '@/knowledge'
 import { useKnowledgeBackend } from './knowledgeBackend'
 import { useWikiChat } from './useWikiChat'
 import WikiChatPanel from './WikiChatPanel.vue'

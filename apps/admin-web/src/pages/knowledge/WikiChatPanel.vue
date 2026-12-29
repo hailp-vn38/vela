@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { provide } from 'vue'
-import SharedWikiChatPanel from '@vela/knowledge-ui/components/WikiChatPanel.vue'
-import { KNOWLEDGE_TRANSLATOR_KEY, KNOWLEDGE_DARK_MODE_KEY } from '@vela/knowledge-ui'
-import type { WikiChatPanelProps, WikiChatPanelEvents } from '@vela/knowledge-ui/chat'
+import SharedWikiChatPanel from '@/knowledge/WikiChatPanel.vue'
+import { KNOWLEDGE_TRANSLATOR_KEY, KNOWLEDGE_DARK_MODE_KEY } from '@/knowledge'
+import type { WikiChatPanelProps, WikiChatPanelEvents } from '@/knowledge/chat'
 import ConfirmDialog from '@/components/admin/ConfirmDialog.vue'
 import { useI18n } from '@/composables/useI18n'
 import { useTheme } from '@/composables/useTheme'

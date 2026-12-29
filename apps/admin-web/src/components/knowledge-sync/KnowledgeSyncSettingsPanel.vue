@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { GitBranch, Save } from '@lucide/vue'
-import { KnowledgeSyncDeployKey, syncErrorMessage, syncStatusLabel, type SyncStatus } from '@vela/knowledge-ui'
+import { KnowledgeSyncDeployKey, syncErrorMessage, syncStatusLabel, type SyncStatus } from '@/knowledge'
 import { computed, onMounted, reactive, ref } from 'vue'
 
 import { knowledgeSyncApi } from '@/api/knowledge-sync'

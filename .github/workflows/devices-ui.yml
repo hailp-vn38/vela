@@ -4,13 +4,11 @@ on:
   push:
     paths:
       - 'apps/admin-web/**'
-      - 'packages/knowledge-ui/**'
       - 'package-lock.json'
       - '.github/workflows/devices-ui.yml'
   pull_request:
     paths:
       - 'apps/admin-web/**'
-      - 'packages/knowledge-ui/**'
       - 'package-lock.json'
       - '.github/workflows/devices-ui.yml'
 

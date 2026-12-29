@@ -2,15 +2,15 @@ import { inject, type InjectionKey } from 'vue'
 import { jsonRequest, requestJson, withQuery } from '@/api/client'
 import { isApiError } from '@/api/errors'
 import { listenKnowledgeChanges, type ListenKnowledgeChanges } from '@/api/knowledge-updates'
-import { adminPath, VaultError, VaultKnowledgeBackend, KNOWLEDGE_BACKEND_KEY as SHARED_KNOWLEDGE_BACKEND_KEY } from '@vela/knowledge-ui'
+import { adminPath, VaultError, VaultKnowledgeBackend, KNOWLEDGE_BACKEND_KEY as SHARED_KNOWLEDGE_BACKEND_KEY } from '@/knowledge'
 import type {
   AdminKnowledgeBackend, Change, DocPath, KnowledgeChangeEvent, KnowledgeGraph,
   KnowledgeGraphOptions, KnowledgeHit, KnowledgePage, KnowledgeRawFile,
   KnowledgeSearchOptions, KnowledgeSpace, KnowledgeStatus, KnowledgeTreeNode,
   Scope, SyncBackend, SyncConfiguration, SyncReport, SyncStatus,
-} from '@vela/knowledge-ui'
+} from '@/knowledge'
 
-export * from '@vela/knowledge-ui'
+export * from '@/knowledge'
 
 type HttpRequestJson = <T>(path: string, init?: RequestInit) => Promise<T>
 
@@ -245,7 +245,7 @@ export class HttpKnowledgeBackend extends VaultKnowledgeBackend {
 }
 
 
-export const KNOWLEDGE_BACKEND_KEY = SHARED_KNOWLEDGE_BACKEND_KEY as InjectionKey<import('@vela/knowledge-ui').KnowledgeBackend>
+export const KNOWLEDGE_BACKEND_KEY = SHARED_KNOWLEDGE_BACKEND_KEY as InjectionKey<import('@/knowledge').KnowledgeBackend>
 const defaultBackend = new HttpKnowledgeBackend()
 export function useKnowledgeBackend() { return inject(KNOWLEDGE_BACKEND_KEY, defaultBackend) }
 export const knowledgeBackend = new HttpKnowledgeBackend()

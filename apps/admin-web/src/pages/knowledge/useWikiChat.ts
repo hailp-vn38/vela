@@ -15,8 +15,8 @@ import {
 } from '@/api/wiki-chat'
 import { isApiError } from '@/api/errors'
 
-import { MAX_PINNED_FILES, type WikiChatFile, type WikiChatMessage } from '@vela/knowledge-ui/chat'
-export { MAX_PINNED_FILES, type WikiChatFile, type WikiChatMessage } from '@vela/knowledge-ui/chat'
+import { MAX_PINNED_FILES, type WikiChatFile, type WikiChatMessage } from '@/knowledge/chat'
+export { MAX_PINNED_FILES, type WikiChatFile, type WikiChatMessage } from '@/knowledge/chat'
 
 export type ConversationLoadResult = 'loaded' | 'not_found' | 'failed'
 

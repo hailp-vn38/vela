@@ -11,7 +11,7 @@ function sourceFiles(directory: string): string[] {
   })
 }
 
-describe('knowledge-ui package boundary', () => {
+describe('knowledge module boundary', () => {
   it('does not import Admin Web, its API, router, shell, or store', () => {
     const forbidden = /(?:apps\/admin-web|@\/|vue-router|pinia|admin-web)/i
     const imports = sourceFiles(sourceRoot)
@@ -19,8 +19,8 @@ describe('knowledge-ui package boundary', () => {
       .flatMap(file => {
         const source = readFileSync(file, 'utf8')
         return [...source.matchAll(/(?:from\s*|import\s*)["']([^"']+)["']/g)]
+          .filter(match => forbidden.test(match[1]!))
           .map(match => `${file}: ${match[1]}`)
-          .filter(specifier => forbidden.test(specifier))
       })
     expect(imports).toEqual([])
   })

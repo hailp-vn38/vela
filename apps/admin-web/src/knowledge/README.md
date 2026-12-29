@@ -1,10 +1,10 @@
-# @vela/knowledge-ui
+# Knowledge UI
 
-Thành phần giao diện Knowledge (Vue 3) của Vela Studio (`apps/admin-web`). Gói nội bộ (`private`), không phát hành lên npm.
+Thành phần giao diện Knowledge (Vue 3) của Vela Studio (`apps/admin-web`).
 
 ## Ý tưởng chính: seam `KnowledgeBackend`
 
-UI không biết dữ liệu đến từ đâu. Mọi truy cập đi qua interface `KnowledgeBackend` (`src/knowledgeBackend.ts`):
+UI không biết dữ liệu đến từ đâu. Mọi truy cập đi qua interface `KnowledgeBackend` (`knowledgeBackend.ts`):
 
 ```ts
 interface KnowledgeBackend {
@@ -17,8 +17,8 @@ interface KnowledgeBackend {
 
 | Adapter | Ở đâu | Dùng cho |
 | --- | --- | --- |
-| HTTP (Admin API) | `apps/admin-web` | Studio, nói chuyện với `vela-server` |
-| `MemoryKnowledgeBackend` | gói này | Test |
+| HTTP (Admin API) | `src/pages/knowledge` | Studio, nói chuyện với `vela-server` |
+| `MemoryKnowledgeBackend` | thư mục này | Test |
 
 `AdminKnowledgeBackend` bổ sung các route chỉ có ở Admin (nguồn, biểu đồ...). Đồng bộ git dùng seam `SyncBackend` riêng (`sync.ts`) với adapter HTTP admin.
 
@@ -33,21 +33,17 @@ interface KnowledgeBackend {
 
 ## Dùng
 
-Package xuất qua `exports` trong `package.json` (`.`, `./chat`, `./integration`, `./i18n`, `./lib/markdown`, `./styles/*`, một số `./components/*`). Ứng dụng phải cài các peer dependency: `vue`, `@lucide/vue`, `class-variance-authority`, `cytoscape`. Trong npm workspace gốc:
-
-```jsonc
-"dependencies": { "@vela/knowledge-ui": "0.1.0" }
-```
+Import qua alias `@/knowledge`: `@/knowledge` (index), `@/knowledge/chat`, `@/knowledge/KnowledgePage.vue`, `@/knowledge/lib/markdown`...
 
 ## Quy tắc
 
-- Không import từ `apps/*`; có test `package-boundary.test.ts` kiểm ranh giới.
+- Không import phần còn lại của `admin-web` (`@/...`), `vue-router` hay `pinia`; có test `boundary.test.ts` kiểm ranh giới.
 - Seam không rò rỉ: nhận adapter qua tham số (provide/inject), không gọi `fetch` hay API Tauri trực tiếp trong component.
 
 ## Test
 
-Chạy bằng cấu hình Vitest của `admin-web`:
+Test chạy cùng `admin-web`:
 
 ```bash
-scripts/agent-test.sh run -- npm --workspace @vela/knowledge-ui test
+scripts/agent-test.sh run -- npm --workspace vela-admin-web test -- src/knowledge
 ```

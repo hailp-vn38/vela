@@ -5,7 +5,7 @@ import App from './App.vue'
 import { router } from './router'
 import './styles/index.css'
 import { KNOWLEDGE_BACKEND_KEY, HttpKnowledgeBackend } from './pages/knowledge/knowledgeBackend'
-import { KNOWLEDGE_TRANSLATOR_KEY, KNOWLEDGE_DARK_MODE_KEY, KNOWLEDGE_CHART_FETCHER_KEY } from '@vela/knowledge-ui'
+import { KNOWLEDGE_TRANSLATOR_KEY, KNOWLEDGE_DARK_MODE_KEY, KNOWLEDGE_CHART_FETCHER_KEY } from '@/knowledge'
 import { translate } from './composables/useI18n'
 import { useTheme } from './composables/useTheme'
 
