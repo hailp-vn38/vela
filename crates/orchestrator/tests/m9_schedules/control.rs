@@ -56,7 +56,7 @@ async fn paused_schedule_does_not_fire() {
         (s.status == ScheduleStatus::Completed).then_some(s)
     })
     .await;
-    assert_eq!(fired.last_run_at, Some(at(0, 2).timestamp_millis()));
+    assert_eq!(fired.last_run_at, Some(at(0, 2).as_millisecond()));
     o.shutdown().await.unwrap();
 }
 

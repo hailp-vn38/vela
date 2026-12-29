@@ -1,20 +1,22 @@
 //! Parsing of due times and cron expressions.
 use crate::{ErrorCode, OrchestratorError};
-use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
-use chrono_tz::Tz;
+use jiff::{
+    Timestamp,
+    civil::DateTime,
+    tz::{AmbiguousOffset, TimeZone},
+};
 use recurrence::Recurrence;
-use std::str::FromStr;
 
 fn invalid(message: String) -> OrchestratorError {
     OrchestratorError::new(ErrorCode::InvalidInput, message)
 }
 
-pub(crate) fn parse_timezone(name: &str) -> Result<Tz, OrchestratorError> {
-    Tz::from_str(name.trim()).map_err(|_| invalid(format!("invalid timezone '{name}'")))
+pub(crate) fn parse_timezone(name: &str) -> Result<TimeZone, OrchestratorError> {
+    TimeZone::get(name.trim()).map_err(|_| invalid(format!("invalid timezone '{name}'")))
 }
 
 /// RFC 3339, epoch milliseconds, or a local time in `tz`.
-pub(crate) fn parse_due_at_ms(raw: &str, tz: Tz) -> Result<i64, OrchestratorError> {
+pub(crate) fn parse_due_at_ms(raw: &str, tz: &TimeZone) -> Result<i64, OrchestratorError> {
     let text = raw.trim();
     if text.is_empty() {
         return Err(invalid("due_at must not be empty".to_owned()));
@@ -22,14 +24,16 @@ pub(crate) fn parse_due_at_ms(raw: &str, tz: Tz) -> Result<i64, OrchestratorErro
     if let Ok(epoch_ms) = text.parse::<i64>() {
         return Ok(epoch_ms);
     }
-    if let Ok(dt) = DateTime::parse_from_rfc3339(text) {
-        return Ok(dt.timestamp_millis());
+    if let Ok(dt) = text.parse::<Timestamp>() {
+        return Ok(dt.as_millisecond());
     }
     for format in ["%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"] {
-        if let Ok(naive) = NaiveDateTime::parse_from_str(text, format)
-            && let Some(local) = tz.from_local_datetime(&naive).earliest()
+        if let Ok(local) = DateTime::strptime(format, text)
+            && let candidate = tz.to_ambiguous_timestamp(local)
+            && !matches!(candidate.offset(), AmbiguousOffset::Gap { .. })
+            && let Ok(time) = candidate.earlier()
         {
-            return Ok(local.timestamp_millis());
+            return Ok(time.as_millisecond());
         }
     }
     Err(invalid(format!(
@@ -44,12 +48,10 @@ pub(crate) fn next_cron_ms(
     after_ms: i64,
 ) -> Result<i64, OrchestratorError> {
     let recurrence = Recurrence::parse(expr, timezone).map_err(|e| invalid(e.to_string()))?;
-    let after = Utc
-        .timestamp_millis_opt(after_ms)
-        .single()
-        .ok_or_else(|| invalid(format!("timestamp {after_ms} is out of range")))?;
+    let after = Timestamp::from_millisecond(after_ms)
+        .map_err(|_| invalid(format!("timestamp {after_ms} is out of range")))?;
     let next = recurrence
         .next_after(after)
         .ok_or_else(|| invalid(format!("cron expression '{expr}' has no upcoming time")))?;
-    Ok(next.timestamp_millis())
+    Ok(next.as_millisecond())
 }

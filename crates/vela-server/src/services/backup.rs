@@ -96,7 +96,7 @@ impl Backups {
                 () = tokio::time::sleep(wait) => {}
             }
             wait = CHECK_EVERY;
-            let day = chrono::Local::now().format("%Y-%m-%d").to_string();
+            let day = jiff::ZonedDateTime::now().strftime("%Y-%m-%d").to_string();
             if self.dir.join(&day).exists() {
                 continue;
             }
@@ -153,7 +153,7 @@ impl Backups {
             .filter(|path| {
                 path.file_name()
                     .and_then(|name| name.to_str())
-                    .is_some_and(|name| chrono::NaiveDate::parse_from_str(name, "%Y-%m-%d").is_ok())
+                    .is_some_and(|name| jiff::civil::Date::strptime("%Y-%m-%d", name).is_ok())
             })
             .collect::<Vec<_>>();
         days.sort();
@@ -203,7 +203,9 @@ impl Backups {
             }
             return Err(error);
         }
-        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+        let stamp = jiff::ZonedDateTime::now()
+            .strftime("%Y%m%d-%H%M%S")
+            .to_string();
         let mut files: Vec<PathBuf> = Vec::new();
         for (incoming, live) in staged {
             swap(&incoming, live, &stamp).with_context(|| {

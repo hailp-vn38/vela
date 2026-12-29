@@ -150,7 +150,7 @@ async fn deferred_video_is_skipped() {
 
 #[tokio::test]
 async fn retryable_provider_failure_waits_out_its_retries_without_counting_an_attempt() {
-    let clock = Arc::new(FakeClock::new(chrono::Utc::now()));
+    let clock = Arc::new(FakeClock::new(jiff::Timestamp::now()));
     let fx = Fx::paused_retrying(Arc::clone(&clock)).await;
     fx.add_source("trading/smc", "a", None);
     // Two tries of one call and two fast retries each, all failing on the provider.

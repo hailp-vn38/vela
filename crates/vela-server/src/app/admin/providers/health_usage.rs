@@ -120,7 +120,7 @@ impl RangeQuery {
             Some("30d") => 30 * 24 * 60 * 60,
             _ => return Err(()),
         };
-        let until = chrono::Utc::now().timestamp();
+        let until = jiff::Timestamp::now().as_second();
         Ok((until.saturating_sub(seconds), until))
     }
 }

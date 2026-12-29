@@ -50,7 +50,7 @@ async fn restart_does_not_double_fire() {
         .get(&schedule.id, &ScopeFilter::Any)
         .await
         .unwrap();
-    assert_eq!(after.next_due_at, Some(at(2, 0).timestamp_millis()));
+    assert_eq!(after.next_due_at, Some(at(2, 0).as_millisecond()));
     o.shutdown().await.unwrap();
 }
 
@@ -75,6 +75,6 @@ async fn overdue_one_shot_fires_on_startup() {
         .await
         .unwrap();
     assert_eq!(after.status, ScheduleStatus::Completed);
-    assert_eq!(after.last_run_at, Some(at(5, 0).timestamp_millis()));
+    assert_eq!(after.last_run_at, Some(at(5, 0).as_millisecond()));
     o.shutdown().await.unwrap();
 }

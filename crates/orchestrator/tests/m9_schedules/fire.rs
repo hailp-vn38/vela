@@ -22,7 +22,7 @@ async fn one_shot_fires_once_when_due() {
     let o = build(dir.path(), &gw, &clock, TICK).await;
     let schedule = o.schedules().create(spawn_after("once", 60)).await.unwrap();
     assert_eq!(schedule.status, ScheduleStatus::Pending);
-    assert_eq!(schedule.next_due_at, Some(at(0, 1).timestamp_millis()));
+    assert_eq!(schedule.next_due_at, Some(at(0, 1).as_millisecond()));
 
     settle().await;
     assert!(all_tasks(&o).await.is_empty(), "fired before it was due");
@@ -48,7 +48,7 @@ async fn one_shot_fires_once_when_due() {
     assert_eq!(after.status, ScheduleStatus::Completed);
     assert_eq!(after.next_due_at, None);
     assert_eq!(after.last_task_id.as_deref(), Some(task.id.as_str()));
-    assert_eq!(after.last_run_at, Some(at(0, 1).timestamp_millis()));
+    assert_eq!(after.last_run_at, Some(at(0, 1).as_millisecond()));
     o.shutdown().await.unwrap();
 }
 
@@ -74,7 +74,7 @@ async fn reminder_emits_event_and_no_task() {
     };
     assert_eq!(event.id, schedule.id);
     assert_eq!(event.status, ScheduleStatus::Completed);
-    assert_eq!(event.last_run_at, Some(at(0, 1).timestamp_millis()));
+    assert_eq!(event.last_run_at, Some(at(0, 1).as_millisecond()));
     assert!(all_tasks(&o).await.is_empty());
     o.shutdown().await.unwrap();
 }
@@ -93,7 +93,7 @@ async fn cron_next_due_follows_timezone() {
     let schedule = o.schedules().create(req).await.unwrap();
     // 08:00 in Ho Chi Minh (UTC+7) is 01:00 UTC.
     assert_eq!(schedule.status, ScheduleStatus::Active);
-    assert_eq!(schedule.next_due_at, Some(at(1, 0).timestamp_millis()));
+    assert_eq!(schedule.next_due_at, Some(at(1, 0).as_millisecond()));
 
     clock.set(at(1, 0));
     let fired = until(|| async {
@@ -106,7 +106,7 @@ async fn cron_next_due_follows_timezone() {
     })
     .await;
     assert_eq!(fired.status, ScheduleStatus::Active);
-    let next_day = at(1, 0).timestamp_millis() + 24 * 3600 * 1000;
+    let next_day = at(1, 0).as_millisecond() + 24 * 3600 * 1000;
     assert_eq!(fired.next_due_at, Some(next_day));
     assert_eq!(all_tasks(&o).await.len(), 1);
     o.shutdown().await.unwrap();

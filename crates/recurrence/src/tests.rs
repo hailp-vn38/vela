@@ -1,12 +1,13 @@
 use super::*;
-use chrono::{Datelike, TimeZone};
+use jiff::{SignedDuration, civil::date};
 
-fn utc(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(y, mo, d, h, mi, 0).unwrap()
+fn utc(y: i16, mo: i8, d: i8, h: i8, mi: i8) -> Timestamp {
+    let local = date(y, mo, d).at(h, mi, 0, 0);
+    TimeZone::UTC.to_timestamp(local).unwrap()
 }
 
 /// Days of the week (Sunday is 0) `field` runs on.
-fn days(field: &str) -> Vec<u32> {
+fn days(field: &str) -> Vec<i8> {
     let recurrence = Recurrence::parse(&format!("0 8 * * {field}"), "UTC").unwrap();
     // 2026-01-04 is a Sunday.
     let mut after = utc(2026, 1, 4, 0, 0);
@@ -16,7 +17,8 @@ fn days(field: &str) -> Vec<u32> {
         if after >= utc(2026, 1, 11, 0, 0) {
             return days;
         }
-        days.push(after.weekday().num_days_from_sunday());
+        let day = after.to_zoned_datetime(TimeZone::UTC).weekday();
+        days.push(day.to_sunday_zero_offset());
     }
 }
 
@@ -50,7 +52,7 @@ fn six_and_seven_fields_use_the_same_numbering() {
         let next = Recurrence::parse(expr, "UTC").unwrap().next_after(after);
         assert_eq!(
             next,
-            Some(utc(2026, 1, 5, 8, 0) + chrono::Duration::seconds(30))
+            Some(utc(2026, 1, 5, 8, 0) + SignedDuration::from_secs(30))
         );
     }
 }
@@ -62,6 +64,23 @@ fn the_day_is_the_local_one_and_the_bound_is_exclusive() {
     let monday = utc(2026, 1, 4, 23, 0);
     assert_eq!(recurrence.next_after(utc(2026, 1, 4, 0, 0)), Some(monday));
     assert_eq!(recurrence.next_after(monday), Some(utc(2026, 1, 11, 23, 0)));
+}
+
+#[test]
+fn a_time_skipped_by_daylight_saving_runs_right_after_it() {
+    // 02:00-03:00 does not exist in New York on 2026-03-08.
+    let recurrence = Recurrence::parse("30 2 * * *", "America/New_York").unwrap();
+    let next = recurrence.next_after(utc(2026, 3, 8, 0, 0));
+    assert_eq!(next, Some(utc(2026, 3, 8, 7, 0)));
+}
+
+#[test]
+fn months_accept_short_and_full_names() {
+    for month in ["9", "sep", "September"] {
+        let recurrence = Recurrence::parse(&format!("0 8 1 {month} *"), "UTC").unwrap();
+        let next = recurrence.next_after(utc(2026, 1, 1, 0, 0));
+        assert_eq!(next, Some(utc(2026, 9, 1, 8, 0)), "{month}");
+    }
 }
 
 #[test]

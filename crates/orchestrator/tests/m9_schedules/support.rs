@@ -1,4 +1,4 @@
-use chrono::{DateTime, TimeZone, Utc};
+use jiff::{Timestamp, civil::date, tz::TimeZone};
 use orchestrator::test_support::{FakeClock, ScriptedGateway};
 use orchestrator::{
     AgentDefinition, AgentMode, Orchestrator, OrchestratorConfig, ScopeFilter, Task, TaskFilter,
@@ -9,8 +9,10 @@ use std::time::Duration;
 
 pub const TICK: Duration = Duration::from_millis(10);
 
-pub fn at(h: u32, m: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 1, 1, h, m, 0).unwrap()
+pub fn at(h: i8, m: i8) -> Timestamp {
+    TimeZone::UTC
+        .to_timestamp(date(2026, 1, 1).at(h, m, 0, 0))
+        .unwrap()
 }
 
 pub fn config(dir: &Path, tick: Duration) -> OrchestratorConfig {

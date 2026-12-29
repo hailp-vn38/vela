@@ -3,7 +3,7 @@
 use base64::Engine;
 use md5::{Digest, Md5};
 use ring::{digest, hmac};
-use rsa::{Pkcs1v15Encrypt, RsaPublicKey, pkcs8::DecodePublicKey};
+use rsa::{PublicKey, pkcs8::DecodePublicKey};
 
 const VOD_REGION: &str = "sdwdmwlll";
 const VOD_SERVICE: &str = "vod";
@@ -51,12 +51,8 @@ pub(super) fn payload_sign(
     let der = base64::engine::general_purpose::STANDARD
         .decode(PAYLOAD_SIGN_KEY_DER_BASE64)
         .expect("embedded payload key is valid base64");
-    let key = RsaPublicKey::from_public_key_der(&der).expect("embedded payload key is valid DER");
-    let encrypted = key.encrypt(
-        &mut rsa::rand_core::OsRng,
-        Pkcs1v15Encrypt,
-        input.as_bytes(),
-    )?;
+    let key = PublicKey::from_public_key_der(&der).expect("embedded payload key is valid DER");
+    let encrypted = key.pkcs1v15_encrypt(input.as_bytes())?;
     Ok(base64::engine::general_purpose::STANDARD.encode(encrypted))
 }
 

@@ -3,8 +3,8 @@ use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use chrono::Utc;
 use futures_util::{SinkExt, StreamExt};
+use jiff::Timestamp;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::DecoderOptions;
 use symphonia::core::formats::FormatOptions;
@@ -210,8 +210,8 @@ pub(crate) fn build_ssml(config: &EdgeTtsConfig, escaped: &str) -> Result<String
 }
 
 fn edge_timestamp() -> String {
-    Utc::now()
-        .format("%a %b %d %Y %H:%M:%S GMT+0000 (Coordinated Universal Time)")
+    Timestamp::now()
+        .strftime("%a %b %d %Y %H:%M:%S GMT+0000 (Coordinated Universal Time)")
         .to_string()
 }
 

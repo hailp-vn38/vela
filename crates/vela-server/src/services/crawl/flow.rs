@@ -234,7 +234,7 @@ impl CrawlFlow {
                 "must contain valid host names without schemes or ports",
             ));
         }
-        if self.timezone.parse::<chrono_tz::Tz>().is_err() {
+        if jiff::tz::TimeZone::get(&self.timezone).is_err() {
             return Err(FlowValidationError::new(
                 "timezone",
                 "must be a valid IANA time zone",

@@ -64,7 +64,7 @@ pub(super) async fn import_bundle(
 
     let effective_scope = inspection.effective_scope;
     let now = crate::database::unix_seconds().unwrap_or_default();
-    let now_ms = chrono::Utc::now().timestamp_millis();
+    let now_ms = jiff::Timestamp::now().as_millisecond();
 
     let mut tx = db.pool.begin_with("BEGIN IMMEDIATE").await?;
     let mut touched = TouchedEntityIds::default();

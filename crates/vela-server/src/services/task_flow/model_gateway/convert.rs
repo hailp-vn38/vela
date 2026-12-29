@@ -8,10 +8,7 @@ pub(super) fn llm_request(request: &ModelRequest) -> LlmRequest {
     let mut messages = Vec::with_capacity(request.messages.len() + 1);
     if !request.system.trim().is_empty() {
         messages.push(ChatMessage::System {
-            content: system_with_current_date(
-                &request.system,
-                &chrono::Local::now().fixed_offset(),
-            ),
+            content: system_with_current_date(&request.system, &jiff::ZonedDateTime::now()),
         });
     }
     for message in &request.messages {
@@ -80,10 +77,10 @@ pub(super) fn llm_request(request: &ModelRequest) -> LlmRequest {
 /// date is added, so the system prompt stays byte-stable within a day for provider prompt caching.
 pub(in crate::services::task_flow) fn system_with_current_date(
     system: &str,
-    now: &chrono::DateTime<chrono::FixedOffset>,
+    now: &jiff::ZonedDateTime,
 ) -> String {
     format!(
         "{system}\n\nCurrent date: {}",
-        now.format("%Y-%m-%d (UTC%:z)")
+        now.strftime("%Y-%m-%d (UTC%:z)")
     )
 }

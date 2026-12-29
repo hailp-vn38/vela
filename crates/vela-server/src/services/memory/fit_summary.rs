@@ -1,7 +1,7 @@
 //! Squeezes the Memory Summary into its byte budget, one whole JSON line at a time.
 
 use super::types::FactKind;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_json::{Value, json};
 use std::cmp::Reverse;
 
@@ -14,7 +14,7 @@ pub(super) struct SummaryRow {
     pub(super) hook: String,
     pub(super) kind: FactKind,
     pub(super) pinned: bool,
-    pub(super) updated_at: DateTime<Utc>,
+    pub(super) updated_at: Timestamp,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -84,16 +84,18 @@ fn title_line(row: &SummaryRow) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
+    use jiff::{civil::date, tz::TimeZone};
 
-    fn row(id: &str, minute: u32, pinned: bool, title: &str, hook: &str) -> SummaryRow {
+    fn row(id: &str, minute: i8, pinned: bool, title: &str, hook: &str) -> SummaryRow {
         SummaryRow {
             id: id.into(),
             title: title.into(),
             hook: hook.into(),
             kind: FactKind::Business,
             pinned,
-            updated_at: Utc.with_ymd_and_hms(2026, 11, 1, 9, minute, 0).unwrap(),
+            updated_at: TimeZone::UTC
+                .to_timestamp(date(2026, 11, 1).at(9, minute, 0, 0))
+                .unwrap(),
         }
     }
 

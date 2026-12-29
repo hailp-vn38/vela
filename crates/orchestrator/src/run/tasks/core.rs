@@ -44,7 +44,7 @@ impl TaskCore {
     }
 
     pub(in crate::run) fn now_ms(&self) -> i64 {
-        self.clock.now().timestamp_millis()
+        self.clock.now().as_millisecond()
     }
 
     pub(in crate::run) fn emit(&self, event: TaskEvent) {

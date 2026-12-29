@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use recurrence::Recurrence;
 use tokio_util::sync::CancellationToken;
 
@@ -12,7 +12,7 @@ use crate::services::crawl::{
 fn due_flows(
     flows: &[StoredCrawlFlow],
     latest_runs: &BTreeMap<String, CrawlRunRecord>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<String> {
     flows
         .iter()
@@ -28,7 +28,7 @@ fn due_flows(
                 .get(&stored.flow.id)
                 .map(|run| run.queued_at)
                 .max(stored.enabled_at)?;
-            let next = recurrence.next_after(DateTime::from_timestamp(anchor, 0)?)?;
+            let next = recurrence.next_after(Timestamp::from_second(anchor).ok()?)?;
             (next <= now).then(|| stored.flow.id.clone())
         })
         .collect()
@@ -41,7 +41,7 @@ pub fn start(service: Arc<CrawlService>, stopping: CancellationToken) {
             tokio::select! {
                 _ = stopping.cancelled() => break,
                 _ = interval.tick() => {
-                    match check_due(&service, Utc::now()).await {
+                    match check_due(&service, Timestamp::now()).await {
                         Ok(_workers) => {}
                         Err(error) => {
                             tracing::warn!(
@@ -59,7 +59,7 @@ pub fn start(service: Arc<CrawlService>, stopping: CancellationToken) {
 
 async fn check_due(
     service: &Arc<CrawlService>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Vec<tokio::task::JoinHandle<()>>, CrawlServiceError> {
     let flows = service.list_flows().await?;
     let latest_runs = service.latest_runs().await?;

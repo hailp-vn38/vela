@@ -50,13 +50,13 @@ pub(crate) fn parse_reset_timestamp(val: Option<&Value>) -> Option<i64> {
             num
         });
     }
-    if let Ok(dt) = chrono::DateTime::parse_from_rfc3339(raw) {
-        return Some(dt.timestamp());
+    if let Ok(dt) = raw.parse::<jiff::Timestamp>() {
+        return Some(dt.as_second());
     }
-    if let Ok(date) = chrono::NaiveDate::parse_from_str(raw, "%Y-%m-%d")
-        && let Some(dt) = date.and_hms_opt(0, 0, 0)
+    if let Ok(date) = jiff::civil::Date::strptime("%Y-%m-%d", raw)
+        && let Ok(dt) = date.to_zoned_datetime(jiff::tz::TimeZone::UTC)
     {
-        return Some(dt.and_utc().timestamp());
+        return Some(dt.timestamp().as_second());
     }
     None
 }

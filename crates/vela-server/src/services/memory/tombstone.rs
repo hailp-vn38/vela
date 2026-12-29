@@ -1,7 +1,7 @@
 //! Forget Tombstones: keyed fingerprints only, so what was forgotten cannot be read from the trace.
 
 use super::{fact_file::canonical_text, normalize::normalize, types::format_time, vault};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use ring::hmac;
 use serde::{Deserialize, Serialize};
 use std::{fs, io, path::Path};
@@ -45,7 +45,7 @@ impl Tombstones {
         self.0.iter().any(|entry| entry.fp == fingerprint)
     }
 
-    pub(super) fn add(&mut self, fingerprint: String, at: &DateTime<Utc>) {
+    pub(super) fn add(&mut self, fingerprint: String, at: &Timestamp) {
         if !self.contains(&fingerprint) {
             self.0.push(Tombstone {
                 fp: fingerprint,

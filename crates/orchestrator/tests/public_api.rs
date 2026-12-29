@@ -375,7 +375,7 @@ async fn the_task_surface_works_end_to_end() {
     let gateway = ScriptedGateway::new();
     gateway.push_text("done");
     let clock = Arc::new(orchestrator::test_support::FakeClock::new(
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     ));
     let mut config = OrchestratorConfig::new(dir.path().join("store"));
     config.runtime.supervisor_sweep = Duration::from_millis(50);

@@ -12,6 +12,7 @@ use crate::{
     },
     services::device::active_sessions::ActiveDeviceSessions,
 };
+use jiff::tz::Offset;
 use serde_json::Value;
 use std::sync::Arc;
 use tokio::sync::Notify;
@@ -114,8 +115,9 @@ impl ReminderCoordinator {
                 }
             };
         self.enrich_item_capability(device_row_id, &mut reminder);
-        let due_at_utc = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(reminder.due_at_ms)
-            .map(|dt| dt.to_rfc3339())
+        let due_at_utc = jiff::Timestamp::from_millisecond(reminder.due_at_ms)
+            .ok()
+            .map(|dt| dt.display_with_offset(Offset::UTC).to_string())
             .unwrap_or_default();
         tracing::info!(
             reminder_id = %reminder.id,
@@ -163,8 +165,9 @@ impl ReminderCoordinator {
             }
         };
         self.enrich_item_capability(device_row_id, &mut reminder);
-        let due_at_utc = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(reminder.due_at_ms)
-            .map(|dt| dt.to_rfc3339())
+        let due_at_utc = jiff::Timestamp::from_millisecond(reminder.due_at_ms)
+            .ok()
+            .map(|dt| dt.display_with_offset(Offset::UTC).to_string())
             .unwrap_or_default();
         tracing::info!(
             reminder_id = %reminder.id,
@@ -479,9 +482,11 @@ impl SessionReminderTools {
 
     pub fn turn_context(&self) -> crate::session::prompt::ReminderTurnContext {
         let now_ms = self.coordinator.repo().clock_now();
-        let current_time = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(now_ms)
+        let current_time = jiff::Timestamp::from_millisecond(now_ms)
+            .ok()
             .unwrap_or_default()
-            .to_rfc3339();
+            .display_with_offset(Offset::UTC)
+            .to_string();
         let (current_device_id, device_kind, target_device_id) = match &self.target {
             SessionReminderTarget::Physical { device_id, .. } => {
                 (device_id.clone(), "physical".to_owned(), None)
@@ -872,8 +877,9 @@ fn map_notification_error(error: NotificationError) -> &'static str {
 }
 
 fn reminder_tool_response(status: &str, reminder: &Reminder) -> Value {
-    let scheduled_at = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(reminder.due_at_ms)
-        .map(|dt| dt.to_rfc3339());
+    let scheduled_at = jiff::Timestamp::from_millisecond(reminder.due_at_ms)
+        .ok()
+        .map(|dt| dt.display_with_offset(Offset::UTC).to_string());
     serde_json::json!({
         "ok": true,
         "status": status,

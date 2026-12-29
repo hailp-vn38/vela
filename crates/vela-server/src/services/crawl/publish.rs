@@ -1,3 +1,4 @@
+use jiff::tz::TimeZone;
 use scraper::{Html, Selector, node::Node};
 use sha2::{Digest, Sha256};
 use url::Url;
@@ -29,8 +30,9 @@ pub async fn write_page(
     let path = wiki_path(flow_id, url);
 
     let markdown = html_to_markdown(html, selector);
-    let timezone = timezone.parse::<chrono_tz::Tz>().unwrap_or(chrono_tz::UTC);
-    let fetched_at = chrono::Utc::now().with_timezone(&timezone).to_rfc3339();
+    let timezone = TimeZone::get(timezone).unwrap_or(TimeZone::UTC);
+    let now = jiff::Timestamp::now();
+    let fetched_at = now.display_with_offset(timezone.to_offset(now)).to_string();
     let body = format!(
         "---\nsource_url: {}\ncrawl_flow: {}\nfetched_at: {}\ncontent_hash: {}\nauthenticated: {}\n---\n\n{}\n",
         yaml_string(url.as_str()),

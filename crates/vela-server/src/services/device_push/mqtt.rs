@@ -70,7 +70,10 @@ impl MqttPublisher {
         subscribe_presence: bool,
     ) -> Result<Self, WakePublishError> {
         let options = mqtt_options(&login)?;
-        let (client, mut eventloop) = rumqttc::AsyncClient::new(options, 64);
+        let (client, mut eventloop) = rumqttc::AsyncClient::builder(options)
+            .capacity(64)
+            .try_build()
+            .map_err(|err| WakePublishError(format!("invalid MQTT options: {err}")))?;
         let acks = Arc::new(Mutex::new(Acks::default()));
         let shared = Arc::clone(&acks);
         let event_client = client.clone();
@@ -108,7 +111,7 @@ impl MqttPublisher {
                     }
                     Ok(Event::Incoming(Packet::Publish(publish))) => {
                         let _ = event_sink.send(BrokerEvent::Publish {
-                            topic: publish.topic,
+                            topic: String::from_utf8_lossy(&publish.topic).into_owned(),
                             payload: publish.payload.to_vec(),
                         });
                     }
@@ -154,9 +157,9 @@ impl MqttPublisher {
 fn mqtt_options(login: &BrokerLogin<'_>) -> Result<MqttOptions, WakePublishError> {
     let broker = parse_device_push_broker_url(login.url)
         .map_err(|reason| WakePublishError(format!("invalid broker_url: {reason}")))?;
-    let mut options = MqttOptions::new(login.username, broker.host, broker.port);
-    options.set_credentials(login.username, login.password);
-    options.set_keep_alive(Duration::from_secs(login.keepalive_seconds.into()));
+    let mut options = MqttOptions::new(login.username, (broker.host, broker.port));
+    options.set_credentials(login.username, login.password.to_owned());
+    options.set_keep_alive(login.keepalive_seconds.try_into().unwrap_or(u16::MAX));
     options.set_clean_session(true);
     if broker.tls {
         options.set_transport(Transport::tls_with_config(tls_config()?.into()));
@@ -196,7 +199,11 @@ impl WakePublisher for MqttPublisher {
                 return Err(WakePublishError("broker not connected".into()));
             }
             self.client
-                .try_publish(topic, rumqttc::QoS::AtLeastOnce, true, payload)
+                .try_publish(
+                    topic,
+                    payload,
+                    rumqttc::PublishOptions::at_least_once().retained(),
+                )
                 .map_err(|err| WakePublishError(err.to_string()))?;
             acks.queued.push_back(sender);
         }

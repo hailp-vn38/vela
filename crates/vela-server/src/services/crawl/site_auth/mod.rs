@@ -73,7 +73,7 @@ impl SiteSession {
     }
 
     pub(super) fn http_cookies(&self, allowed_hosts: &[String]) -> Vec<web_crawl::HttpCookie> {
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         allowed_hosts
             .iter()
             .flat_map(|host| {
@@ -128,7 +128,7 @@ impl SiteSessions {
             .seal(&secret, &format!("crawl_session:{}", flow.id))
             .map_err(|_| AuthError::Encryption)?;
         self.store
-            .put(&flow.id, &sealed, chrono::Utc::now().timestamp_millis())
+            .put(&flow.id, &sealed, jiff::Timestamp::now().as_millisecond())
             .await
     }
 
@@ -230,7 +230,7 @@ impl SiteSessions {
         );
         let mut cookies: Vec<SiteCookie> =
             serde_json::from_slice(&bytes).map_err(|_| AuthError::Decryption)?;
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         cookies.retain(|cookie| cookie.expires_at.is_none_or(|expires_at| expires_at > now));
         Ok(SiteSession {
             flow_id: flow_id.to_owned(),

@@ -1,6 +1,6 @@
-//! Day-of-week field: Unix numbering (Sunday is 0 or 7) to the `cron` crate's (Sunday is 1).
+//! Day-of-week field: every accepted form to a plain list of days (Sunday is 0).
 
-/// The same field for the `cron` crate, or `None` when it is not valid.
+/// The same field as a list for the cron parser, or `None` when it is not valid.
 pub(crate) fn from_unix(field: &str) -> Option<String> {
     if matches!(field, "*" | "?") {
         return Some(field.to_owned());
@@ -27,7 +27,7 @@ pub(crate) fn from_unix(field: &str) -> Option<String> {
     }
     let days: Vec<String> = (0..7)
         .filter(|day| selected[*day])
-        .map(|day| (day + 1).to_string())
+        .map(|day| day.to_string())
         .collect();
     Some(days.join(","))
 }

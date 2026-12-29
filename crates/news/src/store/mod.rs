@@ -925,7 +925,7 @@ fn validate_settings(settings: &NewsSettings) -> Result<(), NewsError> {
             "refresh_times must contain valid HH:MM values".into(),
         ));
     }
-    if settings.timezone.parse::<chrono_tz::Tz>().is_err() {
+    if jiff::tz::TimeZone::get(&settings.timezone).is_err() {
         return Err(NewsError::InvalidInput(
             "timezone must be a valid IANA timezone".into(),
         ));

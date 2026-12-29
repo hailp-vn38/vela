@@ -661,7 +661,13 @@ async fn system_resources_are_authenticated_uncached_and_independent_of_database
     let snapshot: serde_json::Value = response.json().await.unwrap();
     assert_eq!(snapshot["sample_interval_ms"], 5000);
     assert_eq!(snapshot["process"]["pid"], std::process::id());
-    assert!(chrono::DateTime::parse_from_rfc3339(snapshot["sampled_at"].as_str().unwrap()).is_ok());
+    assert!(
+        snapshot["sampled_at"]
+            .as_str()
+            .unwrap()
+            .parse::<jiff::Timestamp>()
+            .is_ok()
+    );
     assert_eq!(snapshot.as_object().unwrap().len(), 5);
     assert!(snapshot["system"]["cpu_percent"].is_null());
     assert!(snapshot["process"]["cpu_percent"].is_null());

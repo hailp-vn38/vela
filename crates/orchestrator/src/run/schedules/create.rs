@@ -64,7 +64,7 @@ impl Schedules<'_> {
                     ScheduleStatus::Pending,
                 )
             } else if let Some(raw) = req.due_at_iso.as_deref().filter(|d| !d.trim().is_empty()) {
-                let due = parse_due_at_ms(raw, tz)?;
+                let due = parse_due_at_ms(raw, &tz)?;
                 (
                     ScheduleKind::Once,
                     Some(due),

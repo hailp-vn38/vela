@@ -1,6 +1,9 @@
 use std::time::Duration;
 
-use chrono::DateTime;
+use jiff::{
+    Timestamp,
+    fmt::{rfc2822, temporal::Pieces},
+};
 use quick_xml::{
     Reader,
     events::{BytesStart, Event},
@@ -420,10 +423,14 @@ fn truncate_chars(value: &str, max_chars: usize) -> String {
 
 fn parse_date(value: &str) -> Option<String> {
     let value = value.trim();
-    DateTime::parse_from_rfc3339(value)
-        .or_else(|_| DateTime::parse_from_rfc2822(value))
-        .ok()
-        .map(|date| date.to_rfc3339())
+    let (time, offset) = match rfc2822::parse(value) {
+        Ok(date) => (date.timestamp(), date.offset()),
+        Err(_) => (
+            value.parse::<Timestamp>().ok()?,
+            Pieces::parse(value).ok()?.to_numeric_offset()?,
+        ),
+    };
+    Some(time.display_with_offset(offset).to_string())
 }
 
 #[cfg(test)]

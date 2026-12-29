@@ -24,7 +24,7 @@ const MAX_PAGE_SIZE: u32 = 100;
 const STALE_SENDING_TIMEOUT_MS: i64 = 60_000;
 
 pub(crate) fn now_millis() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    jiff::Timestamp::now().as_millisecond()
 }
 
 fn map_sqlx(err: sqlx::Error) -> NotificationHubError {

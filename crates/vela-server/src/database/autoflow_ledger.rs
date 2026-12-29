@@ -1,6 +1,6 @@
 //! Durable collection bookkeeping owned by the server database.
 
-use chrono::Utc;
+use jiff::Timestamp;
 use sqlx::{Row, SqlitePool};
 
 #[derive(Clone)]
@@ -9,7 +9,7 @@ pub(crate) struct CollectionLedger {
 }
 
 fn now_ms() -> i64 {
-    Utc::now().timestamp_millis()
+    Timestamp::now().as_millisecond()
 }
 
 impl CollectionLedger {

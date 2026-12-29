@@ -7,7 +7,6 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-chrono.workspace = true
-chrono-tz = "0.10.4"
-cron = "0.15.0"
+croner = { version = "5.1", default-features = false, features = ["std", "jiff"] }
+jiff.workspace = true
 thiserror.workspace = true

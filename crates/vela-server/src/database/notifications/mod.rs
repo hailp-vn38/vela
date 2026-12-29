@@ -9,6 +9,10 @@ use super::{
 };
 pub use aggregate::AgentReminderQuery;
 pub use delivery::*;
+use jiff::{
+    fmt::temporal::Pieces,
+    tz::{Offset, TimeZone},
+};
 pub use mutations::UpdateReminder;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -120,7 +124,10 @@ pub struct DeviceNotifications {
 }
 impl DeviceNotifications {
     pub fn new(database: Database) -> Self {
-        Self::with_clock(database, Arc::new(|| chrono::Utc::now().timestamp_millis()))
+        Self::with_clock(
+            database,
+            Arc::new(|| jiff::Timestamp::now().as_millisecond()),
+        )
     }
     pub fn with_clock(database: Database, clock: Arc<dyn Fn() -> i64 + Send + Sync>) -> Self {
         Self {
@@ -481,16 +488,21 @@ fn validate_input(
         (Some(delay), None) if (1..=31_536_000).contains(delay) => now
             .checked_add(delay * 1000)
             .ok_or(NotificationError::Invalid("validation_failed"))?,
-        (None, Some(at)) => chrono::DateTime::parse_from_rfc3339(at)
+        (None, Some(at)) => at
+            .parse::<jiff::Timestamp>()
             .map_err(|_| NotificationError::Invalid("timezone_required"))?
-            .timestamp_millis(),
+            .as_millisecond(),
         _ => return Err(NotificationError::Invalid("validation_failed")),
     };
     let timezone = input.timezone.clone().unwrap_or_else(|| {
         if let Some(at) = &input.scheduled_at {
-            chrono::DateTime::parse_from_rfc3339(at)
-                .unwrap()
-                .offset()
+            let offset = Pieces::parse(at)
+                .ok()
+                .and_then(|pieces| pieces.to_numeric_offset())
+                .unwrap_or(Offset::UTC);
+            jiff::Timestamp::UNIX_EPOCH
+                .to_zoned_datetime(TimeZone::fixed(offset))
+                .strftime("%:z")
                 .to_string()
         } else {
             "UTC".into()

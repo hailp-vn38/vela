@@ -21,12 +21,11 @@ name = "provider-bench"
 path = "src/bin/provider-bench.rs"
 
 [dependencies]
-chrono.workspace = true
-chrono-tz = "0.10.4"
+jiff.workspace = true
 # ChillAudio task API signing: upload checksum, request digests, payload encryption.
 crc32fast = "1.5"
 md-5 = "0.10"
-rsa = { version = "0.9", default-features = false, features = ["std", "getrandom"] }
+rsa = { version = "0.10", default-features = false, features = ["encoding", "getrandom", "pkcs1v15"] }
 ego-tree = "0.10"
 sysinfo.workspace = true
 anyhow.workspace = true
@@ -88,7 +87,7 @@ zeroize.workspace = true
 web-crawl = { path = "../web-crawl" }
 zip = { version = "9.10", default-features = false, features = ["deflate"] }
 # `use-rustls-no-provider`: the server installs `ring` itself, so skip the aws-lc provider.
-rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-no-provider"] }
+rumqttc = { package = "rumqttc-v4-next", version = "0.35", default-features = false, features = ["use-rustls-no-provider"] }
 rustls-native-certs = "0.8"
 
 [dev-dependencies]

@@ -466,9 +466,10 @@ fn next_schedule_uses_configured_iana_timezone_and_fake_clock() {
     .unwrap();
     assert_eq!(
         next_scheduled_run(&news).unwrap(),
-        chrono::DateTime::parse_from_rfc3339("2023-11-15T00:00:00Z")
+        "2023-11-15T00:00:00Z"
+            .parse::<jiff::Timestamp>()
             .unwrap()
-            .timestamp()
+            .as_second()
     );
 
     clock.set(1_700_000_000);
@@ -479,9 +480,10 @@ fn next_schedule_uses_configured_iana_timezone_and_fake_clock() {
     .unwrap();
     assert_eq!(
         next_scheduled_run(&news).unwrap(),
-        chrono::DateTime::parse_from_rfc3339("2023-11-14T23:00:00Z")
+        "2023-11-14T23:00:00Z"
+            .parse::<jiff::Timestamp>()
             .unwrap()
-            .timestamp()
+            .as_second()
     );
 }
 

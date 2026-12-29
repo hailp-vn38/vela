@@ -11,8 +11,7 @@ test-support = []
 
 [dependencies]
 async-trait.workspace = true
-chrono.workspace = true
-chrono-tz = "0.10.4"
+jiff.workspace = true
 recurrence = { path = "../recurrence" }
 futures-util.workspace = true
 sha2.workspace = true

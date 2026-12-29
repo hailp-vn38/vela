@@ -2,7 +2,7 @@ use super::harness::*;
 
 /// An absolute time inside the one-year scheduling window, relative to the real clock.
 fn future_rfc3339() -> String {
-    (chrono::Utc::now() + chrono::Duration::days(30)).to_rfc3339()
+    (jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * 30)).to_string()
 }
 
 #[tokio::test]
@@ -968,19 +968,18 @@ async fn agent_reminders_join_current_assignment_and_scope_mutations() {
         client.get(&url).send().await.unwrap().status(),
         StatusCode::UNAUTHORIZED
     );
-    let due = chrono::DateTime::<chrono::Utc>::from_timestamp(
-        (chrono::Utc::now() + chrono::Duration::days(30)).timestamp(),
-        0,
+    let due = jiff::Timestamp::from_second(
+        (jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * 30)).as_second(),
     )
     .unwrap();
-    let due_ms = due.timestamp_millis();
+    let due_ms = due.as_millisecond();
     let mut ids = Vec::new();
     for (i, device) in ["agg-one", "agg-two", "agg-other"].into_iter().enumerate() {
         let v: serde_json::Value = client
             .post(format!("{base}/api/admin/devices/{device}/reminders"))
             .bearer_auth(&web_token)
             .header("idempotency-key", format!("agg-{i}"))
-            .json(&serde_json::json!({"message":device,"scheduled_at":due.to_rfc3339()}))
+            .json(&serde_json::json!({"message":device,"scheduled_at":due.to_string()}))
             .send()
             .await
             .unwrap()

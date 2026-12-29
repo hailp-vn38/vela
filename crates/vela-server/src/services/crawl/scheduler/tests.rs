@@ -1,5 +1,5 @@
 use super::*;
-use chrono::{TimeZone, Utc};
+use jiff::{Timestamp, civil::date, tz::TimeZone};
 use std::collections::BTreeMap;
 use tokio_util::sync::CancellationToken;
 
@@ -54,16 +54,9 @@ fn run(flow_id: &str, queued_at: i64) -> CrawlRunRecord {
     }
 }
 
-fn utc(
-    year: i32,
-    month: u32,
-    day: u32,
-    hour: u32,
-    minute: u32,
-    second: u32,
-) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(year, month, day, hour, minute, second)
-        .single()
+fn utc(year: i16, month: i8, day: i8, hour: i8, minute: i8, second: i8) -> Timestamp {
+    TimeZone::UTC
+        .to_timestamp(date(year, month, day).at(hour, minute, second, 0))
         .expect("valid UTC fixture")
 }
 
@@ -73,7 +66,7 @@ fn schedules_a_flow_once_when_its_next_cron_time_is_due() {
         "daily",
         "0 7 * * *",
         "UTC",
-        Some(utc(2026, 1, 1, 6, 0, 0).timestamp()),
+        Some(utc(2026, 1, 1, 6, 0, 0).as_second()),
     );
 
     assert_eq!(
@@ -88,7 +81,7 @@ fn leaves_a_flow_waiting_before_its_next_cron_time() {
         "daily",
         "0 7 * * *",
         "UTC",
-        Some(utc(2026, 1, 1, 6, 0, 0).timestamp()),
+        Some(utc(2026, 1, 1, 6, 0, 0).as_second()),
     );
 
     assert!(due_flows(&[flow], &BTreeMap::new(), utc(2026, 1, 1, 6, 59, 59)).is_empty());
@@ -99,7 +92,7 @@ fn coalesces_multiple_missed_cron_times_into_one_run() {
     let flow = flow("minute", "* * * * *", "UTC", None);
     let latest_runs = BTreeMap::from([(
         "minute".to_owned(),
-        run("minute", utc(2026, 1, 1, 10, 0, 0).timestamp()),
+        run("minute", utc(2026, 1, 1, 10, 0, 0).as_second()),
     )]);
 
     assert_eq!(
@@ -114,7 +107,7 @@ fn calculates_cron_time_in_the_flows_timezone() {
         "local-morning",
         "0 7 * * *",
         "Asia/Ho_Chi_Minh",
-        Some(utc(2026, 1, 1, 23, 0, 0).timestamp()),
+        Some(utc(2026, 1, 1, 23, 0, 0).as_second()),
     );
 
     assert_eq!(
@@ -126,7 +119,7 @@ fn calculates_cron_time_in_the_flows_timezone() {
 #[test]
 fn a_new_flow_waits_for_the_cron_time_after_it_was_enabled() {
     let enabled_at = utc(2026, 1, 1, 10, 0, 0);
-    let flow = flow("new-flow", "* * * * *", "UTC", Some(enabled_at.timestamp()));
+    let flow = flow("new-flow", "* * * * *", "UTC", Some(enabled_at.as_second()));
 
     assert!(due_flows(&[flow], &BTreeMap::new(), utc(2026, 1, 1, 10, 0, 30)).is_empty());
 }
@@ -134,10 +127,10 @@ fn a_new_flow_waits_for_the_cron_time_after_it_was_enabled() {
 #[test]
 fn a_re_enabled_flow_waits_for_its_next_cron_time() {
     let enabled_at = utc(2026, 2, 1, 10, 0, 0);
-    let flow = flow("daily", "0 7 * * *", "UTC", Some(enabled_at.timestamp()));
+    let flow = flow("daily", "0 7 * * *", "UTC", Some(enabled_at.as_second()));
     let latest_runs = BTreeMap::from([(
         "daily".to_owned(),
-        run("daily", utc(2026, 1, 1, 7, 0, 0).timestamp()),
+        run("daily", utc(2026, 1, 1, 7, 0, 0).as_second()),
     )]);
     let flows = [flow];
 

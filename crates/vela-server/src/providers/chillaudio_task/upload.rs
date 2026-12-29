@@ -192,8 +192,8 @@ impl UploadSpace {
         query: &[(&str, &str)],
         body: Vec<u8>,
     ) -> Result<Value, TaskError> {
-        let now = chrono::Utc::now();
-        let amz_date = now.format("%Y%m%dT%H%M%SZ").to_string();
+        let now = jiff::Timestamp::now();
+        let amz_date = now.strftime("%Y%m%dT%H%M%SZ").to_string();
         let path = "/top/v1";
         let authorization =
             upload_authorization(method, path, query, &body, &self.credentials, &amz_date);
@@ -205,7 +205,10 @@ impl UploadSpace {
         };
         let response = request
             .header("authorization", authorization)
-            .header("date", now.format("%a, %d %b %Y %H:%M:%S GMT").to_string())
+            .header(
+                "date",
+                now.strftime("%a, %d %b %Y %H:%M:%S GMT").to_string(),
+            )
             .header("x-amz-date", amz_date)
             .header("x-amz-expires", "31536000")
             .header("x-amz-security-token", &self.credentials.session_token)

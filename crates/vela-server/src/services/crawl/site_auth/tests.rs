@@ -290,7 +290,7 @@ async fn session_status_stops_reporting_ready_after_cookie_expiry() {
         .upsert_user(&flow)
         .await
         .expect("store crawl flow");
-    let expiry = chrono::Utc::now().timestamp() + 2;
+    let expiry = jiff::Timestamp::now().as_second() + 2;
     let raw = serde_json::json!([{
         "name":"session",
         "value":"short-lived",

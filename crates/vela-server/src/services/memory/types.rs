@@ -1,7 +1,7 @@
 //! Public data types of the `MemoryCore` interface.
 
 pub use crate::database::devices::MemoryMode;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -146,9 +146,9 @@ pub struct MemoryFact {
     pub pinned: bool,
     pub source_ref: Option<String>,
     #[serde(serialize_with = "serialize_time")]
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     #[serde(serialize_with = "serialize_time")]
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
 }
 
 pub enum MemoryChange {
@@ -220,7 +220,7 @@ pub struct MemoryReceipt {
     pub title: Option<String>,
     pub revision: Option<u64>,
     #[serde(serialize_with = "serialize_time")]
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     /// Committed, but some cleanup did not finish; `reconcile` completes it.
     pub cleanup_pending: bool,
 }
@@ -267,7 +267,7 @@ pub struct MemoryProfile {
     pub body: String,
     pub revision: u64,
     #[serde(serialize_with = "serialize_optional_time")]
-    pub updated_at: Option<DateTime<Utc>>,
+    pub updated_at: Option<Timestamp>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -349,19 +349,19 @@ impl MemoryError {
     }
 }
 
-pub(super) fn format_time(time: &DateTime<Utc>) -> String {
-    time.to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+pub(super) fn format_time(time: &Timestamp) -> String {
+    format!("{time:.3}")
 }
 
 fn serialize_time<S: serde::Serializer>(
-    time: &DateTime<Utc>,
+    time: &Timestamp,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(&format_time(time))
 }
 
 fn serialize_optional_time<S: serde::Serializer>(
-    time: &Option<DateTime<Utc>>,
+    time: &Option<Timestamp>,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
     match time {

@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use chrono::DateTime;
+use jiff::fmt::rfc2822;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -427,10 +427,10 @@ pub fn generate_sec_ms_gec(trusted_client_token: &str, version: &str) -> String 
 }
 
 pub fn adjust_clock_skew_from_rfc2822_date(server_date: &str) -> bool {
-    let Ok(parsed) = DateTime::parse_from_rfc2822(server_date.trim()) else {
+    let Ok(parsed) = rfc2822::parse(server_date.trim()) else {
         return false;
     };
-    let server_ts = parsed.timestamp();
+    let server_ts = parsed.timestamp().as_second();
     let client_now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

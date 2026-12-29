@@ -19,7 +19,7 @@ use super::{
     },
     vault::{self, DevicePaths, Vault},
 };
-use chrono::Utc;
+use jiff::Timestamp;
 use serde_yaml::Mapping;
 use std::{io, path::PathBuf, sync::Arc};
 
@@ -315,7 +315,7 @@ impl DeviceWriter<'_> {
         }
         self.lift_tombstone(&state, &body).await?;
 
-        let now = Utc::now();
+        let now = Timestamp::now();
         let id = FactId::generate();
         let path = free_fact_path(&self.paths, &title, &id);
         let mut file = FactFile {
@@ -370,7 +370,7 @@ impl DeviceWriter<'_> {
         self.lift_tombstone(&state, &file.fact.body).await?;
 
         file.fact.revision += 1;
-        file.fact.updated_at = Utc::now();
+        file.fact.updated_at = Timestamp::now();
         file.fact.origin = origin_of(&actor);
         file.refresh_hash();
         self.commit_fact(file, ReceiptAction::Correct, true).await
@@ -428,7 +428,7 @@ impl DeviceWriter<'_> {
             return Err(MemoryError::Unavailable);
         }
         let mut tombstones = state.tombstones;
-        tombstones.add(self.fingerprint(&file.fact.body), &Utc::now());
+        tombstones.add(self.fingerprint(&file.fact.body), &Timestamp::now());
         let path = self.paths.tombstones.clone();
         let committed = blocking(move || tombstones.commit(&path)).await?;
 
@@ -461,7 +461,7 @@ impl DeviceWriter<'_> {
             fact_id: None,
             title: None,
             revision: None,
-            at: Utc::now(),
+            at: Timestamp::now(),
             cleanup_pending: !removed,
         })
     }
@@ -550,7 +550,7 @@ fn receipt(action: ReceiptAction, fact: &MemoryFact, cleanup_pending: bool) -> M
         fact_id: Some(fact.id.clone()),
         title: Some(fact.title.clone()),
         revision: Some(fact.revision),
-        at: Utc::now(),
+        at: Timestamp::now(),
         cleanup_pending,
     }
 }
@@ -573,7 +573,7 @@ async fn set_profile(
     let body = fact_file::canonical_text(&body);
     guard("", "", &body, inner.max_fact_body_chars)?;
 
-    let now = Utc::now();
+    let now = Timestamp::now();
     let revision = expected_revision + 1;
     let mut file: ProfileFile = current;
     file.profile.body = body;

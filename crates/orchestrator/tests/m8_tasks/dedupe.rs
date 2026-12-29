@@ -247,7 +247,7 @@ async fn fake_clock_drives_created_at() {
     let gw = ScriptedGateway::new();
     gw.push_text("a");
     let clock = Arc::new(FakeClock::new(
-        chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
+        jiff::Timestamp::from_second(1_700_000_000).unwrap(),
     ));
     let o = Orchestrator::builder(env.config())
         .gateway(gw)

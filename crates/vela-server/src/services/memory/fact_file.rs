@@ -3,7 +3,7 @@
 use super::types::{
     FactId, FactKind, FactOrigin, FactStatus, MemoryFact, MemoryProfile, Provenance, format_time,
 };
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde_yaml::{Mapping, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -73,10 +73,8 @@ fn take_optional_string(map: &mut Mapping, key: &str) -> Result<Option<String>, 
     }
 }
 
-fn take_time(map: &mut Mapping, key: &str) -> Result<DateTime<Utc>, FactFileError> {
-    DateTime::parse_from_rfc3339(&take_string(map, key)?)
-        .map(|time| time.with_timezone(&Utc))
-        .map_err(|_| FactFileError)
+fn take_time(map: &mut Mapping, key: &str) -> Result<Timestamp, FactFileError> {
+    take_string(map, key)?.parse().map_err(|_| FactFileError)
 }
 
 fn take_u64(map: &mut Mapping, key: &str) -> Result<u64, FactFileError> {

@@ -8,6 +8,7 @@ use crate::schedule::{
     ScheduleStatus,
 };
 use crate::task::{ScopeFilter, TaskScope};
+use jiff::{Timestamp, tz::TimeZone};
 use serde_json::{Value, json};
 
 type Out = Result<Value, OrchestratorError>;
@@ -81,11 +82,9 @@ impl TaskTools {
         };
         let created = self.orch.schedules().create(req).await?;
         let next_run_at_iso = created.next_due_at.and_then(|ms| {
-            let dt = chrono::DateTime::from_timestamp_millis(ms)?;
-            match created.timezone.parse::<chrono_tz::Tz>() {
-                Ok(tz) => Some(dt.with_timezone(&tz).to_rfc3339()),
-                Err(_) => Some(dt.to_rfc3339()),
-            }
+            let time = Timestamp::from_millisecond(ms).ok()?;
+            let tz = TimeZone::get(&created.timezone).unwrap_or(TimeZone::UTC);
+            Some(time.display_with_offset(tz.to_offset(time)).to_string())
         });
         Ok(json!({
             "reminder_id": created.id,
@@ -111,7 +110,7 @@ impl TaskTools {
         };
         let bound = |key| {
             opt_str(args, key)
-                .map(|s| parse_due_at_ms(s, tz))
+                .map(|s| parse_due_at_ms(s, &tz))
                 .transpose()
         };
         let filter = ScheduleFilter {

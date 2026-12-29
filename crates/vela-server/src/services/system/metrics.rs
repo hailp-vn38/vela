@@ -5,7 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use chrono::{SecondsFormat, Utc};
+use jiff::Timestamp;
 use serde::Serialize;
 use sysinfo::{
     DiskRefreshKind, Disks, MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System,
@@ -196,7 +196,7 @@ impl Collector {
             .then(|| self.system.process(Pid::from_u32(std::process::id())))
             .flatten();
         let snapshot = ResourceSnapshot {
-            sampled_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
+            sampled_at: format!("{:.3}", Timestamp::now()),
             sample_interval_ms: SAMPLE_INTERVAL.as_millis() as u64,
             system: SystemResources {
                 cpu_percent: (cpu_available && self.cpu_baseline && cores > 0)

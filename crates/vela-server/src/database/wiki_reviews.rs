@@ -1,6 +1,6 @@
 //! Review state of ingested Wiki sources (ADR 0178). Every change of state goes through here.
 
-use chrono::Utc;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use sqlx::{Row, SqlitePool, sqlite::SqliteRow};
 
@@ -73,7 +73,7 @@ fn review(row: &SqliteRow) -> WikiReview {
 }
 
 fn now_ms() -> i64 {
-    Utc::now().timestamp_millis()
+    Timestamp::now().as_millisecond()
 }
 
 impl WikiReviews {

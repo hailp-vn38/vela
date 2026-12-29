@@ -325,7 +325,7 @@ async fn recall(
                 "hook": fact.hook,
                 "body": body,
                 "kind": fact.kind,
-                "updated_at": fact.updated_at.to_rfc3339(),
+                "updated_at": fact.updated_at.display_with_offset(jiff::tz::Offset::UTC).to_string(),
             })
         })
         .collect();

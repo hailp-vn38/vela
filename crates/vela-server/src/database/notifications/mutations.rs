@@ -115,8 +115,9 @@ impl DeviceNotifications {
                     if time_changed {
                         None
                     } else {
-                        chrono::DateTime::from_timestamp_millis(reminder.due_at_ms)
-                            .map(|v| v.to_rfc3339())
+                        jiff::Timestamp::from_millisecond(reminder.due_at_ms)
+                            .ok()
+                            .map(|v| v.to_string())
                     }
                 }),
                 timezone: input.timezone.or_else(|| {

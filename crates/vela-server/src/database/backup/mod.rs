@@ -260,8 +260,8 @@ impl Database {
         &self,
         req: ExportBackupRequest,
     ) -> Result<ExportedBackup, BackupError> {
-        let now = chrono::Utc::now();
-        let timestamp = now.format("%Y%m%d-%H%M%S").to_string();
+        let now = jiff::Timestamp::now();
+        let timestamp = now.strftime("%Y%m%d-%H%M%S").to_string();
         let filename = format!("vela-backup-{timestamp}.{}", req.format.extension());
         let bytes = match req.format {
             BackupFormat::Json => {

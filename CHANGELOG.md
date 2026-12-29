@@ -41,6 +41,8 @@
 - TTS `chillaudio_ws`: không cần token nữa (ChillAudio không kiểm tra token). Provider không có token không còn báo `provider_runtime_unavailable`; form tạo/sửa provider bỏ ô token cho adapter này.
 
 ### Sửa
+- Bảo mật: nâng các thư viện có lỗ hổng đã công bố (SQLite, TLS, zip, RSA, MQTT) và thay thư viện thời gian đã ngừng bảo trì.
+- Lịch lặp ở múi giờ có giờ mùa hè: việc hẹn vào giờ bị bỏ khi đổi giờ chạy ngay sau đó thay vì mất hẳn hôm ấy. Việt Nam không bị ảnh hưởng.
 - LLM: câu trả lời không qua giọng nói (tóm tắt, dịch) bị cắt giữa chừng giờ là lỗi, không còn được lưu như câu hoàn chỉnh; nhiều request cùng gặp token hỏng không còn lần lượt chờ refresh lại.
 - Wiki: hai lần lưu nguồn cùng lúc không còn ghi đè nhau; lưu một nguồn đã bị xóa thì báo lỗi thay vì tạo lại.
 - Agent nền: Job đã kết thúc quá 90 ngày được tự xóa cùng lịch sử và file kết quả (luôn giữ 10 Job gần nhất của mỗi nguồn); mức dự trữ ổ đĩa `disk_reserve_bytes` giờ kiểm tra dung lượng trống thật.

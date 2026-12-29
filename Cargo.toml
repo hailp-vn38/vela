@@ -9,7 +9,8 @@ license = "MIT"
 rust-version = "1.98"
 
 [workspace.dependencies]
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# The time zone database is built in: the runtime image has none, and every host must agree.
+jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 sysinfo = { version = "0.37", default-features = false, features = ["system", "disk"] }
 anyhow = "1.0"
 async-trait = "0.1"

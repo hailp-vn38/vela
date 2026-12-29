@@ -66,7 +66,7 @@ pub(super) fn parse_import(
         parse_netscape(input)
     };
 
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
     let cookies = parsed
         .into_iter()
         .filter(|cookie| {

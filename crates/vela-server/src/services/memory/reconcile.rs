@@ -14,7 +14,7 @@ use super::{
     },
     vault::{self, Vault},
 };
-use chrono::Utc;
+use jiff::Timestamp;
 use std::{collections::HashSet, fs, io, sync::Arc};
 
 pub(super) async fn reconcile(
@@ -56,7 +56,7 @@ pub(super) async fn reconcile(
             if file.is_owner_edited() {
                 file.fact.revision += 1;
                 file.fact.origin = FactOrigin::OwnerEdited;
-                file.fact.updated_at = Utc::now();
+                file.fact.updated_at = Timestamp::now();
                 file.refresh_hash();
                 vault::write_atomic(&file.path, render(&file)?.as_bytes())?;
                 report.owner_edited += 1;

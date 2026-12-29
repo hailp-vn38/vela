@@ -1,9 +1,10 @@
 //! When a repeating schedule runs next. Pure computation: the caller supplies the time and
 //! decides what a run does, how missed runs are handled and what is persisted.
-use chrono::{DateTime, Utc};
-use chrono_tz::Tz;
-use cron::Schedule;
-use std::str::FromStr;
+use croner::{
+    Cron,
+    parser::{CronParser, Seconds, Year},
+};
+use jiff::{Timestamp, tz::TimeZone};
 
 mod weekday;
 
@@ -23,13 +24,13 @@ pub enum RecurrenceError {
 /// needs both to match.
 #[derive(Debug, Clone)]
 pub struct Recurrence {
-    schedule: Schedule,
-    timezone: Tz,
+    schedule: Cron,
+    timezone: TimeZone,
 }
 
 impl Recurrence {
     pub fn parse(expr: &str, timezone: &str) -> Result<Self, RecurrenceError> {
-        let timezone = Tz::from_str(timezone.trim())
+        let timezone = TimeZone::get(timezone.trim())
             .map_err(|_| RecurrenceError::Timezone(timezone.to_owned()))?;
         let invalid = |reason: String| RecurrenceError::Expression {
             expr: expr.trim().to_owned(),
@@ -44,18 +45,48 @@ impl Recurrence {
         let weekdays = weekday::from_unix(fields[5])
             .ok_or_else(|| invalid(format!("invalid day of the week '{}'", fields[5])))?;
         fields[5] = &weekdays;
-        let schedule =
-            Schedule::from_str(&fields.join(" ")).map_err(|error| invalid(error.to_string()))?;
+        let months = short_month_names(fields[4]);
+        fields[4] = &months;
+        let schedule = CronParser::builder()
+            .seconds(Seconds::Required)
+            .year(Year::Optional)
+            .dom_and_dow(true)
+            .sloppy_ranges(true)
+            .build()
+            .parse(&fields.join(" "))
+            .map_err(|error| invalid(error.to_string()))?;
         Ok(Self { schedule, timezone })
     }
 
     /// The first run strictly after `after`; `None` when the expression has no more runs.
-    pub fn next_after(&self, after: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    pub fn next_after(&self, after: Timestamp) -> Option<Timestamp> {
         self.schedule
-            .after(&after.with_timezone(&self.timezone))
-            .next()
-            .map(|next| next.with_timezone(&Utc))
+            .find_next_occurrence(&after.to_zoned_datetime(self.timezone.clone()), false)
+            .ok()
+            .map(|next| next.timestamp())
     }
+}
+
+/// `January` as `jan`: the cron parser only knows the short names.
+fn short_month_names(field: &str) -> String {
+    const NAMES: [&str; 11] = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
+    NAMES
+        .iter()
+        .fold(field.to_ascii_lowercase(), |field, name| {
+            field.replace(name, &name[..3])
+        })
 }
 
 #[cfg(test)]

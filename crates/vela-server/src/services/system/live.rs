@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 
-use chrono::{SecondsFormat, Utc};
+use jiff::Timestamp;
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::{Notify, watch};
@@ -173,7 +173,7 @@ impl SystemLive {
                 .is_none_or(|last: tokio::time::Instant| last.elapsed() >= STATUS_INTERVAL);
             if should_refresh {
                 last_status_refresh = Some(tokio::time::Instant::now());
-                status.checked_at = Some(Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true));
+                status.checked_at = Some(format!("{:.3}", Timestamp::now()));
                 status.summary = tokio::select! {
                     biased;
                     _ = stop.cancelled() => break,

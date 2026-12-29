@@ -14,7 +14,7 @@ test-support = []
 async-trait.workspace = true
 base64.workspace = true
 bytes = "1"
-chrono.workspace = true
+jiff.workspace = true
 futures-util.workspace = true
 http.workspace = true
 llm-types = { path = "../llm-types" }
