@@ -20,6 +20,8 @@ Có thể đặt `CARGO_TARGET_DIR` riêng. Sao chép `config.example.toml` thà
 crates/
   vela-server/   server chính (xem crates/vela-server/README.md)
   web-crawl/     engine crawl thuần
+  orchestrator/  runtime agent và Task
+  llm-gateway/  llm-types/  secrets/  browser/  news/  music/  recurrence/
   wiki/          Vault Markdown, sync git, tool; binary wiki-mcp (feature `mcp`)
 apps/
   admin-web/     Vela Studio (Vue 3, Vite, Pinia, Tailwind)
@@ -30,9 +32,7 @@ docs/  prompts/  skills/  scripts/  docker/  benchmarks/  assets/
 .scratch/<feature>/      spec và ticket (issue tracker dạng Markdown)
 ```
 
-Workspace Cargo gồm bốn crate ở `crates/`. Workspace npm gốc gồm `admin-web`, `knowledge-ui`; `wiki-obsidian` có lockfile riêng.
-
-Thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io. Sửa chúng ở `~/Desktop/project_rust/libs/` theo [mục 7](#7-sửa-thư-viện-ngoài).
+Workspace Cargo gồm các crate ở `crates/` (vai trò: [AGENTS.md](../../AGENTS.md)). Workspace npm gốc gồm `admin-web`, `knowledge-ui`; `wiki-obsidian` có lockfile riêng.
 
 ## 3. Kiểm thử
 
@@ -84,18 +84,7 @@ Các gate cần provider/model/phần cứng/Docker thật là opt-in (feature `
 - Tái hiện sự cố WebSocket: [testing/01-ws.md](../testing/01-ws.md), [protocol](../reference/websocket-protocol-v1.md).
 - Browser thật: [testing/07-browser.md](../testing/07-browser.md).
 
-## 7. Sửa thư viện ngoài
-
-Áp dụng cho `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` (theo [AGENTS.md](../../AGENTS.md)):
-
-1. Làm trong repo tương ứng dưới `~/Desktop/project_rust/libs/` và test ở đó.
-2. Để thử từ server trước khi phát hành, thêm **tạm** `[patch.crates-io]` với `git` và `branch` trỏ nhánh tính năng.
-3. Phát hành theo thứ tự `llm-wiki-rs` → `orchestrator-agent` → `orchestrator-flow`.
-4. Thay patch bằng phiên bản đã phát hành trước khi merge.
-
-Đọc mã nguồn thư viện trong `~/.cargo/registry/src` khi cần.
-
-## 8. Phát hành
+## 7. Phát hành
 
 - CI `release.yml` chạy khi push tag `v*`: đẩy image Docker đa kiến trúc lên GHCR và đính `install.sh` (ghim tag) kèm checksum vào GitHub Release ([deployment](../operations/deployment.md#3-build-image-tại-chỗ)).
 - Cập nhật [CHANGELOG](../../CHANGELOG.md) trước khi gắn tag.

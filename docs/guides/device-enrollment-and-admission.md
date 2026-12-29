@@ -67,7 +67,7 @@ Reverse proxy chịu trách nhiệm rate limiting cho OTA/activate/WS.
 
 ## 4. OTA
 
-`/voice/ota/` luôn mounted; handler quyết định theo trạng thái Device. Phản hồi gồm `server_time`, `firmware`, và tùy trường hợp: `websocket` (`url`, `token`), `activation`, `push` (credential MQTT khi `device_push.enabled`). `url` lấy từ `server.public_ws_url`, nên đặt đúng địa chỉ Device truy cập được.
+`/voice/ota/` luôn mounted; handler quyết định theo trạng thái Device. Phản hồi gồm `server_time`, `firmware`, và tùy trường hợp: `websocket` (`url`, `token`), `activation`, `push` (credential MQTT khi bật *Device Push*). `url` lấy từ `server.public_ws_url`, nên đặt đúng địa chỉ Device truy cập được.
 
 ## 5. Quản lý Device
 

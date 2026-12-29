@@ -15,12 +15,12 @@ Provider là adapter thực thi một năng lực: **VAD, ASR, LLM, TTS** (và `
 | LLM | `opencode_free` | remote | Xem [opencode-free](../providers/opencode-free.md) |
 | LLM | `gateway:<model ref>` | nội bộ | Model qua tài khoản OAuth của LLM Gateway ([llm-gateway](llm-gateway.md)); không có dòng `providers` |
 | TTS | `zerotts_onnx` | local | `delivery_mode`, `preload` |
-| TTS | `vieneu` | local CPU | Model Preparation tải asset |
-| TTS | `kokoro_vi_onnx` | local | Model Preparation tải voicepack và từ điển SEA-G2P |
+| TTS | `vieneu` | local CPU | Gói tải trên trang Models |
+| TTS | `kokoro_vi_onnx` | local | Gói gồm voicepack và từ điển SEA-G2P |
 | TTS | `kokoro_vi_lite_onnx` | local | 9 MB, không sidecar |
 | TTS | `vifasttts_onnx` | local | Pure-Rust CPU |
 | TTS | `bambu_onnx` | local | Bambu Breeze (StyleTTS 2, fine-tune Kokoro), 10 giọng Bắc/Nam, 325 MB, không sidecar |
-| TTS | `chillaudio_ws` | remote | Cần `[runtime.chillaudio].ws_url`; không cần token; không qua Model Preparation |
+| TTS | `chillaudio_ws` | remote | Cần `[runtime.chillaudio].ws_url`; không cần token; không có gói model |
 | TTS | `chillaudio_task_tts` | remote | 127 giọng, 10 ngôn ngữ qua HTTP task API; không cần token |
 | TTS | `edge_tts` | remote | Giọng Microsoft Edge Read Aloud (142 locale) |
 | Speaker | `campplus_sherpa` | local | Tích hợp sẵn, không bind qua Template ([speaker-recognition](speaker-recognition.md)) |

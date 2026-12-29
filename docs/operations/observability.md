@@ -7,7 +7,7 @@
 | `GET /health` | Liveness: process còn chạy |
 | `GET /ready` | `200 ready` khi server nhận được Voice connection mới (gồm SQLite và runtime bắt buộc). Khi suy giảm trả `503` kèm lý do ngắn trong body và log cảnh báo `readiness_degraded` |
 
-Docker healthcheck dùng `/ready` với `start_period` 30 phút (đợi tải model lần đầu). Đặt cảnh báo trên `/ready`, không phải `/health`. `/ready` 200 không chứng minh mọi Template đã nóng (prewarm chỉ là gợi ý).
+Docker healthcheck dùng `/ready` với `start_period` 30 phút: trong thời gian đó, lần kiểm tra lỗi chưa làm container thành `unhealthy`. Bình thường server sẵn sàng sau vài giây. Đặt cảnh báo trên `/ready`, không phải `/health`. `/ready` 200 không chứng minh mọi Template đã nóng (prewarm chỉ là gợi ý).
 
 ## 2. Log
 

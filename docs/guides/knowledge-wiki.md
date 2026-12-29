@@ -2,7 +2,7 @@
 
 Knowledge Wiki là kho tri thức Markdown do LLM xây dựng và duy trì, theo mô hình [LLM Wiki](../llm-wiki.md): thay vì truy xuất đoạn thô mỗi lần hỏi, agent **biên soạn một wiki bền vững, liên kết chéo** từ nguồn bạn đưa vào. Bạn lo nguồn và câu hỏi; agent lo tóm tắt, liên kết, lập chỉ mục.
 
-> **Hiện trạng tài liệu:** `docs/knowledge/*-v3*.md` mô tả nhánh Knowledge V3 cũ (plugin, `knowledge_index.db`, Review Queue riêng) và đã đánh dấu lỗi thời. Runtime hiện hành theo [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md): `llm-wiki-rs` (`WikiEngine`) sở hữu vault và index dẫn xuất. Hướng dẫn này theo runtime hiện hành.
+> **Hiện trạng tài liệu:** `docs/knowledge/*-v3*.md` mô tả nhánh Knowledge V3 cũ (plugin, `knowledge_index.db`, Review Queue riêng) và đã đánh dấu lỗi thời. Runtime hiện hành theo [ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md): crate `wiki` sở hữu vault và index dẫn xuất. Hướng dẫn này theo runtime hiện hành.
 
 ## 1. Mô hình ba lớp
 

@@ -9,10 +9,9 @@ Cách đọc: tìm triệu chứng, kiểm tra theo thứ tự. Công cụ chẩ
 | Thoát ngay, log nêu tên khóa | Khóa cấu hình sai hoặc đã bị gỡ (`database.enabled`, `database.devices.admission_enabled`) | Xóa/đổi khóa theo [configuration.md](../reference/configuration.md) |
 | Lỗi nạp ONNX Runtime | `runtime.onnx.library` sai đường dẫn hoặc sai kiến trúc (`.dylib` trên Linux) | Sửa đường dẫn hoặc `VOICE_ONNX_RUNTIME_LIB` |
 | Thoát vì `jwt_secret` | `api.enabled = true` mà `jwt_secret` rỗng, dưới 32 ký tự, hoặc trùng `auth.token`/khóa System MCP | Sinh bí mật mới `openssl rand -hex 32` |
-| Thoát vì asset enrollment | Bật `enrollment.transport = "websocket"` nhưng thiếu 11 WAV trong `prompt_assets_dir` | khôi phục `assets/enrollment/vi-VN/` từ repo hoặc đổi `transport = "ota"` |
-| Thoát vì giới hạn tool | `llm.tools.*` bằng 0 hoặc ngoài khoảng hợp lệ (calls 1–32, rounds 1–8, budget 1–120000) | Sửa giá trị |
-| Lâu, không `/ready` | Đang tải model lần đầu (mọi provider local khai báo) | Chờ; theo dõi log. Docker healthcheck chờ tới 30 phút |
-| Lỗi tải model | Mạng, hết disk, file 0 byte | Xóa file lỗi trong `models/<KIND>/<provider>` rồi khởi động lại |
+| Không bật được đăng ký thiết bị qua WebSocket | Thiếu hoặc sai 11 WAV trong `prompt_assets_dir` | Khôi phục `assets/enrollment/vi-VN/` từ repo, hoặc chọn cách nhận mã OTA |
+| Lâu, không `/ready` | Server không tải model lúc khởi động, nên thường là lỗi thật: config sai, SQLite hoặc quyền thư mục `data/` | Đọc log server; container có thể đang khởi động lại liên tục |
+| Lỗi tải model | Mạng hoặc hết disk | Xem lỗi và tải lại trên trang Models của Studio |
 | `database is locked` / lỗi SQLite | Hai process cùng ghi, hoặc database trên NFS/SMB | Chỉ một process, đặt `data/` trên disk local; tăng `busy_timeout_ms` nếu nghẽn tạm |
 | Không đọc được credential | Khóa đổi hoặc mất | Khôi phục đúng khóa; nếu không, nhập lại credential trong Studio |
 
@@ -44,7 +43,7 @@ Sau handshake:
 | Đóng `1008` | Quyền phiên bị thu hồi (System MCP, External MCP, speaker policy) | Kết nối lại sau khi thay đổi quyền |
 | Đóng `1013` | Hàng đợi điều khiển đầy | Giảm tốc độ gửi lệnh |
 | Kết nối mới đá kết nối cũ | Cùng Device ID chỉ một phiên | Dùng Device ID khác cho client khác |
-| Không có audio trả lời | LLM/TTS lỗi hoặc còn placeholder; hoặc Opus không đúng 16 kHz/60 ms | Test provider trong Studio; kiểm tra chuẩn Opus |
+| Không có audio trả lời | LLM/TTS lỗi hoặc chưa cấu hình; hoặc Opus không đúng 16 kHz/60 ms | Test provider trong Studio; kiểm tra chuẩn Opus |
 | `tts` bị từ chối `rejected` | `direct_speech` quá 1 lần/giây hoặc `invalid_text` | Giảm tần suất, sửa nội dung |
 | Phiên chậm lúc đầu | Cold load provider; admission chờ capacity | Bật `preload`, tăng `workers.*`, xem `limits.voice_admission_wait_ms` |
 
@@ -56,7 +55,7 @@ Sau handshake:
 | Bị đăng xuất liên tục | Token hết hạn (`api.token_ttl_secs`, mặc định 7 ngày) hoặc mật khẩu vừa đổi / `logout-all` |
 | 401 sau khi đổi `jwt_secret` | Đăng nhập lại; token cũ không còn hợp lệ |
 | Microphone không hoạt động | Cần HTTPS khi truy cập ngoài localhost ([deployment](deployment.md#5-mạng-https-và-microphone)) |
-| Studio gọi API báo 502 (native) | Server chưa mở (đang tải model); đợi dòng `Server is up` |
+| Studio gọi API báo 502 (native) | Server chưa mở hoặc đã thoát; đợi log có `server_listening` |
 | Mã lỗi `database_unavailable` | SQLite không mở được; kiểm tra quyền thư mục `data/` |
 | Lỗi cần tra | Lấy `error.request_id` rồi tìm trong log |
 
@@ -66,7 +65,7 @@ Sau handshake:
 | --- | --- |
 | Provider remote lỗi 401/timeout | Kiểm tra `api_key`/`base_url`/`model` còn placeholder; dùng `POST /providers/{key}/test/*` |
 | TTS local không tiếng | `delivery_mode`, model chưa tải, `workers.tts.max_workers` |
-| ASR sai ngôn ngữ | Chọn adapter phù hợp (`sensevoice_multi` cho đa ngôn ngữ) |
+| ASR sai ngôn ngữ | Chọn adapter phù hợp (`sensevoice_sherpa_offline` cho đa ngôn ngữ) |
 | Provider thường bị loại | `replicas = "host_budget"` giới hạn số phiên TTS; hết capacity thì từ chối |
 | External MCP không có tool | Discovery quá `overall_resolution_budget_ms`/`per_server_resolution_timeout_ms`, chưa duyệt tool, host ngoài `allowed_hosts`, hoặc vượt giới hạn catalog (bị từ chối, không cắt) |
 | Tool chạy nhưng không nói kết quả | *Kết quả tool của thiết bị* và ngoại lệ theo tool ở **Hệ thống → Cài đặt hệ thống**; "đọc nguyên kết quả" chỉ đọc text thuần thành công |
@@ -77,7 +76,7 @@ Sau handshake:
 
 | Triệu chứng | Xử lý |
 | --- | --- |
-| Job không chạy | *Agent nền* chưa bật ở **Hệ thống → Cài đặt hệ thống**; LLM mặc định của server hoặc LLM chọn ở Jobs → Settings (thiếu cả hai: `MODEL_NOT_CONFIGURED`); `tasks.owner.lock` còn do process cũ giữ |
+| Job không chạy | *Agent nền* chưa bật ở **Hệ thống → Cài đặt hệ thống**; LLM mặc định của server hoặc LLM chọn ở Jobs → Settings (thiếu cả hai: `MODEL_NOT_CONFIGURED`); `owner.lock` trong `[orchestrator].store_dir` còn do process cũ giữ |
 | Hai process cùng `[orchestrator].store_dir` | Chỉ một owner; dừng bản còn lại |
 | Wiki trống/tìm kiếm cũ | *Knowledge Wiki* chưa bật ở **Hệ thống → Cài đặt hệ thống**; `POST /knowledge/index/rebuild` |
 | Git sync lỗi | Deploy key (`ssh_key_path`), `known_hosts_path`, quyền `600`, `remote_url`/`branch` ([wiki-git-sync-deploy-key](../knowledge/wiki-git-sync-deploy-key.md)) |

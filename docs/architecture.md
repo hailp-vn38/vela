@@ -16,7 +16,7 @@ flowchart LR
         S[SessionActor mỗi Voice Session]
         W[Workers: VAD, ASR, TTS]
         P[Providers: local ONNX / remote]
-        TM[TaskManager: Jobs, Reminders, Wiki Auto-Flow]
+        TM[orchestrator: Jobs, lịch, Wiki Auto-Flow]
         K[Wiki + Memory vaults]
         DB[(vela.db)]
     end
@@ -27,13 +27,14 @@ flowchart LR
     S --> TM
     TM --> K
     T --> DB
-    TM --> TDB[(tasks.db)]
+    TM --> TDB[(orchestrator.db)]
 ```
 
 | Thành phần | Vị trí | Vai trò |
 | --- | --- | --- |
 | `vela-server` | `crates/vela-server/` | Server chính: transport, session, providers, workers, services, database |
 | `web-crawl` | `crates/web-crawl/` | Engine crawl: frontier, robots, politeness, scope, thay đổi nội dung ([ADR 0162](adr/0162-web-crawl-engine-boundary.md)) |
+| `orchestrator` | `crates/orchestrator/` | Runtime agent và Task: session, run, sub-agent, lịch, recipe, artifact |
 | `wiki` | `crates/wiki/` | Vault Wiki, sync, tool; binary stdio `wiki-mcp` build bằng `--features mcp` |
 | `music` | `crates/music/` | Tìm nhạc, tải và giải mã YouTube Music, xuất PCM 48 kHz mono; binary `music-player` cho panel (lệnh JSON qua stdin, PCM ra stdout) |
 | Vela Studio | `apps/admin-web/` | Quản trị Vue 3 + Studio Assistant |
@@ -41,7 +42,7 @@ flowchart LR
 | Firmware | `firmware/esp32/` | Client tham chiếu cho thiết bị |
 | UI chung | `packages/knowledge-ui/` | Thành phần Knowledge dùng lại |
 
-Thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io; sửa chúng ở `~/Desktop/project_rust/libs/` theo quy trình trong [AGENTS.md](../AGENTS.md).
+Các crate còn lại trong workspace: `browser`, `news`, `recurrence`, `llm-gateway`, `llm-types`, `secrets`. Vai trò từng crate: [AGENTS.md](../AGENTS.md).
 
 ## 2. Mô-đun trong `vela-server`
 
@@ -91,17 +92,17 @@ Chi tiết: [Flow 01–07](flows/README.md).
 
 ## 4. Tác vụ nền
 
-`TaskManager` (thư viện `orchestrator-flow`) sở hữu `tasks.db`, chạy hai flow: `daily_root` (nghiên cứu, staging, reminders) và `wiki_root` (thu thập, nạp, biên tập Wiki), và kích hoạt Wiki Auto-Flow khi có nguồn Markdown mới ([ADR 0127](adr/0127-orchestrator-flow-task-and-wiki-runtime.md), [Flow 16](flows/16-task-flow-multi-kind-artifacts.md)). Voice Session có các builtin `task_create/followup/list/detail/cancel`; Reminder của Device chạy qua `ReminderCoordinator` trong `vela.db`. Agent runtime (tool execution, recovery) là `orchestrator-agent`; Skills nằm ở `skills/` và `crates/vela-server/builtin-skills/`.
+Crate `orchestrator` sở hữu `orchestrator.db`, chạy hai flow: `daily_root` (nghiên cứu, staging, reminders) và `wiki_root` (thu thập, nạp, biên tập Wiki), và kích hoạt Wiki Auto-Flow khi có nguồn Markdown mới ([ADR 0127](adr/0127-orchestrator-flow-task-and-wiki-runtime.md), [Flow 16](flows/16-task-flow-multi-kind-artifacts.md)). Voice Session có các builtin `task_create/followup/list/detail/cancel`; Reminder của Device chạy qua `ReminderCoordinator` trong `vela.db`. Agent runtime (tool execution, recovery) là `orchestrator-agent`; Skills nằm ở `skills/` và `crates/vela-server/builtin-skills/`.
 
 ## 5. Dữ liệu
 
 | Kho | Nội dung | Ghi chú |
 | --- | --- | --- |
 | `vela.db` (SQLite, `database.url`) | Devices, Agents, Templates, Providers, Speakers, Transcripts, Reminders, credential mã hóa, LLM usage | Một process, filesystem local; migration forward-only ([ADR 0063](adr/0063-forward-only-schema-migrations.md)) |
-| `tasks.db` | Tasks/Jobs do `TaskManager` | Có `tasks.owner.lock` |
+| `orchestrator.db` (`orchestrator.store_dir`) | Tasks/Jobs, session của agent nền | Có `owner.lock` |
 | Wiki vault (`wiki.vault_dir`) | Markdown + index hybrid dẫn xuất | Đồng bộ git tùy chọn |
 | Memory vault (`memory.vault_dir`) | Memory riêng theo Device | Tách khỏi Wiki ([ADR 0119](adr/0119-memory-wiki-separated-ownership.md)) |
-| `models/` | Model provider local | Tải khi startup, không kiểm checksum |
+| `models/` | Model provider local | Tải trên trang Models của Studio ([ADR 0171](adr/0171-web-managed-models-and-providers.md)) |
 
 Khóa mã hóa credential (AES-256-GCM) nằm ngoài SQLite. Xem [ADR 0083](adr/0083-admin-managed-resource-credentials.md).
 

@@ -144,7 +144,7 @@ Xem [system-mcp](../api/system-mcp.md), [tool-allowlist](../api/tool-allowlist.m
 | POST, DELETE | `/background/agents`, `/background/agents/{id}` | Sub-agent |
 | GET, PUT, DELETE | `/background/skills/{id}` | Skills |
 
-Các route `/jobs*` và `/background/settings` được giữ để tương thích Studio, phản chiếu `TaskManager` ([ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md)).
+Các route `/jobs*` và `/background/settings` được giữ để tương thích Studio, phản chiếu Task của crate `orchestrator` ([ADR 0127](../adr/0127-orchestrator-flow-task-and-wiki-runtime.md)).
 
 ## 10. Knowledge (Wiki) và Memory
 

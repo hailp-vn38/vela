@@ -44,13 +44,13 @@ openssl rand -base64 32
 VELA_CONFIG=config.toml cargo run --locked -p vela-server --bin vela-server
 ```
 
-Lần đầu server tải model của mọi provider local khai báo vào `models/` nên có thể lâu. Kiểm tra:
+Server không tải model lúc khởi động. Kiểm tra:
 
 ```bash
 curl --fail http://127.0.0.1:8000/ready
 ```
 
-`/health` là liveness, `/ready` còn kiểm tra SQLite. SQLite nằm ở `data/vela.db`, server tự tạo thư mục và migration.
+`/health` là liveness, `/ready` còn kiểm tra SQLite. SQLite nằm ở `data/server/vela.db`, server tự tạo thư mục và migration.
 
 ## 4. Chạy Studio
 
@@ -94,12 +94,12 @@ Xem [chiến lược test](testing/00-test-strategy.md).
 
 | Triệu chứng | Kiểm tra |
 | --- | --- |
-| Server thoát lúc khởi động | Log có tên khóa cấu hình sai; khóa đã gỡ bị từ chối; ONNX library sai đường dẫn; model không tải được; thiếu audio enrollment khi bật enrollment |
+| Server thoát lúc khởi động | Log có tên khóa cấu hình sai; khóa đã gỡ bị từ chối; ONNX library sai đường dẫn; không đọc được file khóa credential |
 | `/ready` trả lỗi | SQLite không mở được (quyền thư mục `data/`), hoặc runtime provider bắt buộc chưa sẵn sàng |
 | WS trả 403 | Device chưa tồn tại/enabled, Agent chưa enabled |
 | WS trả 401 | `Authorization` sai hoặc thiếu khi `auth.token` được đặt |
 | Studio không đăng nhập | `api.enabled` chưa bật hoặc `jwt_secret` ngắn hơn 32 ký tự |
-| Trò chuyện không có tiếng | LLM/TTS còn placeholder; xem log của provider; thử trang Provider test trong Studio ([live-testing](api/live-testing.md)) |
+| Trò chuyện không có tiếng | Chưa tải model, chưa tạo provider hoặc chưa chọn provider mặc định; xem log của provider; thử trang Provider test trong Studio ([live-testing](api/live-testing.md)) |
 
 ## Bước tiếp theo
 

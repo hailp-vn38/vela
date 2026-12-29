@@ -91,7 +91,7 @@ sequenceDiagram
     A->>L: continue with tool result
 ```
 
-`llm.tools.max_rounds_per_turn` giới hạn vòng lặp. Khi request có LLM-visible Tool, actor phải buffer prose và tool call đến hết round; không dựa vào prompt để bảo đảm thứ tự. Nếu round có tool call, prose round đó không đi vào TTS; server gọi MCP rồi bắt đầu round kế tiếp với tool result. Chỉ final round không tool call được đưa vào SpeechOutput. Request không có tool vẫn stream token → segmenter → TTS như bình thường.
+`max_rounds_per_turn` (**Hệ thống → Cài đặt hệ thống** → *Hội thoại*) giới hạn vòng lặp. Khi request có LLM-visible Tool, actor phải buffer prose và tool call đến hết round; không dựa vào prompt để bảo đảm thứ tự. Nếu round có tool call, prose round đó không đi vào TTS; server gọi MCP rồi bắt đầu round kế tiếp với tool result. Chỉ final round không tool call được đưa vào SpeechOutput. Request không có tool vẫn stream token → segmenter → TTS như bình thường.
 
 Tool-level failure khi session khỏe được normalize thành tool result `ok:false` không chứa error body/secret rồi quay lại LLM. Khi vượt `max_rounds_per_turn`, turn terminalize bằng `tool_round_limit_exceeded` trước khi gửi request của round kế tiếp, nên không có call nào mới bắt đầu; terminal session/cancellation failure không tiếp tục LLM.
 

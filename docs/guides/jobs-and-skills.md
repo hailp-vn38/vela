@@ -15,7 +15,7 @@ Jobs là công việc chạy ngoài lượt hội thoại: nghiên cứu, thu th
 | Artifact | Đầu ra của Task: báo cáo Markdown, ảnh, video, âm thanh, dữ liệu; lưu trong ArtifactStore |
 | Follow-up | Yêu cầu mới trên Task đã có, có ngân sách mới |
 
-`TaskManager` sở hữu `tasks.db` và `tasks.owner.lock`: **chỉ một process** được chạy trên cùng `tasks_store_dir`.
+Crate `orchestrator` sở hữu `orchestrator.db` và `owner.lock`: **chỉ một process** được chạy trên cùng `store_dir`.
 
 ## 2. Bật và cấu hình
 
@@ -122,7 +122,7 @@ Reminder của Device chạy qua `ReminderCoordinator` trong `vela.db` (không q
 | Triệu chứng | Kiểm tra |
 | --- | --- |
 | Không tạo được Job | *Agent nền* đã bật chưa, LLM mặc định của server hoặc LLM chọn ở Jobs → Settings |
-| Server báo không lấy được khóa sở hữu | Có process khác đang dùng `tasks_store_dir` |
+| Server báo không lấy được khóa sở hữu | Có process khác đang dùng `[orchestrator].store_dir` |
 | Job dừng `stopped` | Hết ngân sách; gửi follow-up |
 | Tool YouTube/media lỗi | Thiếu `yt-dlp`/`ffmpeg` trong `PATH` |
 | Skill không thấy | Skill `invalid` (xem lý do), tên thư mục khác `name` |

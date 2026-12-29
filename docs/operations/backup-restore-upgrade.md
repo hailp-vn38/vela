@@ -14,7 +14,7 @@
 | Khóa mã hóa credential | `credential-keys.json` hoặc `VOICE_CREDENTIAL_KEY_*` | Sao chép riêng, lưu **tách** khỏi database và backup của nó |
 | Cấu hình | `config.toml`, `secrets.env` | Sao chép |
 | Cài đặt hệ thống | Bảng `system_settings` trong database server | Chỉ có khi sao chép file DB; Bundle không chứa bảng này |
-| Model | `models/` | Không cần: provider tải lại; chỉ backup nếu muốn tránh tải |
+| Model | `models/` | Không bắt buộc: tải lại được trên trang Models; backup nếu muốn tránh tải |
 
 System Backup chỉ là backup của control-plane database, không phải bản sao toàn bộ deployment. Index dẫn xuất của Wiki/Memory dựng lại được (`/knowledge/index/rebuild`, `/memory/index/rebuild`) nên không bắt buộc.
 

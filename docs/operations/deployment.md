@@ -25,7 +25,7 @@ curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.s
 2. Tải `compose.yaml`, `compose.prod.yaml`, config mẫu và cấu hình Mosquitto **đúng tag release** vào thư mục cài.
 3. Ghi `.env`: tên project `vela`, image `ghcr.io/hailp-vn38/vela-server|vela-web:<tag>`, thư mục data/models, `APP_UID`/`APP_GID` (`0:0` với Docker rootless), `WEB_BIND`/`WEB_PORT`.
 4. Tạo file còn thiếu, **không ghi đè** file đã có (riêng `public_ws_url` được đổi cổng theo khi chạy lại với `--port` khác): `docker/config.prod.toml` (token, JWT ngẫu nhiên, `public_ws_url` theo IP LAN), `docker/secrets.env` (hai mật khẩu broker), `docker/credential-keys.json` (khóa AES, **phải backup**), `docker/mosquitto/password_file`, `data/`, `models/`.
-5. `docker compose pull` rồi `up --wait`. Lần đầu server tải model (~2.6 GB) trước khi báo healthy, có thể tới 30 phút.
+5. `docker compose pull` rồi `up --wait`. Server không tải model ở bước này nên thường healthy sau vài giây; model được tải sau, trên trang Models của Studio.
 6. Với `--service`: cài systemd unit `vela.service` (mục 2).
 
 | Tham số | Mặc định | Ý nghĩa |
@@ -53,7 +53,7 @@ Thư mục sau khi cài:
 Sau khi cài:
 
 1. Mở Studio và đăng nhập **ngay** bằng mật khẩu mặc định `admin`; Studio buộc đổi mật khẩu. Trước lúc đó, ai vào được địa chỉ này cũng có thể đổi trước bạn.
-2. Chọn provider, model và nhập API key trên Studio (trang Providers và Models). File config không nhận các mục này: còn `[providers]` thì server không khởi động.
+2. Tải model trên trang Models, tạo provider và nhập API key trên trang Providers, rồi chọn provider mặc định cho từng loại. Chưa có đủ thì session Voice nhận `503`. File config không nhận các mục này: còn `[providers]` thì server không khởi động.
 3. Kiểm tra `server.public_ws_url` trong `docker/config.prod.toml`. Nếu sửa file, áp dụng bằng lệnh đầu tiên dưới đây:
 
 ```bash
@@ -91,7 +91,7 @@ Container có `restart: unless-stopped` nên tự lên lại khi Docker khởi �
 
 - Docker thường: `/etc/systemd/system/vela.service` (cần `sudo`), `WantedBy=multi-user.target`.
 - Docker rootless: `~/.config/systemd/user/vela.service`, dùng `systemctl --user`; script bật `loginctl enable-linger` để chạy khi chưa đăng nhập.
-- Unit là `Type=oneshot` + `RemainAfterExit=yes`: `ExecStart` chạy `docker compose up -d`, `ExecStop` chạy `docker compose down`. `TimeoutStartSec=40min` vì lần đầu phải tải model.
+- Unit là `Type=oneshot` + `RemainAfterExit=yes`: `ExecStart` chạy `docker compose up -d`, `ExecStop` chạy `docker compose down`. `TimeoutStartSec=40min` dài hơn `start_period` 30 phút của healthcheck, vì web chờ server healthy.
 
 ## 3. Build image tại chỗ
 

@@ -9,8 +9,8 @@ Firmware reference là nguồn đối chiếu tương thích đã pin, không ph
 - **Voice:** OTA/discovery, WebSocket V1, Opus uplink 16 kHz/downlink 24 kHz, mono, frame 60 ms; VAD, Manual/Auto/Realtime, ASR, streaming LLM, TTS có pacing, abort và acoustic barge-in theo policy AEC.
 - **Control plane:** SQLite quản lý Agents, Templates, Providers, Devices, enrollment bằng mã sáu chữ số, transcript tùy chọn và credential mã hóa.
 - **Studio Assistant:** Voice Session trên Virtual Device, dùng cùng voice pipeline; có System MCP tùy chọn cho các công cụ quản trị chỉ đọc.
-- **Jobs:** tác vụ nền và tác vụ theo lịch, follow-up, phân công sub-agent, catalog Skills, lịch sử thực thi, báo cáo và artifacts. Runtime dùng `orchestrator-flow` và `orchestrator-agent`.
-- **Knowledge:** Wiki Markdown qua `llm-wiki-rs`, tìm kiếm, liên kết/đồ thị và Wiki Auto-Flow xử lý nguồn mới; có Knowledge MCP cho client agent.
+- **Jobs:** tác vụ nền và tác vụ theo lịch, follow-up, phân công sub-agent, catalog Skills, lịch sử thực thi, báo cáo và artifacts. Runtime là crate `orchestrator`.
+- **Knowledge:** Wiki Markdown qua crate `wiki`, tìm kiếm, liên kết/đồ thị và Wiki Auto-Flow xử lý nguồn mới; có Knowledge MCP cho client agent.
 - **Memory:** Memory Vault riêng theo Device, đọc/ghi qua `MemoryCore`; mặc định tắt, chỉ có hiệu lực khi bật cả deployment và Device.
 - **LLM Gateway:** quản lý OAuth/tài khoản, pool, model và quota cho Anthropic, OpenAI Codex, Gemini, GitHub Copilot; dùng qua provider binding nội bộ.
 - **Thiết bị và vận hành:** Device MCP, External MCP với duyệt tool, reminders, notification channels, log có cấu trúc, giám sát runtime và backup/import database.
@@ -27,8 +27,7 @@ Speaker recognition chỉ hỗ trợ cá nhân hóa, không xác thực hay cấ
 | [`config.example.toml`](config.example.toml) | Cấu hình deployment mẫu |
 | [`CONTEXT.md`](CONTEXT.md) | Thuật ngữ và domain model |
 | [`docs/`](docs/README.md) | Mục lục tài liệu: hướng dẫn, vận hành, tham chiếu, flow, API, ADR |
-| Thư viện ngoài | `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io; quy trình sửa: [AGENTS.md](AGENTS.md) |
-| [`crates/`](crates/) | `vela-server`, `web-crawl`, `orchestrator`, `wiki` |
+| [`crates/`](crates/) | Cargo workspace: `vela-server`, `orchestrator`, `wiki`, `web-crawl`, `browser`, `news`, `music`, `recurrence`, `llm-gateway`, `llm-types`, `secrets` |
 | [`apps/`](apps/), [`packages/`](packages/) | Studio, plugin Obsidian, UI Knowledge dùng chung |
 | [`prompts/`](prompts/) | Prompt templates cho voice và agent |
 | [`skills/`](skills/) | Skills Markdown cho tác vụ nền |
@@ -49,7 +48,7 @@ Cách nhanh nhất để chạy Vela trên server là Docker Compose, cài bằn
 curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.sh | bash
 ```
 
-Script kiểm tra môi trường Docker, tạo thư mục `~/vela`, tải file Compose đúng phiên bản, sinh config và secrets, kéo image từ `ghcr.io/hailp-vn38/` rồi khởi động. Lần đầu server tải model (~2.6 GB) nên có thể mất tới 30 phút mới sẵn sàng. Khi xong, script in địa chỉ Studio và địa chỉ WebSocket cho Device.
+Script kiểm tra môi trường Docker, tạo thư mục `~/vela`, tải file Compose đúng phiên bản, sinh config và secrets, kéo image từ `ghcr.io/hailp-vn38/` rồi khởi động. Server thường sẵn sàng trong khoảng một phút sau khi kéo xong image. Model VAD/ASR/TTS không được tải lúc này mà ở bước 2. Khi xong, script in địa chỉ Studio và địa chỉ WebSocket cho Device.
 
 Truyền tham số qua `bash -s --`:
 
@@ -68,14 +67,16 @@ curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.s
 
 ### 2. Cấu hình
 
-Sửa `~/vela/docker/config.prod.toml`: kiểm tra `server.public_ws_url` là địa chỉ Device trong LAN truy cập được. Áp dụng:
+Mở Studio tại `http://<ip-server>:8080` **ngay sau khi cài** và đăng nhập bằng Admin Password mặc định `admin`; Studio buộc đổi mật khẩu ngay lần đầu.
+
+Tải model trên trang **Models**, tạo provider VAD/ASR/LLM/TTS trên trang **Providers** rồi chọn provider mặc định cho từng loại ([providers](docs/guides/providers.md)). Chưa làm bước này thì chưa hội thoại được.
+
+Kiểm tra `~/vela/docker/config.prod.toml`: `server.public_ws_url` phải là địa chỉ Device trong LAN truy cập được. Nếu sửa file, áp dụng bằng:
 
 ```bash
 cd ~/vela
 docker compose up -d --force-recreate server
 ```
-
-Mở Studio tại `http://<ip-server>:8080`, đăng nhập bằng Admin Password mặc định `admin`; Studio buộc đổi mật khẩu ngay lần đầu.
 
 **Sao lưu ngay** `~/vela/docker/credential-keys.json`: thiếu file này thì credential đã lưu không giải mã được.
 
@@ -101,7 +102,7 @@ Thư mục cài:
 ├── docker/secrets.env            biến môi trường bí mật
 ├── docker/credential-keys.json   khóa AES, phải backup
 ├── data/                         database, vault, artifacts
-└── models/                       model ASR/TTS/VAD tự tải lần đầu
+└── models/                       model VAD/ASR/TTS tải từ trang Models
 ```
 
 Chi tiết systemd, Docker rootless, build image tại chỗ và Device Push: [docs/operations/deployment.md](docs/operations/deployment.md). Muốn chạy từ mã nguồn để phát triển, xem các mục dưới.
@@ -114,7 +115,7 @@ Chi tiết systemd, Docker rootless, build image tại chỗ và Device Push: [d
 - Node.js **22.12 trở lên** và npm nếu chạy Admin Web.
 - Python 3, `espeak-ng` và `ffmpeg` nếu tạo audio enrollment bằng script.
 
-Chạy các lệnh backend từ thư mục gốc repository. Root Cargo workspace gồm `vela-server`, `web-crawl`, `orchestrator`, `wiki`. Ba thư viện `llm-wiki-rs`, `orchestrator-agent`, `orchestrator-flow` build từ crates.io. Nếu cần chọn thư mục build riêng:
+Chạy các lệnh backend từ thư mục gốc repository. Root Cargo workspace gồm `vela-server`, `orchestrator`, `wiki`, `web-crawl`, `browser`, `news`, `music`, `recurrence`, `llm-gateway`, `llm-types`, `secrets`. Nếu cần chọn thư mục build riêng:
 
 ```bash
 export CARGO_TARGET_DIR="$PWD/target"
@@ -161,8 +162,6 @@ Kiểm tra readiness sau khi server bind:
 ```bash
 curl --fail http://127.0.0.1:8000/ready
 ```
-
-Startup chuẩn bị model của **mọi provider local khai báo trong TOML**, kể cả provider không mặc định. File thiếu được tải vào `models/<KIND>/<provider>`; file đã có và khác 0 byte được dùng lại, không kiểm checksum. Provider remote không tải model. ZeroTTS chuẩn bị toàn bộ voice được hỗ trợ.
 
 Server không tải model lúc start: model của provider local được tải trên trang Models của Studio, và runtime provider được dựng khi cần. Với database trống, server vẫn start; session Voice nhận 503 cho tới khi có provider và provider mặc định. Xem [ADR 0171](docs/adr/0171-web-managed-models-and-providers.md).
 
@@ -226,7 +225,7 @@ Device chưa đăng ký có Enrollment Session riêng để hiển thị và ph�
 
 ### Jobs và Skills
 
-`[orchestrator]` cấp cấu hình cho `TaskManager` và agent runtime. Trong Studio, dùng **Jobs** để tạo tác vụ, theo dõi cây thực thi, gửi follow-up, xem báo cáo/artifacts và quản lý cấu hình providers, agents, Skills.
+`[orchestrator]` cấp cấu hình cho Task và agent runtime. Trong Studio, dùng **Jobs** để tạo tác vụ, theo dõi cây thực thi, gửi follow-up, xem báo cáo/artifacts và quản lý cấu hình providers, agents, Skills.
 
 - `daily_root` điều phối tác vụ tương tác, thu thập nguồn và báo cáo; `wiki_root` phụ trách biên soạn/duy trì Wiki từ nguồn local.
 - WorkspaceToolKit cung cấp công cụ Wiki, báo cáo Markdown, HTML/PDF/YouTube, media và reminders theo quyền từng agent. Backend ảnh/video, ASR/TTS và CLI ngoài cần được chuẩn bị cho công cụ tương ứng; chẳng hạn YouTube cần `yt-dlp` trên `PATH` (image Docker production đã có sẵn yt-dlp, FFmpeg và Deno).
@@ -303,7 +302,7 @@ Gateway dùng snapshot tài khoản trong RAM, làm mới token nền và failov
 | --- | --- |
 | Agents, Devices, Providers, reminders, gateway accounts, transcript | `[database].url`, mặc định cho cài đặt mới `data/server/vela.db` |
 | Tin tức, nguồn RSS, chủ đề và lịch thu thập | `data/news/news.sqlite` với cấu hình mặc định mới |
-| TaskManager và khóa sở hữu process | `[orchestrator].tasks_store_dir`, gồm `tasks.db`, `tasks.owner.lock` |
+| Tasks/Jobs, session của agent nền và khóa sở hữu process | `[orchestrator].store_dir`, gồm `orchestrator.db`, `owner.lock` |
 | Agent state/cấu hình, prompts, Skills, báo cáo và work files | Các đường dẫn `store_dir`, `prompts_dir`, `skills_dir`, `reports_dir`, `work_dir` trong `[orchestrator]` |
 | Wiki Markdown và index dẫn xuất | `[wiki].vault_dir` |
 | Memory Fact, summary và forget tombstones | `[memory].vault_dir` |
@@ -312,7 +311,7 @@ Gateway dùng snapshot tài khoản trong RAM, làm mới token nền và failov
 
 System Backup hỗ trợ export bundle JSON/snapshot SQLite, inspect và import online qua `/api/admin/system/backup/*`. Đây là backup của control-plane database, không phải bản sao toàn bộ deployment: sao lưu riêng Task store, Wiki/Memory Vault, báo cáo, Skills/prompts và khóa credential. Memory Vault phải gồm cả khóa HMAC tombstone trong `_deployment`.
 
-Không ghép `tasks.db` cũ với control-plane được import sang deployment mới: import có thể ánh xạ lại Device row ID, làm task cũ trỏ nhầm Device. Xem [ADR 0131](docs/adr/0131-database-backup-export-and-transactional-import.md) và [giới hạn Memory](docs/adr/0135-memory-core-runtime.md).
+Không ghép `orchestrator.db` cũ với control-plane được import sang deployment mới: import có thể ánh xạ lại Device row ID, làm task cũ trỏ nhầm Device. Xem [ADR 0131](docs/adr/0131-database-backup-export-and-transactional-import.md) và [giới hạn Memory](docs/adr/0135-memory-core-runtime.md).
 
 ## Kiểm thử và kiểm tra mã nguồn
 

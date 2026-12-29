@@ -61,7 +61,7 @@ check_host() {
   local free_kb
   free_kb=$(df -Pk "$dir" | awk 'NR == 2 { print $4 }')
   if (( free_kb < 10 * 1024 * 1024 )); then
-    warn "less than 10 GB free in $dir; images and models need about 6 GB"
+    warn "less than 10 GB free in $dir; images and the models you download need about 6 GB"
   fi
   if command -v ss >/dev/null && [[ -n $(ss -ltnH "sport = :$port" 2>/dev/null) ]] \
     && [[ -z $(docker compose ps --quiet 2>/dev/null) ]]; then
@@ -217,7 +217,7 @@ WorkingDirectory=$dir
 ${DOCKER_HOST:+Environment=DOCKER_HOST=$DOCKER_HOST
 }ExecStart=$docker_bin compose up --detach --no-build --remove-orphans
 ExecStop=$docker_bin compose down
-# The first start downloads models before the server reports healthy.
+# Longer than the 30 minute health start period in compose.yaml: web waits for a healthy server.
 TimeoutStartSec=40min
 
 [Install]
@@ -276,7 +276,7 @@ main() {
     docker compose pull
     # Compose does not notice an edited config file, so make it create the server again.
     [[ -z $config_changed ]] || docker compose rm --stop --force server
-    say "starting (the first start downloads models and can take up to 30 minutes)"
+    say "starting"
     docker compose up --detach --no-build --remove-orphans --wait --wait-timeout 1800
   fi
   [[ -z $service ]] || install_service
@@ -292,7 +292,8 @@ Vela $version is $([[ -n $start ]] && echo running || echo ready to start) in $d
 Next:
   1. New install: open Studio now and sign in with password "admin"; it makes you set your own.
      Until then, anyone who can reach that address can do it first.
-  2. Check server.public_ws_url in $dir/docker/config.prod.toml.
+  2. Download models and add providers in Studio (Models, then Providers).
+  3. Check server.public_ws_url in $dir/docker/config.prod.toml.
      After editing: cd $dir && docker compose up -d --force-recreate server
   Logs: cd $dir && docker compose logs -f --tail 100
   Back up $dir/docker/credential-keys.json and $dir/data.
