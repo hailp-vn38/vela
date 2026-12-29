@@ -74,14 +74,15 @@ async fn recipe_uses_the_shared_voice_job_budget_and_keeps_its_partial_result() 
     let mut req = recipe_task("budget_recipe", empty_params());
     req.source = TaskSource::Voice;
     let task = o.tasks().create(req).await.unwrap();
-    let started = std::time::Instant::now();
+    // On the paused clock: how much real time this takes depends on the machine.
+    let started = tokio::time::Instant::now();
     let stopped = loop {
         let current = o.tasks().get(&task.id, &ScopeFilter::Any).await.unwrap();
         if current.status.is_terminal() {
             break current;
         }
         assert!(
-            started.elapsed() < Duration::from_secs(15),
+            started.elapsed() < Duration::from_secs(600),
             "did not stop: {current:?}"
         );
         tokio::time::sleep(Duration::from_secs(5)).await;

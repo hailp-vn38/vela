@@ -154,7 +154,8 @@ impl HostTool for SlowBudgetTool {
 
     async fn execute(&self, ctx: ToolContext, _args: Value) -> Result<ToolOutcome, ToolError> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        tokio::time::sleep(Duration::from_secs(300)).await;
+        // Past the 300 s budget: it is counted in whole seconds, so an exact match can miss it.
+        tokio::time::sleep(Duration::from_secs(303)).await;
         Ok(outcome(&ctx, "partial collection completed"))
     }
 }

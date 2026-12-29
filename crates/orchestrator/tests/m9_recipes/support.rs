@@ -21,6 +21,8 @@ impl Env {
     pub fn config(&self) -> OrchestratorConfig {
         let mut cfg = OrchestratorConfig::new(self.dir.path().join("store"));
         cfg.runtime.supervisor_sweep = Duration::from_millis(50);
+        // Above the voice budget, so a slow tool uses up the budget instead of timing out.
+        cfg.runtime.tool_timeout = Duration::from_secs(600);
         cfg.runtime.shutdown_grace = Duration::from_secs(5);
         cfg.runtime.snapshot_refresh = Duration::from_millis(50);
         cfg
