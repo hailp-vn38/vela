@@ -123,8 +123,8 @@ Compose development bind `1883` và WebSocket `9001` vào loopback. Dùng `broke
 ### Production bằng Compose
 
 1. Cài bằng `install.sh` ([deployment](operations/deployment.md)): script tạo config/secrets, hai mật khẩu và password file đã hash.
-2. Điền provider credentials và các giá trị triển khai trong `docker/config.prod.toml`; đặt hostname công khai trong `endpoint` và ACL user/password phù hợp trong broker.
-3. Nếu dùng listener TLS công khai, chuẩn bị cert/key theo [`compose.prod.yaml`](../compose.prod.yaml), rồi bật profile:
+2. Nhập các giá trị Device Push ở **Hệ thống → Cài đặt hệ thống**, với hostname công khai trong `endpoint`; ACL user/password phải khớp trong broker.
+3. Chuẩn bị cert/key (`MQTT_TLS_CERT`, `MQTT_TLS_KEY`) theo [`compose.prod.yaml`](../compose.prod.yaml); profile `push` bắt buộc có hai file này. Rồi bật profile:
 
    ```sh
    COMPOSE_PROFILES=push docker compose up -d   # trong thư mục cài
@@ -132,7 +132,7 @@ Compose development bind `1883` và WebSocket `9001` vào loopback. Dùng `broke
 
    `COMPOSE_PROFILES=push` có thể lưu trong `.env`. Mosquitto lắng nghe TLS `8883`; server trong cùng Compose dùng `mqtt://mosquitto:1883` trên mạng nội bộ. Listener `1883` bind loopback theo mặc định; chỉ bind vào IP LAN tin cậy nếu cần client trong LAN kết nối không TLS. WebSocket `9001` không publish ra host.
 
-Trong config Compose, `broker_url = "mqtt://mosquitto:1883"`, `broker_username = "vela-server"`, `endpoint = "<public-host>:8883"`, `client_username = "vela-device"`, `web_endpoint = "/mqtt-ws"`. Các password tương ứng phải khớp với `docker/secrets.env` và `docker/mosquitto/password_file`. ACL mẫu cấp quyền wildcard theo bảng HiveMQ ở trên. `install.sh` và `docker/mosquitto/acl_file` dùng cố định hai username `vela-server` và `vela-device`; nếu đổi username trong config, phải sửa cả hai file này, nếu không broker sẽ từ chối kết nối.
+Với Compose, nhập trên web: `broker_url = "mqtt://mosquitto:1883"`, `broker_username = "vela-server"`, `endpoint = "<public-host>:8883"`, `client_username = "vela-device"`, `web_endpoint = "/mqtt-ws"`. Các password tương ứng phải khớp với `docker/secrets.env` và `docker/mosquitto/password_file`. ACL mẫu cấp quyền wildcard theo bảng HiveMQ ở trên. `install.sh` và `docker/mosquitto/acl_file` dùng cố định hai username `vela-server` và `vela-device`; nếu đổi username trong config, phải sửa cả hai file này, nếu không broker sẽ từ chối kết nối.
 
 `docker/nginx.conf` giữ `location = /mqtt-ws` để proxy WebSocket same-origin tới broker. Các path `/mqtt/` khác trả 404; server không còn broker-auth API.
 

@@ -24,7 +24,7 @@ curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.s
 1. Kiểm tra môi trường: OS, CPU, `curl`, Docker có cài, daemon chạy và user có quyền, Compose ≥ 2.20, Docker rootless hay không, dung lượng trống, cổng web còn trống.
 2. Tải `compose.yaml`, `compose.prod.yaml`, config mẫu và cấu hình Mosquitto **đúng tag release** vào thư mục cài.
 3. Ghi `.env`: tên project `vela`, image `ghcr.io/hailp-vn38/vela-server|vela-web:<tag>`, thư mục data/models, `APP_UID`/`APP_GID` (`0:0` với Docker rootless), `WEB_BIND`/`WEB_PORT`.
-4. Tạo file còn thiếu, **không ghi đè** file đã có: `docker/config.prod.toml` (token, JWT ngẫu nhiên, `public_ws_url` theo IP LAN), `docker/secrets.env` (hai mật khẩu broker), `docker/credential-keys.json` (khóa AES, **phải backup**), `docker/mosquitto/password_file`, `data/`, `models/`.
+4. Tạo file còn thiếu, **không ghi đè** file đã có (riêng `public_ws_url` được đổi cổng theo khi chạy lại với `--port` khác): `docker/config.prod.toml` (token, JWT ngẫu nhiên, `public_ws_url` theo IP LAN), `docker/secrets.env` (hai mật khẩu broker), `docker/credential-keys.json` (khóa AES, **phải backup**), `docker/mosquitto/password_file`, `data/`, `models/`.
 5. `docker compose pull` rồi `up --wait`. Lần đầu server tải model (~2.6 GB) trước khi báo healthy, có thể tới 30 phút.
 6. Với `--service`: cài systemd unit `vela.service` (mục 2).
 
@@ -50,7 +50,11 @@ Thư mục sau khi cài:
 ├── data/  models/
 ```
 
-Sau khi cài, sửa `docker/config.prod.toml` (khóa và model LLM, `server.public_ws_url`) rồi áp dụng:
+Sau khi cài:
+
+1. Mở Studio và đăng nhập **ngay** bằng mật khẩu mặc định `admin`; Studio buộc đổi mật khẩu. Trước lúc đó, ai vào được địa chỉ này cũng có thể đổi trước bạn.
+2. Chọn provider, model và nhập API key trên Studio (trang Providers và Models). File config không nhận các mục này: còn `[providers]` thì server không khởi động.
+3. Kiểm tra `server.public_ws_url` trong `docker/config.prod.toml`. Nếu sửa file, áp dụng bằng lệnh đầu tiên dưới đây:
 
 ```bash
 cd ~/vela
@@ -63,6 +67,13 @@ docker compose down                            # dừng, giữ dữ liệu
 `.env` đặt sẵn `COMPOSE_PROJECT_NAME` và `COMPOSE_FILE`, nên mọi lệnh `docker compose` chạy thẳng trong thư mục cài.
 
 **Nâng cấp:** chạy lại lệnh cài (thêm `--version <tag>` để chọn bản). Script thay file Compose và tag image, giữ nguyên config, secrets, data.
+
+**Bản cài từ v0.5.0 trở về trước:** config thiếu file khóa nên lưu API key trên web báo "Chưa cấu hình khóa mã hóa credential trên server". Chạy lại script không tự sửa; thêm vào `docker/config.prod.toml` rồi chạy `docker compose up -d --force-recreate server`:
+
+```toml
+[deployment]
+credential_keys_file = "/app/docker/credential-keys.json"
+```
 
 Thông số chính:
 
@@ -107,7 +118,7 @@ Bản Docker không kèm trình duyệt. Module browser chỉ nối tới endpoi
 Server và client dùng hai tài khoản broker riêng ở **Hệ thống → Cài đặt hệ thống** → *Device Push*; password nhập trên web hoặc qua `VOICE_DEVICE_PUSH_BROKER_PASSWORD`/`VOICE_DEVICE_PUSH_CLIENT_PASSWORD`.
 
 - Broker ngoài (HiveMQ Cloud): `broker_url = "mqtts://<host>:8883"`, `endpoint = "<host>:8883"`, `web_endpoint = "wss://<host>:8884/mqtt"` nếu trình duyệt kết nối trực tiếp. Không cần Docker.
-- Mosquitto trong Compose: `install.sh` đã tạo password/ACL; thêm `COMPOSE_PROFILES=push` vào `.env` rồi `docker compose up -d`. Trên web đặt địa chỉ broker cho server `mqtt://mosquitto:1883`, tài khoản `vela-server` và `vela-device`; TLS công khai `8883`.
+- Mosquitto trong Compose: `install.sh` đã tạo password/ACL nhưng không tạo chứng chỉ TLS. Đặt `MQTT_TLS_CERT` và `MQTT_TLS_KEY` trong `.env` (mặc định `docker/mosquitto/tls/fullchain.pem` và `privkey.pem`); thiếu hai file này thì Mosquitto không khởi động. Sau đó thêm `COMPOSE_PROFILES=push` vào `.env` rồi `docker compose up -d`. Trên web đặt địa chỉ broker cho server `mqtt://mosquitto:1883`, tài khoản `vela-server` và `vela-device`; TLS công khai `8883`.
 
 Hướng dẫn đầy đủ: [device-push-mqtt-setup.md](../device-push-mqtt-setup.md).
 

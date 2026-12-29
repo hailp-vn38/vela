@@ -2,7 +2,8 @@
 # Install or upgrade Vela with Docker Compose.
 #   curl -fsSL https://github.com/hailp-vn38/vela/releases/latest/download/install.sh | bash
 #   curl -fsSL .../install.sh | bash -s -- --dir /opt/vela --service
-# Safe to run again: it replaces the Compose files and image tags, never config, secrets or data.
+# Safe to run again: it replaces the Compose files and image tags, never secrets or data. In an existing
+# config it only moves the port of public_ws_url when --port changes it.
 # Guide: docs/operations/deployment.md
 set -euo pipefail
 
@@ -106,6 +107,7 @@ write_env() {
   local owner
   owner=$(tr '[:upper:]' '[:lower:]' <<<"${repo%%/*}")
   touch .env
+  old_port=$(env_get WEB_PORT)
   env_set COMPOSE_PROJECT_NAME vela
   env_set COMPOSE_FILE compose.yaml:compose.prod.yaml
   env_set VELA_SERVER_IMAGE "ghcr.io/$owner/vela-server:$version"
@@ -128,6 +130,16 @@ init_files() {
   local config=docker/config.prod.toml host
   if [[ -e $config ]]; then
     kept "$config"
+    # Devices get this URL over OTA, so it has to follow the web port.
+    if [[ -n $old_port && $old_port != "$port" ]]; then
+      if grep -Eq "^public_ws_url = \"ws://[^/\"]*:$old_port/" "$config"; then
+        sed -i.bak -E "s|^(public_ws_url = \"ws://[^/\"]*):$old_port/|\1:$port/|" "$config" && rm -f "$config.bak"
+        config_changed=1
+        say "updated  public_ws_url in $config to port $port"
+      else
+        warn "the web port is now $port; check server.public_ws_url in $config"
+      fi
+    fi
   else
     host=$([[ $bind == 127.0.0.1 ]] && echo 127.0.0.1 || lan_address)
     sed -e "s|REPLACE_WITH_VOICE_TOKEN|$(random_token)|" \
@@ -228,7 +240,7 @@ WantedBy=$target
 
 main() {
   local dir=${VELA_DIR:-$HOME/vela} version=${VELA_VERSION:-$default_version}
-  local bind="" port="" service="" start=1 rootless=""
+  local bind="" port="" service="" start=1 rootless="" old_port="" config_changed=""
   while (( $# )); do
     case "$1" in
       --dir) dir=${2:?}; shift 2 ;;
@@ -262,6 +274,8 @@ main() {
 
   if [[ -n $start ]]; then
     docker compose pull
+    # Compose does not notice an edited config file, so make it create the server again.
+    [[ -z $config_changed ]] || docker compose rm --stop --force server
     say "starting (the first start downloads models and can take up to 30 minutes)"
     docker compose up --detach --no-build --remove-orphans --wait --wait-timeout 1800
   fi
@@ -276,8 +290,10 @@ Vela $version is $([[ -n $start ]] && echo running || echo ready to start) in $d
   Devices  ws://$host:$port/voice/v1/
 
 Next:
-  1. Check server.public_ws_url in $dir/docker/config.prod.toml.
-  2. Apply it: cd $dir && docker compose up -d --force-recreate server
+  1. New install: open Studio now and sign in with password "admin"; it makes you set your own.
+     Until then, anyone who can reach that address can do it first.
+  2. Check server.public_ws_url in $dir/docker/config.prod.toml.
+     After editing: cd $dir && docker compose up -d --force-recreate server
   Logs: cd $dir && docker compose logs -f --tail 100
   Back up $dir/docker/credential-keys.json and $dir/data.
 EOF

@@ -11,6 +11,11 @@ fn production_docker_config_uses_container_paths_and_listener() {
         config.runtime.onnx.library.to_str().unwrap(),
         "/app/runtime/onnxruntime/libonnxruntime.so"
     );
+    // Without the key file the server starts but refuses to store any credential.
+    assert_eq!(
+        config.deployment.credential_keys_file.as_deref(),
+        Some(std::path::Path::new("/app/docker/credential-keys.json"))
+    );
 }
 
 #[test]

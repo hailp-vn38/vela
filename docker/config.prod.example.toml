@@ -15,6 +15,10 @@ token = "REPLACE_WITH_VOICE_TOKEN"
 enabled = true
 jwt_secret = "REPLACE_WITH_RANDOM_JWT_SECRET_OF_32_CHARS_OR_MORE"
 
+[deployment]
+# Encrypts the API keys and passwords saved on the Admin web. Back this file up.
+credential_keys_file = "/app/docker/credential-keys.json"
+
 [database]
 url = "sqlite://data/server/vela.db"
 
