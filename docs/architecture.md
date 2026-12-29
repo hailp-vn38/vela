@@ -38,9 +38,8 @@ flowchart LR
 | `wiki` | `crates/wiki/` | Vault Wiki, sync, tool; binary stdio `wiki-mcp` build bằng `--features mcp` |
 | `music` | `crates/music/` | Tìm nhạc, tải và giải mã YouTube Music, xuất PCM 48 kHz mono; binary `music-player` cho panel (lệnh JSON qua stdin, PCM ra stdout) |
 | Vela Studio | `apps/admin-web/` | Quản trị Vue 3 + Studio Assistant |
-| Plugin Obsidian | `apps/wiki-obsidian/` | Tích hợp Obsidian |
 | Firmware | `firmware/esp32/` | Client tham chiếu cho thiết bị |
-| UI chung | `packages/knowledge-ui/` | Thành phần Knowledge dùng lại |
+| UI Knowledge | `packages/knowledge-ui/` | Thành phần Knowledge của Studio |
 
 Các crate còn lại trong workspace: `browser`, `news`, `recurrence`, `llm-gateway`, `llm-types`, `secrets`. Vai trò từng crate: [AGENTS.md](../AGENTS.md).
 

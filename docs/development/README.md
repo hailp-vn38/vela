@@ -25,14 +25,13 @@ crates/
   wiki/          Vault Markdown, sync git, tool; binary wiki-mcp (feature `mcp`)
 apps/
   admin-web/     Vela Studio (Vue 3, Vite, Pinia, Tailwind)
-  wiki-obsidian/ Plugin Obsidian (npm riêng, ngoài workspace)
-packages/knowledge-ui/   UI Knowledge dùng chung
+packages/knowledge-ui/   UI Knowledge của Studio
 firmware/esp32/          Client tham chiếu
 docs/  prompts/  skills/  scripts/  docker/  benchmarks/  assets/
 .scratch/<feature>/      spec và ticket (issue tracker dạng Markdown)
 ```
 
-Workspace Cargo gồm các crate ở `crates/` (vai trò: [AGENTS.md](../../AGENTS.md)). Workspace npm gốc gồm `admin-web`, `knowledge-ui`; `wiki-obsidian` có lockfile riêng.
+Workspace Cargo gồm các crate ở `crates/` (vai trò: [AGENTS.md](../../AGENTS.md)). Workspace npm gốc gồm `admin-web`, `knowledge-ui`.
 
 ## 3. Kiểm thử
 

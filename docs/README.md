@@ -20,7 +20,7 @@ Tài liệu ở đây mô tả hệ thống **hiện tại**. Lý do thiết k�
 | Model | [Providers](guides/providers.md), [LLM Gateway](guides/llm-gateway.md), [OpenCode Free](guides/opencode-free.md) |
 | Công cụ | [MCP](guides/mcp.md), [module browser](guides/browser-module.md), [web crawl](guides/web-crawl.md) |
 | Tác vụ nền | [Jobs, Recipes, Skills](guides/jobs-and-skills.md) |
-| Tri thức | [Knowledge Wiki](guides/knowledge-wiki.md), [Memory](guides/memory.md), [plugin Obsidian](guides/obsidian-plugin.md), [kit cho agent ngoài](client-agent-wiki-kit/README.md) |
+| Tri thức | [Knowledge Wiki](guides/knowledge-wiki.md), [Memory](guides/memory.md), [kit cho agent ngoài](client-agent-wiki-kit/README.md) |
 
 ## Tham chiếu
 

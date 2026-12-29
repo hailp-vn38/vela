@@ -28,7 +28,7 @@ Speaker recognition chỉ hỗ trợ cá nhân hóa, không xác thực hay cấ
 | [`CONTEXT.md`](CONTEXT.md) | Thuật ngữ và domain model |
 | [`docs/`](docs/README.md) | Mục lục tài liệu: hướng dẫn, vận hành, tham chiếu, flow, API, ADR |
 | [`crates/`](crates/) | Cargo workspace: `vela-server`, `orchestrator`, `wiki`, `web-crawl`, `browser`, `news`, `music`, `recurrence`, `llm-gateway`, `llm-types`, `secrets` |
-| [`apps/`](apps/), [`packages/`](packages/) | Studio, plugin Obsidian, UI Knowledge dùng chung |
+| [`apps/`](apps/), [`packages/`](packages/) | Studio, UI Knowledge |
 | [`prompts/`](prompts/) | Prompt templates cho voice và agent |
 | [`skills/`](skills/) | Skills Markdown cho tác vụ nền |
 | [`assets/enrollment/`](assets/enrollment/) | Audio hướng dẫn enrollment |

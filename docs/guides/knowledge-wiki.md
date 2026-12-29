@@ -49,7 +49,7 @@ Chi tiết: [knowledge-wiki-chat](../api/knowledge-wiki-chat.md), [ADR 0196](../
 
 ## 5. Đồ thị và liên kết
 
-Wikilinks là **nguồn duy nhất** của cạnh trong đồ thị ([ADR 0196](../adr/0196-wiki-storage-search-and-chat.md)). `GET /knowledge/graph` hỗ trợ phạm vi Global, Local và Query (`?scope=query&q=…`: tìm trang liên quan cộng một bước Wikilink, loại trang hệ thống). Studio có Reading/Compose/Graph, backlinks, link treo. Vault tương thích Obsidian: mở thư mục `vault_dir` bằng Obsidian hoặc dùng [plugin Obsidian](obsidian-plugin.md). Trang nhúng chart bằng khối `trading-chart` trỏ tới file `.chart.json` trong vault.
+Wikilinks là **nguồn duy nhất** của cạnh trong đồ thị ([ADR 0196](../adr/0196-wiki-storage-search-and-chat.md)). `GET /knowledge/graph` hỗ trợ phạm vi Global, Local và Query (`?scope=query&q=…`: tìm trang liên quan cộng một bước Wikilink, loại trang hệ thống). Studio có Reading/Compose/Graph, backlinks, link treo. Vault tương thích Obsidian: mở thư mục `vault_dir` bằng Obsidian. Trang nhúng chart bằng khối `trading-chart` trỏ tới file `.chart.json` trong vault.
 
 ## 6. Dùng Wiki từ giọng nói và agent ngoài
 

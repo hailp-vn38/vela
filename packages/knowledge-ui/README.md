@@ -1,6 +1,6 @@
 # @vela/knowledge-ui
 
-Thành phần giao diện Knowledge (Vue 3) dùng chung giữa Vela Studio (`apps/admin-web`) và plugin Obsidian. Gói nội bộ (`private`), không phát hành lên npm.
+Thành phần giao diện Knowledge (Vue 3) của Vela Studio (`apps/admin-web`). Gói nội bộ (`private`), không phát hành lên npm.
 
 ## Ý tưởng chính: seam `KnowledgeBackend`
 
@@ -18,7 +18,7 @@ interface KnowledgeBackend {
 | Adapter | Ở đâu | Dùng cho |
 | --- | --- | --- |
 | HTTP (Admin API) | `apps/admin-web` | Studio, nói chuyện với `vela-server` |
-| `MemoryKnowledgeBackend` | gói này | Test (plugin Obsidian có adapter riêng qua `VaultPort`) |
+| `MemoryKnowledgeBackend` | gói này | Test |
 
 `AdminKnowledgeBackend` bổ sung các route chỉ có ở Admin (nguồn, biểu đồ...). Đồng bộ git dùng seam `SyncBackend` riêng (`sync.ts`) với adapter HTTP admin.
 
@@ -38,8 +38,6 @@ Package xuất qua `exports` trong `package.json` (`.`, `./chat`, `./integration
 ```jsonc
 "dependencies": { "@vela/knowledge-ui": "0.1.0" }
 ```
-
-Plugin Obsidian (ngoài workspace) tham chiếu bằng `file:../../packages/knowledge-ui`.
 
 ## Quy tắc
 
